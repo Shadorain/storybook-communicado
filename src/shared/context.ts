@@ -7,7 +7,7 @@ import type { Thread, ThreadContext } from './types';
 
 /** Globals Storybook core and its essentials own; they describe tooling state,
  *  not the view under review. */
-const INTERNAL_GLOBALS = new Set(['measureEnabled', 'outline', 'backgrounds', 'grid', 'locale', 'vision']);
+const INTERNAL_GLOBALS = new Set(['measureEnabled', 'outline', 'backgrounds', 'grid', 'locale', 'vision', 'a11y']);
 
 function isEmptyViewport(v: unknown): boolean {
   if (v == null || v === '') return true;

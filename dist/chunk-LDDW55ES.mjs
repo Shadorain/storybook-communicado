@@ -1,5 +1,5 @@
 // src/shared/context.ts
-var INTERNAL_GLOBALS = /* @__PURE__ */ new Set(["measureEnabled", "outline", "backgrounds", "grid", "locale", "vision"]);
+var INTERNAL_GLOBALS = /* @__PURE__ */ new Set(["measureEnabled", "outline", "backgrounds", "grid", "locale", "vision", "a11y"]);
 function isEmptyViewport(v) {
   if (v == null || v === "") return true;
   if (typeof v === "object" && !Array.isArray(v)) {
