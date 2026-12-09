@@ -47,10 +47,28 @@ export const inputStyle = (theme: ManagerTheme): React.CSSProperties => ({
   fontFamily: 'inherit',
 });
 
+/** A neutral button readable on dark and light manager themes; set explicitly
+ *  because host CSS may give bare buttons a dark fill. */
+export const buttonStyle = (theme: ManagerTheme): React.CSSProperties => ({
+  padding: '3px 9px',
+  fontSize: 11,
+  fontWeight: 600,
+  cursor: 'pointer',
+  borderRadius: 6,
+  border: `1px solid ${theme.appBorderColor}`,
+  background: theme.base === 'dark' ? 'rgba(255,255,255,0.08)' : theme.background.app,
+  color: theme.base === 'dark' ? theme.color.lightest : theme.color.defaultText,
+  whiteSpace: 'nowrap',
+  display: 'inline-flex',
+  gap: 4,
+  alignItems: 'center',
+  flexShrink: 0,
+});
+
 export function MiniButton(props: { theme: ManagerTheme; onClick: () => void; children: React.ReactNode }): React.ReactElement {
   return (
     <button
-      style={{ padding: '2px 8px', fontSize: 10.5, fontWeight: 600, cursor: 'pointer', borderRadius: 6, border: `1px solid ${props.theme.appBorderColor}`, background: 'transparent', color: props.theme.textColor }}
+      style={{ ...buttonStyle(props.theme), padding: '2px 8px', fontSize: 10.5 }}
       onClick={props.onClick}
     >
       {props.children}
@@ -76,7 +94,7 @@ export function Segmented<T extends string>(props: {
             aria-pressed={on}
             title={o.title}
             onClick={() => props.onChange(o.value)}
-            style={{ padding: '3px 10px', fontSize: 11, fontWeight: 700, cursor: 'pointer', border: 'none', background: on ? theme.color.secondary : 'transparent', color: on ? '#fff' : theme.textColor }}
+            style={{ padding: '3px 10px', fontSize: 11, fontWeight: 700, cursor: 'pointer', border: 'none', background: on ? theme.color.secondary : 'transparent', color: on ? '#fff' : theme.base === 'dark' ? theme.color.lightest : theme.color.defaultText, whiteSpace: 'nowrap' }}
           >
             {o.label}
           </button>

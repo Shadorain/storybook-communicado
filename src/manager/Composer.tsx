@@ -9,6 +9,8 @@ export function Composer(props: {
   heading: string;
   placeholder: string;
   author: string;
+  // saved as typed: the canvas composer reads the same stored name
+  onAuthorChange: (name: string) => void;
   busy: boolean;
   /** Resolves true once saved or queued; the draft is kept otherwise. */
   onSubmit: (body: string, author: string) => Promise<boolean>;
@@ -16,8 +18,8 @@ export function Composer(props: {
 }): React.ReactElement {
   const theme = useTheme();
   const [body, setBody] = useState('');
-  const [name, setName] = useState('');
-  const author = props.author.trim() || name.trim();
+  const [askName] = useState(() => !props.author.trim());
+  const author = props.author.trim();
   const canSave = !props.busy && !!body.trim() && !!author;
   const submit = (): void => {
     if (!canSave) return;
@@ -28,8 +30,8 @@ export function Composer(props: {
   return (
     <div style={{ margin: '6px 0', padding: 8, borderRadius: 7, border: `1px solid ${theme.color.secondary}`, display: 'flex', flexDirection: 'column', gap: 6 }}>
       <div style={{ fontSize: 11, color: theme.textMutedColor }}>{props.heading}</div>
-      {!props.author.trim() && (
-        <input style={inputStyle(theme)} placeholder="Your name (asked once, remembered here)" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} />
+      {askName && (
+        <input style={inputStyle(theme)} placeholder="Your name (asked once, remembered here)" value={props.author} maxLength={80} onChange={(e) => props.onAuthorChange(e.target.value)} />
       )}
       <textarea
         autoFocus

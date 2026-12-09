@@ -14,7 +14,7 @@ import { useAuthor, usePreviewUi, useThreads } from './hooks';
 import { contextFor, meta, pendingSelect, useStore } from './state';
 import { ThreadList } from './ThreadList';
 import { ThreadCard } from './ThreadView';
-import { MiniButton, Segmented, banner, inputStyle } from './ui';
+import { MiniButton, Segmented, banner, buttonStyle, inputStyle } from './ui';
 
 const SORT_KEY = 'communicado:sort';
 
@@ -181,7 +181,7 @@ export function NotesPanel(): React.ReactElement {
           ]}
         />
         <button
-          style={{ padding: '3px 10px', fontSize: 11, fontWeight: 700, cursor: 'pointer', background: 'transparent', color: theme.textColor, border: `1px solid ${theme.appBorderColor}`, borderRadius: 7 }}
+          style={buttonStyle(theme)}
           disabled={!storyId}
           onClick={() => {
             setScope('story');
@@ -223,10 +223,10 @@ export function NotesPanel(): React.ReactElement {
           heading={`Note on the whole story · ${contextText}`}
           placeholder="What's wrong with this story?"
           author={author}
+          onAuthorChange={saveAuthor}
           busy={threads.busy}
           onCancel={() => setComposing(false)}
           onSubmit={async (body, name) => {
-            if (!author.trim()) saveAuthor(name);
             const story = api.getCurrentStoryData();
             const ok = await threads.create({
               storyId,

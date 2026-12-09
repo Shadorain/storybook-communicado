@@ -11,7 +11,7 @@ import { useAuthor, usePreviewUi, useThreads } from './hooks';
 import { createStore, meta, useStore } from './state';
 import { ThreadList } from './ThreadList';
 import { ThreadCard } from './ThreadView';
-import { banner, type ManagerTheme } from './ui';
+import { banner, buttonStyle } from './ui';
 
 const POPOVER_WIDTH = 420;
 
@@ -85,6 +85,7 @@ function DocsNotes(props: { entryId: string; state: DocsPopoverState }): React.R
   // the preview's docs layer reports its entry when it can pin elements
   const canPin = ui?.storyId === entryId;
   const entry = api.getData(entryId) as { title?: string; name?: string; importPath?: string } | undefined;
+  const title = `Notes on ${[entry?.title, entry?.name].filter(Boolean).join(' › ') || 'this page'}`;
 
   return (
     <div
@@ -102,28 +103,29 @@ function DocsNotes(props: { entryId: string; state: DocsPopoverState }): React.R
         fontSize: 13,
       }}
     >
-      <div style={{ display: 'flex', gap: 6, alignItems: 'center', paddingBottom: 6, borderBottom: `1px solid ${theme.appBorderColor}` }}>
-        <b style={{ fontSize: 12 }}>Notes on {[entry?.title, entry?.name].filter(Boolean).join(' › ') || 'this page'}</b>
-        <span style={{ flex: 1 }} />
-        {canPin && (
-          <button
-            style={headerButton(theme)}
-            title="Click an element on the page to leave a note on it"
-            onClick={() => {
-              const cmd: UiCommand = { command: 'pin' };
-              addons.getChannel().emit(UI_COMMAND, cmd);
-              close();
-            }}
-          >
-            <PinIcon width={11} height={11} /> Pin to element
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 6, paddingBottom: 6, borderBottom: `1px solid ${theme.appBorderColor}` }}>
+        <b style={{ fontSize: 12, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={title}>{title}</b>
+        <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+          {canPin && (
+            <button
+              style={buttonStyle(theme)}
+              title="Click an element on the page to leave a note on it"
+              onClick={() => {
+                const cmd: UiCommand = { command: 'pin' };
+                addons.getChannel().emit(UI_COMMAND, cmd);
+                close();
+              }}
+            >
+              <PinIcon width={11} height={11} /> Pin to element
+            </button>
+          )}
+          <button style={buttonStyle(theme)} onClick={() => openDocsPopover({ composing: !state.composing })} title="A note on this whole page">
+            + Note on page
           </button>
-        )}
-        <button style={headerButton(theme)} onClick={() => openDocsPopover({ composing: !state.composing })} title="A note on this whole page">
-          + Note on page
-        </button>
-        <button style={headerButton(theme)} aria-label="Close" title="Close (Esc)" onClick={close}>
-          ×
-        </button>
+          <button style={{ ...buttonStyle(theme), marginLeft: 'auto' }} aria-label="Close" title="Close (Esc)" onClick={close}>
+            ×
+          </button>
+        </div>
       </div>
       <ConnectionBanner />
       {threads.error && <div style={banner(theme.color.negative)}>{threads.error}</div>}
@@ -133,10 +135,10 @@ function DocsNotes(props: { entryId: string; state: DocsPopoverState }): React.R
           heading="Note on this whole page"
           placeholder="What's wrong with this page?"
           author={author}
+          onAuthorChange={saveAuthor}
           busy={threads.busy}
           onCancel={() => openDocsPopover({ composing: false })}
           onSubmit={async (body, name) => {
-            if (!author.trim()) saveAuthor(name);
             const ok = await threads.create({
               storyId: entryId,
               story: { storyId: entryId, title: entry?.title, name: entry?.name, importPath: entry?.importPath },
@@ -170,16 +172,3 @@ function DocsNotes(props: { entryId: string; state: DocsPopoverState }): React.R
   );
 }
 
-const headerButton = (theme: ManagerTheme): React.CSSProperties => ({
-  padding: '3px 9px',
-  fontSize: 11,
-  fontWeight: 700,
-  cursor: 'pointer',
-  borderRadius: 6,
-  border: `1px solid ${theme.appBorderColor}`,
-  background: 'transparent',
-  color: theme.textColor,
-  display: 'inline-flex',
-  gap: 4,
-  alignItems: 'center',
-});
