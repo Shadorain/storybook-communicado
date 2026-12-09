@@ -1,5 +1,5 @@
 /**
- * storybook-communicado — anchor engine (ported from Communicado, proven E2E).
+ * storybook-communicado — anchor engine.
  *
  * Capture a multi-signal anchor for a DOM element and re-resolve it after UI
  * changes. Resolution order (trust-but-verify):
@@ -134,12 +134,8 @@ function extractTextQuote(el: HTMLElement, textNodes: Text[]): TextQuote | undef
     n = walker.nextNode();
   }
   if (!own) return undefined;
-  // The stored exact must be a CLEAN substring of the canvas text: clip()
-  // appends an ellipsis, and an embedded ellipsis never occurs in the live
-  // DOM — the includes()-based resolution (and the occurrenceIndex count
-  // below) would never match, permanently losing the pin's text anchor on
-  // any text node longer than the cap. Truncate hard and trim; the DISPLAY
-  // layer may clip for humans, the MATCH layer must not.
+  // Must be a clean substring of the canvas text (no clip() ellipsis), or
+  // includes()-based resolution and occurrence counting never match.
   const exact = normalizeText(own.data).slice(0, 80).trim();
   if (!exact) return undefined;
 
@@ -180,8 +176,6 @@ function extractFingerprint(el: HTMLElement): ElementFingerprint {
       sib = sib.nextElementSibling;
     }
   }
-  // v0.6.16 (wave-6): the element's OWN text — the shift-up discriminator
-  // (additive; see ElementFingerprint.ownText).
   const ownText = clip(normalizeText(el.textContent ?? ''), 60) || undefined;
   return { tag: el.tagName.toLowerCase(), attrs, neighborText, ownText };
 }
@@ -245,8 +239,7 @@ function formLabel(el: HTMLElement): string | undefined {
   return undefined;
 }
 
-/** Capture the full anchor package (context carries the EXACT identity fields:
- *  id/classes/testid/nth/form metadata — v0.5.0 precision feedback). */
+/** Capture the full anchor package; context carries the exact identity fields. */
 export function captureAnchor(el: HTMLElement, root: HTMLElement): CapturedAnchor {
   const textNodes = collectTextNodes(root);
   const bbox = bboxOf(el, root);
@@ -298,8 +291,7 @@ export interface AnchorResolution {
 }
 
 function attrsMatch(cand: HTMLElement, fp: ElementFingerprint): boolean {
-  // v0.6.7 (E2E P0): legacy fingerprints carry NO attrs key — guard (this
-  // crash took down every fresh visitor's Status Badge story)
+  // Legacy fingerprints carry no attrs key.
   if (!fp.attrs?.length) return false;
   return fp.attrs.some(({ name, value }) => cand.getAttribute(name) === value);
 }
@@ -323,27 +315,14 @@ function withinOverlay(el: Element): boolean {
   return el.closest(`[${OVERLAY_ATTR}]`) != null;
 }
 
-/** v0.6.13 (S9/DD-18c, 33-e P2-3): the textQuote pass's acceptance gate. The
- *  pass was completely un-scored (any text match won → status `approx`), so a
- *  portal pin (a context menu's "Save", captured against the frozen
- *  CONTAINER) whose text also occurs in the story resolved on the PRIMARY
- *  pass to the story clone's copy — the pin visibly jumps to the wrong
- *  element while frozen/recalled, and after thaw the same steal happens
- *  against the live root (menu/tooltip labels collide with the story's own
- *  buttons constantly), silently violating the documented live-unanchored
- *  contract. The gate mirrors scoreCandidate's rule: same capture viewport
- *  width → the candidate's bbox must agree (IoU ≥ threshold); a DIFFERENT
- *  width means a responsive relayout moved every box, so the text evidence
- *  alone carries it there (today's behavior). Pure so the s6 suite pins it. */
+/** textQuote acceptance gate: at the same capture width the bbox must agree
+ *  (IoU ≥ threshold), else a colliding text match (e.g. portal labels) steals the pin. */
 export function textQuoteGate(bboxNow: BBox, bboxThen: BBox, widthNow: number, widthThen: number): boolean {
   if (Math.abs(widthNow - widthThen) > WIDTH_TOLERANCE) return true; // relayout — text alone
   return iou(bboxNow, bboxThen) >= IOU_THRESHOLD;
 }
 
-/** v0.6.16 (wave-6, the 55-d P3-1 residual): does a neighbor-rung candidate's
- * own text agree with the RECORDED own text? A recorded `ownText` of
- * undefined (legacy anchors, or textless elements) always passes — the check
- * is additive. Pure so the s6 suite pins the shift-up discrimination. */
+/** Neighbor-rung own-text check; recorded `ownText` undefined (legacy/textless) always passes. */
 export function fingerprintOwnTextOk(candidateText: string | null, recordedOwnText: string | undefined): boolean {
   if (recordedOwnText === undefined) return true; // legacy/textless — no signal
   return clip(normalizeText(candidateText ?? ''), 60) === recordedOwnText;
@@ -399,7 +378,7 @@ function findByTextQuote(ann: AnchorLike, root: HTMLElement): HTMLElement | null
 
 function findByFingerprint(ann: AnchorLike, root: HTMLElement): HTMLElement | null {
   const fp = ann.fingerprint;
-  // v0.6.7 (E2E P0): legacy fingerprints carry NO attrs key — guard
+  // Legacy fingerprints carry no attrs key.
   if (!fp?.attrs?.length) return null;
   for (const { name, value } of fp.attrs) {
     if (name === 'name' || name === 'type' || name === 'href' || name === 'src') continue;
@@ -425,36 +404,15 @@ function findByFingerprint(ann: AnchorLike, root: HTMLElement): HTMLElement | nu
           el = el.parentElement;
           hops++;
         }
-        // v0.6.14 (54-b, the DD-18c failure class at the neighbor rung): the
-        // walk must land on the RECORDED tag — hops-exhausted used to return
-        // a mismatched ancestor (a wrong-element pin masquerading as alive)...
+        // Must land on the recorded tag, not a hops-exhausted ancestor.
         if (!el || el === root || el.tagName.toLowerCase() !== fp.tag || withinOverlay(el)) continue;
-        // v0.6.15 (55-d P3-1, the shift-up residual): deleting a list row
-        // shifts the NEXT row (same tag, matching neighbor text) INTO the
-        // recorded bbox — tag + text + bbox all agreed on the SIBLING. The
-        // fingerprint's identifying attrs (id / data-testid) discriminate it;
-        // a candidate carrying a DIFFERENT id is not our element. Pins
-        // without any identifying attr keep the documented residual (the
-        // own-text fingerprint extension is the follow-up).
+        // Deleting a list row shifts the next row into the recorded bbox; identifying attrs reject it.
         const idAttr = fp.attrs.find((a) => a.name === 'id' || a.name === 'data-testid');
         if (idAttr && el.getAttribute(idAttr.name) !== idAttr.value) continue;
-        // v0.6.16 (wave-6, the 55-d P3-1 residual closed): the element's OWN
-        // text discriminates the shift-up shape for pins WITHOUT an
-        // identifying attr — the next same-tag/same-neighbor row sliding into
-        // the recorded bbox carries different own text (the deleted row's
-        // text was recorded at capture). Legacy anchors (no ownText) keep
-        // the documented residual — the check is additive.
+        // Same shift-up case for pins without identifying attrs: own text differs.
         if (fp.ownText !== undefined && fingerprintOwnTextOk(el.textContent, fp.ownText) === false) continue;
-        // ...and the candidate must AGREE with the recorded bbox at the same
-        // capture width — the v0.6.13 textQuoteGate, applied here: the pinned
-        // element being DELETED while a surviving sibling carries matching
-        // text used to re-anchor SILENTLY onto the neighbor ('approx' renders
-        // identically to a healthy pin). With the gate, a genuine deletion
-        // falls through to the honest unanchored instead. (The walk goes UP from
-        // the text's owner, never ACROSS — it cannot return the original
-        // element, so this rung never legitimately served rerender-survival;
-        // the gate makes it stop lying about it. A cross-walk is the
-        // documented follow-up.)
+        // Bbox must agree, so a deleted element falls to unanchored instead of
+        // silently re-anchoring onto a sibling with matching text.
         if (!ann.bbox || !textQuoteGate(bboxOf(el, root), ann.bbox, rootWidth(root), ann.captureViewportWidth)) continue;
         return el;
       }
@@ -475,10 +433,8 @@ export function resolveAnchor(ann: AnchorLike, root: HTMLElement): AnchorResolut
       /* fall through */
     }
   }
-  // v0.6.13 (S9/DD-18c): the textQuote answer is GATED (bbox agreement at the
-  // same capture viewport width) — an out-of-place text match falls through to
-  // the fingerprint pass, then unanchored, so resolveAll's secondary pass (the
-  // frozen container, where a portal pin's own text lives) can take over.
+  // Gated so an out-of-place text match falls through, letting resolveAll's
+  // secondary pass (frozen container) take over.
   const byText = findByTextQuote(ann, root);
   if (byText && textQuoteGate(bboxOf(byText, root), ann.bbox, rootWidth(root), ann.captureViewportWidth)) {
     return { element: byText, status: 'approx', strategy: 'text' };

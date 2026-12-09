@@ -1,22 +1,7 @@
 /**
- * storybook-communicado — pin-mode hit-testing (v0.6.10, S6-D2).
- *
- * WHY this exists: "greyed-out" elements are invisible to naive hit-testing.
- * (a) `pointer-events: none` subtrees ("locked" sections, pe:none tooltips)
- *     are EXCLUDED from elementFromPoint/elementsFromPoint entirely — a
- *     manual rect-walk finds them (verified live: the stack at a locked
- *     button's center shows only ancestors, the walk finds the button).
- * (b) `:disabled` controls ARE returned by elementFromPoint (hover works)
- *     but Chrome suppresses their click events — that half is fixed by the
- *     dual-path capture in layer.tsx (pointerdown/up), this module handles
- *     the pe:none half plus the shared hit resolution.
- *
- * The refinement is DESCENDANT-ONLY by design: a pe:none veil ANCESTOR above
- * an interactive element keeps today's behavior (pin the interactive element
- * beneath — least surprise); only greyed elements INSIDE the hit container
- * get the correction. Our own overlay chrome is pe:none BY DESIGN and is
- * excluded everywhere (the P0 from the S6-CRIT round: without this, the
- * walk refines to our hover-box and every pin dead-ends).
+ * Pin-mode hit-testing. `pointer-events: none` subtrees are excluded from
+ * elementsFromPoint, so a rect-walk finds greyed elements inside the hit target.
+ * Refinement is descendant-only; overlay chrome (pe:none by design) is excluded.
  */
 
 const OVERLAY_SEL = '[data-communicado-overlay]';
@@ -39,14 +24,8 @@ export function inOverlay(el: Element | null): boolean {
 }
 
 /**
- * Cache of scope elements that have at least one NON-overlay
- * pointer-events:none descendant. The layer's existing MutationObserver
- * invalidates it (any non-overlay mutation clears it) — zero timers, zero
- * staleness window. Most stories have zero pe:none elements → the rect-walk
- * never runs for them (byte-identical behavior + cost). WEAK keys (audit
- * A-P3/B-F9): a torn-down frozen container must not be pinned alive by the
- * cache — the layer also invalidates on freeze-exit/unmount, this is
- * defense-in-depth.
+ * Caches whether a scope has any non-overlay pe:none descendant, so the walk
+ * is skipped for most stories. Invalidated by the layer's MutationObserver.
  */
 export class GreyedGate {
   private has = new WeakMap<HTMLElement, boolean>();
@@ -67,13 +46,9 @@ export class GreyedGate {
     if (cached !== undefined) return cached;
     let found = false;
     const pe = this.deps.getPointerEvents ?? ((el: HTMLElement) => getComputedStyle(el).pointerEvents);
-    // querySelectorAll('*') + computed style — the gate scan; runs once per
-    // scope per mutation generation, NOT per mousemove.
+    // Gate scan: once per scope per mutation generation, not per mousemove.
     for (const el of Array.from(scopeEl.querySelectorAll<HTMLElement>('*'))) {
-      // NOTE (audit B-F9b, considered-and-rejected): an `instanceof HTMLElement`
-      // filter would break the injectable-deps test harness (node has no
-      // HTMLElement; the fakes are not instances even in a DOM env) — the
-      // walk only uses rect/pe/visible via deps + closest, all Element-shape.
+      // No instanceof filter: injectable-deps fakes aren't HTMLElements.
       if (inOverlay(el)) continue;
       if (pe(el) === 'none') {
         found = true;
@@ -86,16 +61,8 @@ export class GreyedGate {
 }
 
 /**
- * The deepest pointer-events:none element at (x, y) INSIDE the hit container,
- * or null. Candidates: rect-contains the point (half-open), pe:none, not
- * display:none/visibility:hidden, not overlay chrome, and a DESCENDANT OF
- * stack[0] — the exact element today's hit-testing would pin. Descendant-only
- * is the conservative rule (verified by the S6 unit suite): "descendant of
- * any stack member" degenerates because the scope itself rides the stack — a
- * pe:none veil ABOVE the interactive target would win and override today's
- * answer; restricting to stack[0] refines greyed elements INSIDE the hit
- * target only (the locked-section case) and never pulls in siblings/veils.
- * Deepest = max DOM depth; ties break to the smallest area.
+ * Deepest visible pe:none descendant of stack[0] at (x, y); ties → smallest area.
+ * Restricted to stack[0] so a pe:none veil above the target can't win.
  */
 export function deepestGreyedAt(
   x: number,
@@ -130,7 +97,7 @@ export function deepestGreyedAt(
   };
 
   for (const el of Array.from(scopeEl.querySelectorAll<HTMLElement>('*'))) {
-    // no instanceof filter — see the gate-scan note (injectable-deps contract)
+    // no instanceof filter — see gate scan
     if (inOverlay(el)) continue; // our chrome is pe:none by design — never a candidate
     if (stackSet.has(el)) continue; // defense: pe:none elements can't be in the stack anyway
     if (!top.contains(el)) continue; // refinement is descendant-of-the-hit-target only
@@ -151,15 +118,8 @@ export function deepestGreyedAt(
 }
 
 /**
- * v0.6.13 (S9/DD-18b, 33-e P2-2): a pin target must be a STRICT descendant of
- * the hit scope. elementsFromPoint happily answers `<body>` at exposed canvas
- * padding (story shorter than the iframe / SB body padding) and the frozen
- * container itself on the exposed frozen background — neither is story
- * content, and both minted honest-looking junk threads (cssPath throws on an
- * ancestor of the root, textQuote grabs the story's first text as "the
- * element's text", the pin rides our own container chrome). actOnHit
- * consults this before accepting a hit and speaks a hint on rejection;
- * pure so the s6 suite can pin the rule.
+ * Pin target must be a strict descendant of the scope: elementsFromPoint can
+ * return `<body>` or the frozen container itself at exposed padding.
  */
 export function isPinnableTarget(target: Element | null, scopeEl: Element): boolean {
   return !!target && target !== scopeEl && scopeEl.contains(target);

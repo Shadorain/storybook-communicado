@@ -453,8 +453,7 @@ async function addComment(threadId, body, author) {
       await fetch(`${API_BASE}/threads/${encodeURIComponent(threadId)}/comments`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        // v0.6.16 (56-b P3-7 partial): a caller-supplied createdAt is the
-        // idempotency key — an identical retry replays server-side (no dup).
+        // createdAt is the idempotency key: an identical retry replays server-side
         body: JSON.stringify({ body, author, createdAt: (/* @__PURE__ */ new Date()).toISOString() }),
         ...fetchTimeout()
       })

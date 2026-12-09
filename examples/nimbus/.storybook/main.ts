@@ -7,7 +7,7 @@ const dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const config: StorybookConfig = {
   stories: ['../src/**/*.stories.@(ts|tsx)'],
-  addons: ['storybook-communicado'],
+  addons: ['@storybook/addon-docs', 'storybook-communicado'],
   features: {
     sidebarOnboardingChecklist: false,
     menuOnboardingChecklist: false,

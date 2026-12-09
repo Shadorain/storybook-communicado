@@ -1,40 +1,26 @@
-/**
- * storybook-communicado — story metadata: maps storyId → index.json entry
- * (importPath, componentPath, title, name). Same-origin in dev; cached.
- *
- * The index sits next to the SERVED page, not necessarily at the origin root
- * (a prefix-proxy serves it under a subpath). Fetch a candidate ladder:
- * baseURI-relative first, origin-root as fallback.
- */
+/** Story metadata from the dev server's index.json, cached per page. */
 
 import type { StoryRef } from '../shared/types';
 
 interface IndexEntry {
-  id?: string;
   name?: string;
   title?: string;
-  importPath?: string;
   type?: string;
-  subtype?: string;
+  importPath?: string;
   componentPath?: string;
-  exportName?: string;
-  tags?: string[];
 }
 
-interface StoryIndex {
-  v?: number;
-  entries: Record<string, IndexEntry>;
-}
+let index: Promise<Record<string, IndexEntry> | null> | null = null;
 
-let indexCache: Promise<StoryIndex | null> | null = null;
-
-async function loadIndex(): Promise<StoryIndex | null> {
-  const candidates = [new URL('index.json', document.baseURI).href, new URL('/index.json', window.location.origin).href];
-  for (const url of [...new Set(candidates)]) {
+/** index.json sits next to the served page, which may be under a subpath; try that first, then the origin root. */
+async function loadIndex(): Promise<Record<string, IndexEntry> | null> {
+  const candidates = new Set([new URL('index.json', document.baseURI).href, new URL('/index.json', window.location.origin).href]);
+  for (const url of candidates) {
     try {
       const res = await fetch(url, { cache: 'no-store' });
       if (!res.ok) continue;
-      return (await res.json()) as StoryIndex;
+      const body: unknown = await res.json();
+      if (body && typeof body === 'object' && 'entries' in body) return body.entries as Record<string, IndexEntry>;
     } catch {
       /* next candidate */
     }
@@ -42,44 +28,20 @@ async function loadIndex(): Promise<StoryIndex | null> {
   return null;
 }
 
-function indexPromise(): Promise<StoryIndex | null> {
-  indexCache ??= loadIndex();
-  return indexCache;
-}
-
-/** Invalidate the cache (e.g. after a story file was created). */
-export function invalidateStoryIndex(): void {
-  indexCache = null;
-}
-
 /**
- * Build the StoryRef for a story: CSF render context (always present in the
- * decorator) enriched by the dev server's index.json entry (importPath,
- * componentPath — only available in dev, same-origin).
- *
- * The deep-link URL is derived from the manager's directory (dir of
- * document.baseURI), NOT the origin root: under a subpath the manager lives
- * at <dir>?path=… — the old `${origin}/?path=…` pointed at the HOSTING app's
- * root (the Next.js homepage), not the review surface.
+ * The StoryRef for a story or docs entry. The deep link is relative to the
+ * manager's directory, not the origin root, so it works under a subpath.
  */
-export async function buildStoryRef(
-  storyId: string,
-  context: { title?: string; name?: string } = {},
-): Promise<StoryRef> {
-  const managerDir = new URL('.', document.baseURI);
-  const ref: StoryRef = {
+export async function buildStoryRef(storyId: string, context: { title?: string; name?: string } = {}): Promise<StoryRef> {
+  index ??= loadIndex();
+  const entry = (await index)?.[storyId];
+  const kind = entry?.type === 'docs' ? 'docs' : 'story';
+  return {
     storyId,
-    title: context.title,
-    name: context.name,
-    url: new URL(`?path=/story/${storyId}`, managerDir).href,
+    title: context.title ?? entry?.title,
+    name: context.name ?? entry?.name,
+    url: new URL(`?path=/${kind}/${storyId}`, new URL('.', document.baseURI)).href,
+    importPath: entry?.importPath,
+    componentPath: entry?.componentPath,
   };
-  const index = await indexPromise();
-  const entry = index?.entries?.[storyId];
-  if (entry) {
-    ref.importPath = entry.importPath;
-    ref.componentPath = entry.componentPath;
-    ref.title = ref.title ?? entry.title;
-    ref.name = ref.name ?? entry.name;
-  }
-  return ref;
 }

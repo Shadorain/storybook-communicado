@@ -1,18 +1,7 @@
 /**
- * storybook-communicado — plan-b DOM snapshot capture (v0.5.0).
- *
- * WHY a DOM snapshot and NOT a pixel screenshot: pixel capture needs a heavy
- * rasterization dep (html2canvas) that still breaks on webfonts/shadow DOM/
- * canvas, and reading the result requires a MULTIMODAL model. A serialized DOM
- * is zero-dep text any model can grep — and the pinned element is MARKED with
- * data-communicado-snap="1", so an agent can pinpoint it inside the tree even when
- * identity fields were ambiguous. The server can wrap the same string in an
- * SVG foreignObject so humans still get a viewable "screenshot".
- *
- * Bounding: story DOMs are usually a few KB. When CSS-in-JS bloats past CAP we
- * first drop style attributes (the dominant noise), then hard-truncate and set
- * clipped:true — the marker lives on the pinned element which is usually
- * reachable early in document order.
+ * DOM snapshot capture. A serialized DOM is zero-dep text any model can read,
+ * unlike a pixel screenshot; the pinned element is marked with
+ * data-communicado-snap="1" so agents can locate it in the tree.
  */
 
 import type { DomSnapshot } from '../shared/types';
@@ -20,11 +9,8 @@ import type { DomSnapshot } from '../shared/types';
 const CAP = 32_768;
 const MARK = 'data-communicado-snap';
 
-/** v0.6.10 (S6-D6): perf observability — measure pairs queryable via
- *  performance.getEntriesByName('communicado:<name>'). Best-effort: jsdom and
- *  stripped environments have no perf timeline. A failed op simply throws
- *  (v0.6.13/S9-DD-17c dropped the `:failed` mark variant — grep-verified no
- *  consumer anywhere; a failed capture rethrows to its caller as before). */
+/** Measures are queryable via performance.getEntriesByName('communicado:<name>');
+ *  environments without a perf timeline are tolerated. */
 function perfMark(name: string, fn: () => void): void {
   const start = `${name}:start`;
   const end = `${name}:end`;
@@ -42,22 +28,14 @@ function perfMark(name: string, fn: () => void): void {
   }
 }
 
-/** v0.6.10 (S6-F2, audit): password/hidden inputs NEVER serialize their
- *  value attribute — React renders defaultValue as a real `value` attribute
- *  on the LIVE DOM, so both the plain-pin path (captureSnapshot) and old
- *  stored snapshots (the recall sanitizer) carried cleartext
- *  defaults into the 96KB upload, the ?format=html evidence page, and agent
- *  digests. The input element itself stays (agents see it exists + its name). */
-function stripSecretValueAttrs(el: Element): void {
+/** React renders defaultValue as a real `value` attribute, so secrets would
+ *  otherwise serialize in cleartext. */
+function stripSecretValueAttrs(el: Element | DocumentFragment): void {
   el.querySelectorAll('input[type=password], input[type=hidden]').forEach((n) => n.removeAttribute('value'));
 }
 
-/** Serialize the story root with the pinned element marked. Pinned may be null
- *  (region pins: no single element, snapshot still orients the agent). The
- *  marker is set on the LIVE node, the root CLONED to a temp, unmarked — all
- *  synchronous, so React never observes the transient attribute. v0.6.10
- *  (F2): serialization runs on the TEMP so secrets can be stripped without
- *  touching the live DOM (same discipline as captureFrozenSnapshot). */
+/** Serialize the story root with the pinned element marked. The marker is set
+ *  and removed synchronously around the clone so React never observes it. */
 export function captureSnapshot(root: HTMLElement, pinned: HTMLElement | null): DomSnapshot {
   const rect = root.getBoundingClientRect();
   if (pinned) {
@@ -95,24 +73,16 @@ export function captureSnapshot(root: HTMLElement, pinned: HTMLElement | null): 
     capturedAt: new Date().toISOString(),
     width: Math.max(1, Math.round(rect.width)),
     height: Math.max(1, Math.round(rect.height)),
-    // v0.6.13 (S9/DD-17a): the WINDOW scroll at pin time — the SB preview
-    // document is the scroller (verified live on 10.6: body/html overflow
-    // visible, the doc overflows, #storybook-root never scrolls itself),
-    // so the story root's element scroll would always read 0,0. Recall
-    // translates this by the live window's current scroll (applyRecallScroll).
+    // The SB preview document is the scroller, not the story root, so record window scroll.
     scroll: { x: Math.max(0, Math.round(window.scrollX || 0)), y: Math.max(0, Math.round(window.scrollY || 0)) },
   };
 }
 
-/* ------------------------- frozen view (S3/S5, v0.6.9) ------------------------ */
+/* ------------------------------- frozen view ------------------------------- */
 
-/** A mounted frozen surface: a body-level container (div[data-communicado-frozen])
- *  holding the story clone at its captured rect + body-portal clones. Body
- *  level at z 2147482000: above the live story, below .communicado-root
- *  (2147483000) so pins/cards/hover-box keep painting above it, OUTSIDE
- *  [data-communicado-overlay] so anchor.ts/layer.tsx overlay guards treat its
- *  elements as story content with zero changes, and clear of .communicado-root's
- *  CSS (no border-box/font drift — the "exact current state" contract). */
+/** A body-level container holding the story clone at its captured rect plus
+ *  body-portal clones. z-index sits below .communicado-root and outside
+ *  [data-communicado-overlay] so overlay guards treat it as story content. */
 export interface FrozenMount {
   container: HTMLElement;
   /** The cloned #storybook-root — has the live root's exact box/structure. */
@@ -122,13 +92,7 @@ export interface FrozenMount {
   teardown(): void;
 }
 
-/** 90k: the server PUT caps html at 96 * 1024 (98_304) — headroom for the
- *  JSON envelope. Over-budget → the D6 ladder, never a 413.
- * v0.6.14 (audit 54-c P1, empirically proven): measured in UTF-8 BYTES now —
- * it used to count JS CHARS while the server counts bytes, so a frozen view
- * with >~32k CJK chars passed the client budget (clipped:false, the ladder
- * never ran), PUT hit the server's byte cap → 413, and the layer swallowed
- * it: the thread silently lost its snapshot. Same unit on both sides. */
+/** Server caps html at 96 KiB in UTF-8 bytes; leave headroom for the JSON envelope. */
 const FROZEN_BUDGET = 90_000;
 const byteLen = (() => {
   const enc = new TextEncoder();
@@ -142,20 +106,12 @@ function opaqueBg(el: HTMLElement): string | null {
   return bg && bg !== 'transparent' && bg !== 'rgba(0, 0, 0, 0)' ? bg : null;
 }
 
-/** Ladder: root → body → documentElement → #fff. NEVER "skip" — a
- *  transparent container would let the live story ghost through the clone. */
+/** A transparent container would let the live story ghost through the clone. */
 function frozenBackground(liveRoot: HTMLElement): string {
   return opaqueBg(liveRoot) ?? opaqueBg(document.body) ?? opaqueBg(document.documentElement) ?? '#ffffff';
 }
 
-/** Remove our overlay subtree + ALL inert attributes from a clone (ours AND
- *  the story's — the frozen view is a fully pinnable static display; inert
- *  has no visual effect, so the captured state is preserved while
- *  interaction is restored). v0.6.10 (S6-D4b): also strips dead-but-dangerous
- *  leftovers — `on*` inline handler attributes (cloneNode copies them; they
- *  EXECUTE on click in HTML-string stories) and `javascript:` URLs — the
- *  same neutralization recall's sanitize has always done (asymmetric until
- *  now). Zero visual cost. */
+/** cloneNode copies inline handlers, which would execute on click in HTML-string stories. */
 function stripDangerousAttrs(el: Element): void {
   const jsUrl = /^\s*javascript:/i;
   for (const attr of Array.from(el.attributes)) {
@@ -172,45 +128,22 @@ function cleanCloneTree(root: HTMLElement): void {
   stripDangerousAttrs(root);
 }
 
-/** v0.6.13 (S9/DD-17b): the frozen mount's width compensation — the
- *  container's own classic scrollbar (overflow:auto over a taller-than-
- *  viewport clone) re-subtracts the ~15px the live document scrollbar
- *  already subtracted, so the clone (sized to the live width) overflows
- *  horizontally by exactly its own scrollbar width. Widening the container
- *  by that scrollbar gives its content area back the live width. Measured
- *  once at mount (deficit > 0 gates it): a no-op on overlay-scrollbar
- *  platforms, on stories that fit, and on the frozen-surface recall path
- *  (whose stored inner fixed div carries its own compensated width inline
- *  and is out-of-flow inside the fresh container). */
+/** The container's own classic scrollbar re-subtracts width the live document
+ *  scrollbar already took; widen by the observed deficit so the clone fits. */
 function unsqueezeContainer(container: HTMLElement, mustFit: HTMLElement): void {
   const deficit = mustFit.offsetWidth - container.clientWidth;
   if (deficit <= 0) return;
   const ownScrollbar = Math.max(0, container.offsetWidth - container.clientWidth);
-  // inset:0 keeps left:0; an explicit width wins over right:0 (over-constrained
-  // boxes resolve left+width in ltr) — the container extends under the live
-  // scrollbar strip, which is exactly the double-counted 15px back.
+  // explicit width wins over right:0 in an over-constrained ltr box
   container.style.width = `${mustFit.offsetWidth + ownScrollbar}px`;
 }
 
 function buildFrozenContainer(liveRoot: HTMLElement): HTMLElement {
   const container = document.createElement('div');
   container.setAttribute('data-communicado-frozen', '1');
-  // v0.6.10 (S6): overflow:AUTO — a story taller than the viewport must stay
-  // explorable in the frozen/recall view (the clone is positioned at the
-  // live root's captured rect; container scroll reveals the clipped parts
-  // exactly like the live window did). Scrollbar drags and wheel events are
-  // UA-internal/uncancelable — the interaction-freeze preventDefaults cannot
-  // block them.
   container.style.cssText = `position:fixed;inset:0;z-index:2147482000;pointer-events:auto;overflow:auto;background:${frozenBackground(liveRoot)};`;
-  // v0.6.10 (S6-D4a): the interaction freeze — the mounted view (freeze OR
-  // recall, this is the shared chokepoint) is a STATIC DISPLAY: default
-  // behaviors die at the container's capture phase so the clone can never
-  // drift (selects open on MOUSEDOWN, range thumbs drag via mousedown→input,
-  // checkboxes toggle on click, labels focus their control). No
-  // stopPropagation — document-capture listeners (the pin machinery, D1)
-  // are ANCESTORS and run first, so pinning inside the frozen view is
-  // untouched. Scroll survives: wheel + inner-scroller scrollbar drags are
-  // UA-internal, never cancelable page mouse events.
+  // Static display: cancel default actions so the clone never drifts. No
+  // stopPropagation — document-capture pin listeners must still run.
   const stopDefault = (e: Event): void => {
     e.preventDefault();
   };
@@ -221,17 +154,15 @@ function buildFrozenContainer(liveRoot: HTMLElement): HTMLElement {
     'focusin',
     (e) => {
       const t = e.target;
-      if (t instanceof HTMLElement) t.blur(); // keyboard focus can never mutate the clone
+      if (t instanceof HTMLElement) t.blur();
     },
     true,
   );
   return container;
 }
 
-/** Freeze the CURRENT view: deep-clone the story root, sweep body-level
- *  portals, mount both in a body-level container. All READS happen before
- *  any mutation; the LIVE DOM is never written (no focus changes, no
- *  attribute writes — focus-driven UI must survive exactly as-is). */
+/** Freeze the current view. The live DOM is never written, so focus-driven UI
+ *  survives exactly as-is. */
 export function captureFrozenView(liveRoot: HTMLElement): FrozenMount {
   let mount: FrozenMount;
   perfMark('communicado:freeze', () => {
@@ -243,41 +174,30 @@ export function captureFrozenView(liveRoot: HTMLElement): FrozenMount {
 function captureFrozenViewInner(liveRoot: HTMLElement): FrozenMount {
   const rect = liveRoot.getBoundingClientRect();
 
-  // 1. story clone, cleaned, positioned exactly where the live root sat
   const storyClone = liveRoot.cloneNode(true) as HTMLElement;
   cleanCloneTree(storyClone);
   storyClone.setAttribute('data-communicado-frozen-story', '1');
   storyClone.style.position = 'absolute';
   storyClone.style.left = `${rect.left}px`;
   storyClone.style.top = `${rect.top}px`;
-  // v0.6.13 (S9/DD-17b): clientWidth, not rect.width. When the story ROOT
-  // itself is the scroller (layouts that scroll at the root), rect.width
-  // carries the root's own ~15px scrollbar strip into the clone — the clone
-  // never scrolls, so the strip is dead width that squeezed a horizontal
-  // scrollbar out of stories that have none live. clientWidth excludes it.
-  // Equal to rect.width in the common SB layout (the DOCUMENT scrolls; the
-  // root is borderless) — verified live. The 0-guard covers no-layout cases.
+  // clientWidth excludes the root's own scrollbar strip, which is dead width on a non-scrolling clone.
   storyClone.style.width = `${Math.max(1, liveRoot.clientWidth || Math.round(rect.width))}px`;
   storyClone.style.height = `${Math.max(1, rect.height)}px`;
   storyClone.style.margin = '0';
 
-  // 2. portal sweep — the PRIMARY use case (context menus, tooltips, toasts
-  //    living at body level via the radix/floating-ui pattern). Skips:
-  //    non-elements, the live root, head-ish tags, our own surfaces, SB chrome
-  //    (the sb-* namespace + SB's own body-level roots) and zero-area children
-  //    (display:none SB wrappers, closed-but-mounted portals — hidden surfaces
-  //    contribute nothing visually to the frozen view).
+  // Body-level portals (context menus, tooltips, toasts), skipping SB chrome,
+  // our own surfaces and zero-area children.
   const portalClones: HTMLElement[] = [];
   const portalPairs: Array<[HTMLElement, HTMLElement]> = []; // [live, clone]
   for (const child of Array.from(document.body.children)) {
     if (!(child instanceof HTMLElement)) continue;
     if (child === liveRoot) continue;
     if (PORTAL_SKIP_TAGS.has(child.tagName)) continue;
-    if (child.closest('[data-communicado-overlay]')) continue; // ours (defensive)
-    if (child.closest('[data-communicado-frozen]')) continue; // stale mount (defensive)
-    if (child.hasAttribute('aria-live') || child.hasAttribute('data-sb-error')) continue; // SB chrome / a11y announcements
-    if (child.id === 'storybook-docs' || child.id === 'storybook-highlights-root') continue; // SB's own body-level roots
-    if ([...child.classList].some((c) => c.startsWith('sb-'))) continue; // the SB namespace (wrappers, errordisplay)
+    if (child.closest('[data-communicado-overlay]')) continue;
+    if (child.closest('[data-communicado-frozen]')) continue;
+    if (child.hasAttribute('aria-live') || child.hasAttribute('data-sb-error')) continue;
+    if (child.id === 'storybook-docs' || child.id === 'storybook-highlights-root') continue;
+    if ([...child.classList].some((c) => c.startsWith('sb-'))) continue;
     const cr = child.getBoundingClientRect();
     if (cr.width < 1 || cr.height < 1) continue;
     const pc = child.cloneNode(true) as HTMLElement;
@@ -286,30 +206,16 @@ function captureFrozenViewInner(liveRoot: HTMLElement): FrozenMount {
     portalPairs.push([child, pc]);
   }
 
-  // 3. mount (body level, imperative — the layer owns teardown)
   const container = buildFrozenContainer(liveRoot);
   container.appendChild(storyClone);
   for (const pc of portalClones) container.appendChild(pc);
   document.body.appendChild(container);
-  // v0.6.13 (S9/DD-17b): undo the scrollbar double-count — the container's
-  // own classic scrollbar re-subtracts the ~15px the LIVE document scrollbar
-  // already subtracted from the clone's width, squeezing a horizontal
-  // scrollbar out of a story that has none live (invisible on overlay-
-  // scrollbar platforms — macOS/headless — which is why automated passes
-  // missed it). Compensate by the OBSERVED deficit, never a hardcoded 15:
-  // widen the container so its content area fits the clone exactly.
   unsqueezeContainer(container, storyClone);
 
-  // 3.5 (S6-D5): dynamic-state fidelity — form values, canvas bitmaps,
-  //  shadow DOM (the properties cloneNode drops). Parallel walk, live-side
-  //  overlay filter, portals included. Runs BEFORE the mount-visible rAF so
-  //  canvas repaint + form state land in the first painted frame.
   copyDynamicState(liveRoot, storyClone);
   for (const [livePortal, pc] of portalPairs) copyDynamicState(livePortal, pc);
 
-  // 4. scroll fidelity — rAF AFTER layout (assignments before layout clamp
-  //    to 0). Parallel document-order walk; the LIVE side skips the overlay
-  //    subtree (the clone had it removed — the sequences must match).
+  // scroll assignments before layout clamp to 0
   requestAnimationFrame(() => copyScroll(liveRoot, storyClone));
 
   return { container, storyClone, portalClones, teardown: () => container.remove() };
@@ -341,19 +247,15 @@ function copyScroll(liveRoot: HTMLElement, cloneRoot: HTMLElement): void {
   }
 }
 
-/* ------------- v0.6.10 (S6-D5): capture fidelity — the dynamic state ------------- */
+/* ------------------------- dynamic-state fidelity ------------------------- */
 
-/** Form state cloneNode drops (value/checked/selected are PROPERTIES, not
- *  attributes — a filled form froze EMPTY before v0.6.10). Property copy =
- *  the mounted view; attribute copy = the SERIALIZED snapshot + recall
- *  (attributes survive outerHTML). SECRETS (password/hidden) copy the
- *  property ONLY — the attribute would serialize cleartext into the 96 KB
- *  upload, the ?format=html evidence page, and agent digests (S6-CRIT #6). */
+/** cloneNode drops form properties. Attributes are mirrored too so serialized
+ *  snapshots carry the state — except secrets, which copy the property only. */
 function copyFormState(live: Element, clone: Element): void {
   try {
     if (live instanceof HTMLTextAreaElement && clone instanceof HTMLTextAreaElement) {
       clone.value = live.value;
-      clone.textContent = live.value; // the serialized initial value
+      clone.textContent = live.value;
       return;
     }
     if (live instanceof HTMLSelectElement && clone instanceof HTMLSelectElement) {
@@ -364,9 +266,7 @@ function copyFormState(live: Element, clone: Element): void {
         if (lo.selected) co.setAttribute('selected', '');
         else co.removeAttribute('selected');
       }
-      // v0.6.10 (audit B-F3): selectedIndex DESELECTS everything then selects
-      // one — for <select multiple> it would wipe all but the first selection
-      // (the attrs above survive, so only the mounted view disagreed).
+      // selectedIndex would wipe all but one selection on <select multiple>
       if (!clone.multiple) clone.selectedIndex = live.selectedIndex;
       return;
     }
@@ -377,15 +277,10 @@ function copyFormState(live: Element, clone: Element): void {
         else clone.removeAttribute('checked');
         return;
       }
-      if (live.type === 'file' || live.type === 'image') return; // not settable / not text state
+      if (live.type === 'file' || live.type === 'image') return;
       clone.value = live.value;
       if (live.type === 'password' || live.type === 'hidden') {
-        // property only — AND strip the INHERITED attribute: React renders
-        // defaultValue as a value ATTRIBUTE, cloneNode copies it, and the
-        // stored snapshot + recall would carry the cleartext default
-        // (E2E-caught: value="hunter2-super-secret" rode into the 96 KB
-        // upload + the recalled view). Never serialize secrets, regardless
-        // of origin — typed property OR rendered default.
+        // also strip the inherited defaultValue attribute
         clone.removeAttribute('value');
         return;
       }
@@ -396,12 +291,8 @@ function copyFormState(live: Element, clone: Element): void {
   }
 }
 
-/** Canvas bitmaps are not cloned (charts froze BLANK before v0.6.10).
- *  drawImage from the live canvas repaints the clone — works for 2D sources
- *  directly and best-effort for webgl. Serialization cannot carry a bitmap:
- *  the clone gets `data-communicado-canvas="WxH"` so agents see that a chart
- *  lived there (no base64 embed — it would eat the 90 KB text budget with
- *  bytes text models cannot read). */
+/** Repaint the clone canvas; serialization only records the size, since a
+ *  base64 bitmap would eat the text budget. */
 function copyCanvasBitmap(live: Element, clone: Element): void {
   if (!(live instanceof HTMLCanvasElement && clone instanceof HTMLCanvasElement)) return;
   clone.setAttribute('data-communicado-canvas', `${live.width}x${live.height}`);
@@ -413,12 +304,8 @@ function copyCanvasBitmap(live: Element, clone: Element): void {
   }
 }
 
-/** Shadow DOM is not deep-cloned by cloneNode (web-component stories lost
- *  their internals). Mounted-view fidelity only: the clone host gets an open
- *  shadow root with a cleaned deep copy of the live shadow children; the
- *  walk recurses inside for form state + canvases. outerHTML cannot
- *  serialize shadow trees — the stored snapshot keeps the host bare
- *  (documented limit; pins inside shadow trees anchor to the host). */
+/** cloneNode skips shadow roots. Mounted view only: outerHTML cannot
+ *  serialize shadow trees, so stored snapshots keep the host bare. */
 function copyShadowRoot(live: Element, clone: Element): void {
   if (!(live instanceof HTMLElement && clone instanceof HTMLElement)) return;
   const liveShadow = live.shadowRoot;
@@ -434,11 +321,7 @@ function copyShadowRoot(live: Element, clone: Element): void {
   }
 }
 
-/** Parallel document-order walk (the copyScroll discipline): the LIVE side
- *  skips overlay subtrees (the clone had them removed — sequences match).
- *  Recurses into shadow pairs after attaching them. O(n) with small
- *  constants on an already-cloned tree — the freeze budget has two orders
- *  of magnitude headroom (1.9 ms pre-D5, re-measured for the README). */
+/** Parallel walk; the live side skips overlay subtrees since the clone had them removed. */
 function copyDynamicState(liveRoot: HTMLElement, cloneRoot: HTMLElement): void {
   const walk = (liveParent: ParentNode, cloneParent: ParentNode): void => {
     const liveKids = Array.from(liveParent.childNodes).filter(
@@ -454,10 +337,7 @@ function copyDynamicState(liveRoot: HTMLElement, cloneRoot: HTMLElement): void {
       copyCanvasBitmap(a, b);
       copyShadowRoot(a, b);
       walk(a, b);
-      // v0.6.10 (audit B-F4): recurse into shadow pairs ONLY when the child
-      // counts align — a half-populated clone shadow (a mid-loop attach
-      // failure, or a pre-existing declarative shadow root) would silently
-      // index-pair live children against the WRONG clone elements.
+      // mismatched counts would index-pair children against the wrong clone elements
       if (a.shadowRoot && b.shadowRoot && a.shadowRoot.childNodes.length === b.shadowRoot.childNodes.length) {
         walk(a.shadowRoot, b.shadowRoot);
       }
@@ -470,12 +350,8 @@ function copyDynamicState(liveRoot: HTMLElement, cloneRoot: HTMLElement): void {
   }
 }
 
-/** Serialize the mounted frozen view as a thread's snapshot: mark the pinned
- *  element on the MOUNTED view, clone the container to a TEMP, unmark, then
- *  run the ladder on the TEMP ONLY (the mounted view stays pristine).
- *  Ladder: story-clone subtree style-drop first (NEVER portal styles —
- *  portals are positioned by inline coords; never the clone root's own
- *  positioning) → drop portal clones from the tail → hard-clip. */
+/** Serialize the mounted frozen view. The ladder runs on a temp clone:
+ *  drop story-descendant styles → drop unpinned portals from the tail → clip. */
 export function captureFrozenSnapshot(mount: FrozenMount, pinned: HTMLElement | null): DomSnapshot {
   let snap: DomSnapshot;
   perfMark('communicado:frozen-snapshot', () => {
@@ -506,34 +382,18 @@ function captureFrozenSnapshotInner(mount: FrozenMount, pinned: HTMLElement | nu
 
   let html = temp.outerHTML;
   if (byteLen(html) > FROZEN_BUDGET) {
-    // rung 1: style attrs in the STORY-CLONE subtree only (descendants — the
-    // clone root keeps its positioning inline styles)
+    // descendants only — the clone root keeps its positioning styles
     temp.querySelectorAll('[data-communicado-frozen-story] *').forEach((n) => {
       if (n instanceof HTMLElement) n.removeAttribute('style');
     });
     html = temp.outerHTML;
   }
   if (byteLen(html) > FROZEN_BUDGET) {
-    // rung 2: drop portal clones from the tail (last in document order).
-    // v0.6.14 (audit 54-c P2): NEVER drop a portal carrying the PINNED
-    // element (data-communicado-snap) — the pinned context menu is typically the
-    // LAST body portal, and the tail-drop used to remove exactly the
-    // flagship evidence while clipped stayed false (an honest-looking
-    // snapshot missing its subject).
     while (byteLen(html) > FROZEN_BUDGET && temp.children.length > 1) {
-      // v0.6.15 (55-d P2): the guard checked DESCENDANTS only — pinning the
-      // portal ROOT (the whole context-menu container, a primary portal-pin
-      // shape) fell through and dropped exactly the flagship evidence with
-      // clipped:false (empirically proven end-to-end). The marker on the
-      // ROOT itself protects the portal too.
-      // v0.6.16 (55-d P4-1): scan BACK past pinned children instead of
-      // breaking — the old break at a pinned LAST portal left an unpinned
-      // HUGE portal EARLIER in the order undropped, and the ladder jumped
-      // to the terminal trim (worse evidence where dropping it would fit).
+      // never drop a portal that is or contains the pinned element; scan back past it
       let drop = temp.lastElementChild;
       while (drop && (drop.matches(`[${MARK}]`) || drop.querySelector(`[${MARK}]`))) drop = drop.previousElementSibling;
-      // nothing droppable before the pinned surface, or only the story clone
-      // remains (never dropped — it IS the evidence) → clip honestly instead
+      // the story clone is never dropped — clip instead
       if (!drop || drop === temp.firstElementChild) break;
       drop.remove();
       html = temp.outerHTML;
@@ -541,16 +401,12 @@ function captureFrozenSnapshotInner(mount: FrozenMount, pinned: HTMLElement | nu
   }
   let clipped = false;
   if (byteLen(html) > FROZEN_BUDGET) {
-    // v0.6.14: the terminal trim cuts whole CHARS until the BYTE budget fits
-    // (a byte-index slice could split a multibyte codepoint).
-    // v0.6.15 (55-d P3-5): …and never splits a SURROGATE PAIR (a char cut
-    // between the high and low half minted a lone surrogate — harmless but
-    // dishonest bytes; step back one more char when the cut lands mid-pair).
+    // cut whole chars to fit the byte budget, never splitting a surrogate pair
     let cut = Math.floor(html.length * (FROZEN_BUDGET / byteLen(html)));
     while (cut > 0 && byteLen(html.slice(0, cut)) > FROZEN_BUDGET) cut -= 64;
     if (cut > 0 && cut < html.length) {
       const before = html.charCodeAt(cut - 1);
-      if (before >= 0xd800 && before <= 0xdbff) cut -= 1; // high surrogate at the seam — drop its half
+      if (before >= 0xd800 && before <= 0xdbff) cut -= 1;
     }
     html = cut > 0 ? html.slice(0, cut) : '';
     clipped = true;
@@ -564,10 +420,7 @@ function captureFrozenSnapshotInner(mount: FrozenMount, pinned: HTMLElement | nu
     width: Math.max(1, Math.round(rect.width)),
     height: Math.max(1, Math.round(rect.height)),
     surface: 'frozen',
-    // v0.6.13 (S9/DD-17a): the frozen container's OWN scroll at pin time —
-    // the post-freeze exploration delta (the freeze-time window scroll is
-    // already encoded in the clone's inline top). Applies verbatim at recall
-    // (applyRecallScroll) — restoring it literally reproduces the pinner's view.
+    // container scroll only — freeze-time window scroll is already in the clone's inline top
     scroll: { x: Math.max(0, Math.round(mount.container.scrollLeft || 0)), y: Math.max(0, Math.round(mount.container.scrollTop || 0)) },
   };
 }
@@ -650,7 +503,7 @@ export function sanitizeRecalledTree(root: DocumentFragment | Element): void {
       if (!attrAllowed(nodeTag, attr.name.toLowerCase(), attr.value)) node.removeAttribute(attr.name);
     }
   }
-  root.querySelectorAll('input[type=password], input[type=hidden]').forEach((n) => n.removeAttribute('value'));
+  stripSecretValueAttrs(root);
 }
 
 /** Parse snapshot HTML inertly (template content: no scripts, no loads). */
@@ -661,13 +514,9 @@ function parseRecalled(html: string): DocumentFragment {
   return tpl.content;
 }
 
-/** v0.6.9 (S5): mount a stored snapshot as the frozen surface. Two shapes:
- *  'frozen' = the container's own html (children carry positioning inline —
- *  mounted as-is); the LEGACY story-root shape (no positioning) is placed
- *  at the LIVE root's rect with the stored width — the live root's box is
- *  the best proxy for the historical one (the SB-body-padding shift is a
- *  documented v1 approximation). Parsed inertly and allowlist-sanitized
- *  before append. */
+/** Mount a stored snapshot as the frozen surface. 'frozen' snapshots carry
+ *  their own positioning; legacy story-root snapshots are placed at the live
+ *  root's rect as the best proxy for the original box. */
 export function mountRecalledView(snap: DomSnapshot, liveRoot: HTMLElement): FrozenMount {
   let mount: FrozenMount;
   perfMark('communicado:recall', () => {
@@ -689,20 +538,13 @@ function mountRecalledViewInner(snap: DomSnapshot, liveRoot: HTMLElement): Froze
     container.appendChild(holder);
   }
   document.body.appendChild(container);
-  // v0.6.13 (S9/DD-17b): same compensation as the freeze mount — the recalled
-  // holder (legacy shape) sits in-flow in the fresh container and is squeezed
-  // by its own scrollbar the same way. mustFit = the resolved story view
-  // (the frozen shape's clone / the legacy shape's holder — see the chain).
 
   const storyClone =
     container.querySelector<HTMLElement>('[data-communicado-frozen-story]') ??
     container.querySelector<HTMLElement>('#storybook-root') ??
     (container.firstElementChild as HTMLElement | null) ??
     container;
-  // v0.6.10 (audit B-F6): v0.6.9-stored frozen snapshots serialize the
-  // CONTAINER itself — re-mounting yields a nested [data-communicado-frozen] div.
-  // It works (the inner div is the scroller; the D4a listeners cover
-  // descendants), but it must not masquerade as a portal clone downstream.
+  // Older snapshots serialized the container itself; that nested frozen div is not a portal.
   const portalClones = Array.from(container.children).filter(
     (c): c is HTMLElement =>
       c instanceof HTMLElement && c !== storyClone && !c.hasAttribute('data-communicado-frozen'),

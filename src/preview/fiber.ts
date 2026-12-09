@@ -1,12 +1,12 @@
 /**
- * storybook-communicado — React component metadata extraction (dev-only).
+ * React component metadata for a pinned element (dev builds only).
  *
  * For a pinned DOM element, recovers:
  *   - nearest React component (display) name + its prop values (small ones)
  *   - the component chain up to the story root
  *   - the JSX creation site (file:line:col)
  *
- * 2026 recipe (verified against react-dom 19.2 in a live Vite dev session):
+ * React 19:
  *   - `findFiberByHostInstance` is GONE in React 19 (DevTools hook has no
  *     renderer internals) → use the `__reactFiber$<suffix>` instance key on
  *     the DOM node (walking up ancestors), which mirrors react-dom's own
@@ -59,10 +59,7 @@ function componentName(fiber: FiberLike): string | null {
   const t = fiber.type;
   if (!t) return null;
   if (typeof t === 'string') return null; // host component
-  // v0.6.16 (56-b P3-6): a forwardRef fiber's type is the WRAPPER object —
-  // without a user-set displayName it is nameless, so the pin fell through
-  // to the PARENT (wrong name AND wrong props). forwardRef renders via the
-  // inner .render function; its name is the component's name.
+  // forwardRef's type is a nameless wrapper; the inner render function carries the name
   const render = (t as { render?: unknown }).render;
   const name = t.displayName || t.name || (typeof render === 'function' ? render.name : undefined);
   return typeof name === 'string' && name ? name : null;
@@ -173,13 +170,9 @@ function toRelativePath(file: string): string {
   }
 }
 
-/* ------------------- sourcemap line correction (F2 fix) ---------------------
- * Vite dev serves the esbuild-TRANSFORMED module: JSX becomes nested jsxDEV()
- * calls, so the module is often 2× the source length and every _debugStack
- * line/column refers to the TRANSFORMED module — pinning a 143-line component
- * can report "line 206". Vite attaches an INLINE base64 sourcemap to every
- * module; we decode it (VLQ) and map the stack position back to the ORIGINAL
- * TSX position. Cached per module; async; failures fall back to the raw value.
+/* ------------------------- sourcemap line correction -------------------------
+ * _debugStack positions refer to Vite's transformed module, not the source.
+ * Map them back through the module's inline sourcemap; on failure keep the raw value.
  * --------------------------------------------------------------------------- */
 
 const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
@@ -265,10 +258,7 @@ function loadSourceMap(modulePath: string): Promise<SourceMapLines | null> {
         return null;
       }
     })();
-    // v0.6.16 (56-b P3-5): cache SUCCESSES only — a transient 404/500 used
-    // to permanently disable sourcemap correction for that module for the
-    // whole session (silent fallback to raw transformed lines). A failed
-    // load retries on the next pin (pins are user-triggered, bounded).
+    // cache successes only, so a transient fetch failure retries on the next pin
     p = attempt.then(
       (v) => {
         if (v === null) smCache.delete(modulePath);
@@ -301,8 +291,7 @@ export async function correctSource(source: ComponentSource): Promise<ComponentS
   try {
     const lines = await loadSourceMap(source.file);
     if (!lines) return source;
-    // 56-b P3-1: V8 columns are 1-based; sourcemap gen columns are 0-based —
-    // the raw column looked one segment right (a line flip at boundaries).
+    // V8 columns are 1-based, sourcemap columns 0-based
     const orig = mapPosition(lines, source.line - 1, source.column - 1);
     return orig ? { ...source, line: orig.line, column: orig.column } : source;
   } catch {
@@ -318,9 +307,7 @@ function summarizeProps(props: Record<string, unknown> | undefined): Record<stri
   for (const [key, value] of Object.entries(props)) {
     if (key.startsWith('_')) continue; // react internals
     if (count >= 8) break;
-    // 56-b P3-2: Object.entries materializes EVERY key upfront — a 200k-key
-    // hostile props object iterated fully (~112ms/pin measured). Cap total
-    // VISITED keys, not just collected ones.
+    // cap visited keys too: huge props objects would stall the pin
     if (++visited > 200) break;
     const s = propValueToString(value);
     if (s === null) continue;
@@ -348,11 +335,7 @@ function propValueToString(value: unknown): string | null {
  * Returns null when React metadata is unavailable (prod build, non-React tree).
  */
 export function inspectComponent(el: HTMLElement): ComponentRef | null {
-  // v0.6.16 (56-b P2-1): the file header promises "Everything is guarded" —
-  // it was not: a hostile displayName/props getter (foreign-renderer fibers
-  // in dev; ANY story in prod, where React does not freeze props) threw past
-  // the composerMeta effect and unmounted the whole decorated story. A
-  // metadata failure degrades to a metadata-less pin, never a canvas crash.
+  // a throwing displayName/props getter must not take the story down with it
   try {
     return inspectComponentRaw(el);
   } catch {
@@ -361,10 +344,7 @@ export function inspectComponent(el: HTMLElement): ComponentRef | null {
 }
 
 function inspectComponentRaw(el: HTMLElement): ComponentRef | null {
-  // v0.6.9 (S3): frozen-clone elements carry no fiber of their own, and the
-  // closestFiber ancestor walk would report the overlay/portal-host fiber —
-  // a lie. Pins captured inside a frozen view honestly carry no component
-  // meta (the composer says so explicitly).
+  // frozen clones have no fiber; the ancestor walk would report an unrelated one
   if (el.closest?.('[data-communicado-frozen]')) return null;
   let fiber = closestFiber(el);
   if (!fiber) fiber = react18Fallback(el);

@@ -1,15 +1,9 @@
-/**
- * storybook-communicado — preview-side API client (same-origin with the storybook
- * dev server: the /communicado/api middleware is mounted ON that server, so this
- * is a plain relative fetch — no CORS, no proxy, no "Failed to fetch").
- */
+/** REST client for the notes API, mounted on the Storybook dev server (same origin). */
 
 import { API_BASE } from '../shared/events';
 import type { DomSnapshot, Thread, ThreadInput } from '../shared/types';
 
-/** v0.6.16 (56-b P3-4): one hung response used to leave busy=true forever
- *  (composer stuck) and a hung GET left the canvas on stale pins with no
- *  retry — the catch never ran. One choke point, every call. */
+/** A hung request would leave the composer busy forever; every call times out. */
 const FETCH_TIMEOUT_MS = 10_000;
 const fetchTimeout = (): { signal: AbortSignal } => ({ signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
 
@@ -31,10 +25,7 @@ async function json(res: Response): Promise<unknown> {
   return body;
 }
 
-/** v0.6.16 (56-b P3-3): a 200 with a malformed envelope used to flow a
- *  non-array into setThreads (render crash) or a non-thread into optimistic
- *  state. Fail LOUDLY — the callers' catch/retry keeps the last good state
- *  instead of silently erasing pins. */
+/** Throw on a malformed body so callers keep their last good state instead of rendering garbage. */
 function asThreadsEnvelope(body: unknown): Thread[] {
   if (body && typeof body === 'object' && Array.isArray((body as { threads?: unknown }).threads)) {
     return (body as { threads: Thread[] }).threads;
@@ -69,9 +60,7 @@ export async function createThread(input: ThreadInput): Promise<Thread> {
   );
 }
 
-/** v0.6.11 (S7-A): `statusAuthor` is a CONTROL field (never stored) — the
- *  acting reviewer's name for the system notice comment the server appends
- *  on verdict transitions (fixed→rejected / rejected→open). */
+/** `statusAuthor` is not stored; the server names it in the notice comment it appends on verdict changes. */
 export async function patchThread(thread: Thread, statusAuthor?: string): Promise<Thread> {
   return asThread(
     await json(
@@ -92,8 +81,7 @@ export async function addComment(threadId: string, body: string, author: string)
       await fetch(`${API_BASE}/threads/${encodeURIComponent(threadId)}/comments`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        // v0.6.16 (56-b P3-7 partial): a caller-supplied createdAt is the
-        // idempotency key — an identical retry replays server-side (no dup).
+        // createdAt is the idempotency key: an identical retry replays server-side
         body: JSON.stringify({ body, author, createdAt: new Date().toISOString() }),
         ...fetchTimeout(),
       }),
@@ -102,8 +90,7 @@ export async function addComment(threadId: string, body: string, author: string)
   );
 }
 
-/** Plan-b evidence upload (fire-and-forget from the composer — a snapshot
- *  failure must NEVER fail or delay the pin itself). Idempotent per thread. */
+/** Evidence upload; idempotent per thread. */
 export async function postSnapshot(threadId: string, snapshot: DomSnapshot): Promise<void> {
   await json(
     await fetch(`${API_BASE}/threads/${encodeURIComponent(threadId)}/snapshot`, {
@@ -115,8 +102,7 @@ export async function postSnapshot(threadId: string, snapshot: DomSnapshot): Pro
   );
 }
 
-/** v0.6.9 (S5): fetch a thread's stored snapshot (JSON form) for recall.
- *  Throws on 404/missing — callers run the honest live-flash fallback. */
+/** A thread's stored snapshot, for recall. Throws when there is none. */
 export async function getSnapshot(threadId: string): Promise<DomSnapshot> {
   return (await json(await fetch(`${API_BASE}/threads/${encodeURIComponent(threadId)}/snapshot`, { cache: 'no-store', ...fetchTimeout() }))) as DomSnapshot;
 }

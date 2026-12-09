@@ -1,9 +1,7 @@
 /**
- * storybook-communicado — live story context in the preview: globals, args and
- * initial args from Storybook's own preview API (decorator context, kept
- * fresh by GLOBALS_UPDATED / STORY_ARGS_UPDATED / STORY_RENDERED), the
- * viewport from this iframe's window. Mirrored to the manager on change so
- * whole-story notes carry the same context as pins.
+ * Live capture context: globals and args from Storybook's preview API, the
+ * viewport from this iframe. Mirrored to the manager on change so whole-story
+ * notes carry the same context as pins.
  */
 
 import { addons } from 'storybook/preview-api';
@@ -11,15 +9,11 @@ import { GLOBALS_UPDATED, STORY_ARGS_UPDATED, STORY_RENDERED } from 'storybook/i
 import { CONTEXT_STATE, type ContextState } from '../shared/events';
 import { buildContext } from '../shared/context';
 import type { ThreadContext } from '../shared/types';
+import { emit } from './dom';
 
-interface Live {
-  storyId: string;
-  globals?: Record<string, unknown>;
-  args?: Record<string, unknown>;
-  initialArgs?: Record<string, unknown>;
-}
+type Values = Record<string, unknown>;
 
-const live: Live = { storyId: '' };
+const live: { storyId: string; globals?: Values; args?: Values; initialArgs?: Values } = { storyId: '' };
 let wired = false;
 let lastSent = '';
 
@@ -38,22 +32,18 @@ function publish(): void {
   const key = JSON.stringify(state);
   if (key === lastSent) return;
   lastSent = key;
-  try {
-    addons.getChannel().emit(CONTEXT_STATE, state);
-  } catch {
-    /* channel not ready */
-  }
+  emit(CONTEXT_STATE, state);
 }
 
 function wire(): void {
   if (wired) return;
   wired = true;
   const ch = addons.getChannel();
-  ch.on(GLOBALS_UPDATED, (p: { globals?: Record<string, unknown> }) => {
+  ch.on(GLOBALS_UPDATED, (p: { globals?: Values }) => {
     if (p?.globals) live.globals = p.globals;
     publish();
   });
-  ch.on(STORY_ARGS_UPDATED, (p: { storyId?: string; args?: Record<string, unknown> }) => {
+  ch.on(STORY_ARGS_UPDATED, (p: { storyId?: string; args?: Values }) => {
     if (p?.storyId === live.storyId && p.args) live.args = p.args;
     publish();
   });
@@ -61,13 +51,25 @@ function wire(): void {
   window.addEventListener('resize', publish);
 }
 
-/** Called by the decorator on every render with Storybook's story context. */
-export function trackStoryContext(ctx: { id?: string; globals?: Record<string, unknown>; args?: Record<string, unknown>; initialArgs?: Record<string, unknown> }): void {
+/** Called by the decorator on every story render. */
+export function trackStoryContext(ctx: { id?: string; globals?: Values; args?: Values; initialArgs?: Values }): void {
   wire();
   live.storyId = ctx.id ?? live.storyId;
   live.globals = ctx.globals;
   live.args = ctx.args;
   live.initialArgs = ctx.initialArgs;
   // after the render commits, so the manager sees the settled state
+  queueMicrotask(publish);
+}
+
+/** A docs page has no args of its own; it keeps the globals its embedded stories report. */
+export function trackDocsContext(globals: Values | undefined, docsId?: string): void {
+  wire();
+  if (docsId) {
+    live.storyId = docsId;
+    live.args = undefined;
+    live.initialArgs = undefined;
+  }
+  if (globals) live.globals = globals;
   queueMicrotask(publish);
 }

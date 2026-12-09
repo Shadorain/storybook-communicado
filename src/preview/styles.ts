@@ -1,10 +1,6 @@
-/**
- * storybook-communicado — overlay CSS (injected at runtime, fully scoped under
- * .communicado-root / [data-communicado-*] attributes; no dependence on the host
- * project's Tailwind or CSS setup).
- */
+/** Overlay CSS, injected at runtime and scoped under .communicado-root so it never depends on the host's styles. */
 
-export const OVERLAY_CSS = `
+const OVERLAY_CSS = `
 .communicado-root {
   position: fixed;
   inset: 0;
@@ -25,52 +21,98 @@ export const OVERLAY_CSS = `
   color: inherit;
 }
 
-/* ---------- z-stack (v0.6.3): pins NEVER lose to overlays ----------
- * Inside .communicado-root's stacking context the rule is explicit:
- *   10 = transient passive overlays (capture hint, toast) — pointer-events
- *        none (toast: none on the container, auto on its dismiss button),
- *        so they can neither hide nor swallow a pin
- *   20 = pins + regions — ALWAYS on top of passive chrome
- *   30 = deliberate interactive surfaces (composer card, thread card,
- *        help, transient hints) — invoked contexts, allowed above pins
- *        while open (v0.6.14: the frozen PILL is gone — hints are transient) */
+/* z-stack: 10 passive overlays (hints, toast; pointer-events none so they
+ * never hide or swallow a pin), 20 pins and regions, 30 invoked cards. */
 
 /* ---------- pin markers ---------- */
 .communicado-pin {
+  --communicado-pin-bg: var(--communicado-pin-accent, var(--communicado-accent));
   position: fixed;
   z-index: 20;
   pointer-events: auto;
-  min-width: 22px;
-  height: 22px;
-  padding: 0 5px;
-  border-radius: 999px;
-  background: var(--communicado-accent);
+  min-width: 26px;
+  height: 26px;
+  padding: 0 7px;
+  border-radius: 13px 13px 13px 3px;
+  background: var(--communicado-pin-bg);
   color: #fff;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   line-height: 22px;
   text-align: center;
   cursor: pointer;
   border: 2px solid #fff;
-  box-shadow: 0 1px 4px rgba(15, 23, 42, .35);
+  box-shadow: 0 2px 8px rgba(15, 23, 42, .35);
   user-select: none;
-  transition: transform .1s ease;
+  transition: transform .12s ease;
 }
-.communicado-pin:hover { transform: scale(1.15); }
-.communicado-pin.is-resolved { background: #94a3b8; }
-.communicado-pin.is-fixed { background: #2563eb; box-shadow: 0 0 0 3px rgba(37,99,235,.25); }
-/* v0.6.11 (S7-A): rejected = the fix was NOT accepted — red, distinct from
- * open (amber default) and fixed (blue). */
-.communicado-pin.is-rejected { background: #dc2626; box-shadow: 0 0 0 3px rgba(220,38,38,.25); }
-.communicado-pin.is-unanchored { background: #fff; color: #94a3b8; border-style: dashed; }
-.communicado-pin.is-active { outline: 2px solid var(--communicado-accent); outline-offset: 2px; }
+.communicado-pin:not(.is-resolved):not(.is-unanchored)::after {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  border-radius: inherit;
+  box-shadow: 0 0 0 0 var(--communicado-pin-bg);
+  animation: communicado-pin-pulse 2.4s ease-out 3;
+  pointer-events: none;
+}
+@keyframes communicado-pin-pulse {
+  0% { box-shadow: 0 0 0 0 var(--communicado-pin-bg); opacity: .6; }
+  100% { box-shadow: 0 0 0 10px var(--communicado-pin-bg); opacity: 0; }
+}
+.communicado-pin:hover, .communicado-pin:focus-visible { transform: scale(1.15); outline: none; }
+.communicado-pin.is-resolved { --communicado-pin-bg: #94a3b8; }
+.communicado-pin.is-fixed { --communicado-pin-bg: #2563eb; }
+.communicado-pin.is-rejected { --communicado-pin-bg: #dc2626; }
+.communicado-pin.is-unanchored { background: #fff; color: #94a3b8; border: 2px dashed #94a3b8; }
+.communicado-pin.is-active { outline: 2px solid var(--communicado-pin-bg); outline-offset: 2px; }
+
+.communicado-pin-preview {
+  position: fixed;
+  z-index: 25;
+  width: 260px;
+  pointer-events: none;
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+  box-shadow: 0 10px 30px rgba(15, 23, 42, .2);
+  padding: 8px 10px;
+}
+.communicado-pin-preview-head { display: flex; gap: 6px; align-items: center; font-size: 11px; color: #64748b; margin-bottom: 3px; }
+.communicado-pin-preview p {
+  margin: 0;
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  white-space: pre-wrap;
+}
+.communicado-pin-preview-foot { margin-top: 4px; font-size: 11px; color: #94a3b8; }
+
+.communicado-first-run {
+  position: fixed;
+  z-index: 10;
+  right: 14px;
+  bottom: 14px;
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 6px 6px 12px;
+  background: rgba(17, 24, 39, .88);
+  color: #f9fafb;
+  border-radius: 999px;
+  font-size: 12px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, .25);
+}
+.communicado-first-run .communicado-kbd { background: rgba(255,255,255,.12); border-color: rgba(255,255,255,.25); color: #fff; }
+.communicado-first-run .communicado-btn { background: transparent; border: none; color: #cbd5e1; }
 
 /* ---------- region outlines ---------- */
 .communicado-region {
   position: fixed;
   z-index: 20;
   pointer-events: auto;
-  border: 2px dashed var(--communicado-accent);
+  border: 2px dashed var(--communicado-pin-accent, var(--communicado-accent));
   background: rgba(79, 70, 229, .06);
   border-radius: 4px;
   cursor: pointer;
@@ -82,7 +124,7 @@ export const OVERLAY_CSS = `
   position: absolute;
   top: -20px;
   left: -2px;
-  background: var(--communicado-accent);
+  background: var(--communicado-pin-accent, var(--communicado-accent));
   color: #fff;
   font-size: 11px;
   font-weight: 700;
@@ -110,11 +152,6 @@ export const OVERLAY_CSS = `
   box-shadow: 0 4px 14px rgba(0,0,0,.3);
 }
 
-/* v0.6.14 (user directive "no sticky elements on the DOM surface",
-   2026-10-19): .communicado-frozen-pill DELETED — the persistent frozen/recall
-   pill annoyed in live use (same class as the earlier "dev only" badge).
-   Freeze/recall entry announces via the transient capture-hint above; the
-   steady-state canvas carries only pins/regions/cards. */
 .communicado-hover-box {
   position: fixed;
   z-index: 10;
@@ -135,7 +172,7 @@ body.communicado-cursor * { cursor: crosshair !important; }
   border-radius: 3px;
 }
 
-/* ---------- cards (composer / popover / thread card / help) ---------- */
+/* ---------- cards ---------- */
 .communicado-card {
   position: fixed;
   z-index: 30;
@@ -238,12 +275,7 @@ body.communicado-cursor * { cursor: crosshair !important; }
 .communicado-status-banner.is-error { background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; }
 .communicado-status-banner.is-info { background: #f0f9ff; color: #075985; border: 1px solid #bae6fd; }
 
-/* v0.6.14: .communicado-badge (the "dev only" bottom-right badge) DELETED with
-   its last dead CSS — the badge itself stopped rendering in v0.6.9; the
-   class had no remaining users. Same user directive: no sticky elements on
-   the DOM surface. */
 
-/* rich one-line element identity (composer) — same string as the digest */
 .communicado-element-summary {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 11px;
@@ -252,9 +284,6 @@ body.communicado-cursor * { cursor: crosshair !important; }
   white-space: pre-wrap;
 }
 
-/* v0.6.11 (S7-B): drawer CSS DELETED with DrawerCard (.communicado-drawer,
- * .communicado-thread-row*, .communicado-dot*) — the threads surface is the SB bottom
- * panel now. */
 
 /* ---------- help ---------- */
 .communicado-help {
@@ -282,10 +311,7 @@ body.communicado-cursor * { cursor: crosshair !important; }
   color: #334155;
 }
 
-/* ---------- toast (transient overlay errors — never silent) ----------
- * z 10 = BELOW pins (pins are never covered); container is pointer-events
- * none so it never swallows canvas clicks — only its dismiss button is
- * interactive (children re-enable via their own pointer-events). */
+/* ---------- toast ---------- */
 .communicado-toast {
   position: fixed;
   z-index: 10;
@@ -307,7 +333,7 @@ body.communicado-cursor * { cursor: crosshair !important; }
 }
 .communicado-toast .communicado-btn { border: none; background: transparent; padding: 0 4px; cursor: pointer; color: inherit; pointer-events: auto; }
 
-/* ---------- flash highlight (target element in the STORY dom) ---------- */
+/* ---------- flash highlight on the story element ---------- */
 @keyframes communicado-flash {
   0% { box-shadow: 0 0 0 0 rgba(79, 70, 229, .55); }
   25% { box-shadow: 0 0 0 5px rgba(79, 70, 229, .35), 0 0 22px 4px rgba(79, 70, 229, .3); }
@@ -316,17 +342,10 @@ body.communicado-cursor * { cursor: crosshair !important; }
 [data-communicado-flash] { animation: communicado-flash 1.5s cubic-bezier(.16,.84,.44,1) 2 !important; }
 `;
 
-let injected = false;
-
 export function injectOverlayCss(): void {
-  if (injected || typeof document === 'undefined') return;
-  if (document.getElementById('communicado-overlay-style')) {
-    injected = true;
-    return;
-  }
+  if (document.getElementById('communicado-overlay-style')) return;
   const style = document.createElement('style');
   style.id = 'communicado-overlay-style';
   style.textContent = OVERLAY_CSS;
   document.head.appendChild(style);
-  injected = true;
 }

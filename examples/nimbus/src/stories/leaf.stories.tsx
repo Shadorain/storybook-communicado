@@ -24,6 +24,7 @@ type Story = StoryObj;
 
 const meta = {
   title: 'Nimbus/Components',
+  tags: ['autodocs'],
   parameters: { layout: 'fullscreen' },
 } satisfies Meta;
 
