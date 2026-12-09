@@ -44,6 +44,6 @@
   "scripts": {
     "build": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\" && tsup",
     "typecheck": "tsc --noEmit",
-    "test": "node scripts/s6-unit-test.mjs && node scripts/routes-test.mjs"
+    "test": "node scripts/s6-unit-test.mjs && node scripts/restore-test.mjs && node scripts/routes-test.mjs"
   }
 }

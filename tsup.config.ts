@@ -38,6 +38,7 @@ export default [
       recall: 'src/shared/recall.ts',
       snapshot: 'src/preview/snapshot.ts',
       anchor: 'src/preview/anchor.ts',
+      restore: 'src/shared/restore.ts',
     },
     format: ['esm'],
     platform: 'browser',
