@@ -5,6 +5,7 @@ var THREAD_FOCUSED = "communicado/thread-focused";
 var RECALL_THREAD = "communicado/recall-thread";
 var THREAD_RECALLED = "communicado/thread-recalled";
 var UI_COMMAND = "communicado/ui-command";
+var PINS_STATE = "communicado/pins-state";
 var TOGGLE_THREADS_PANEL = "communicado/toggle-threads-panel";
 var THREAD_SELECTED = "communicado/thread-selected";
 var UI_STATE = "communicado/ui-state";
@@ -39,6 +40,18 @@ async function apiHealthy() {
   } catch {
     return false;
   }
+}
+async function uploadAttachment(name, dataUrl) {
+  return await apiSend("/attachments", "POST", { name, dataUrl });
+}
+async function editComment(threadId, commentId, author, body) {
+  return await apiSend(`${threadPath(threadId)}/comments/${encodeURIComponent(commentId)}`, "PATCH", { author, body });
+}
+async function rejectThread(threadId, comment) {
+  return await apiSend(threadPath(threadId), "PATCH", { status: "rejected", comment });
+}
+async function repinThread(threadId, target) {
+  return await apiSend(threadPath(threadId), "PATCH", { target, pinned: true });
 }
 
 // src/shared/outbox.ts
@@ -77,7 +90,7 @@ function applyOutbox(threads, queue, storyId) {
         story: { ...op.input.story, storyId: op.input.storyId },
         component: op.input.component ?? null,
         target: op.input.target,
-        comments: op.input.comments,
+        comments: op.input.comments.map((c, i) => ({ id: c.id ?? `${op.id}-${i}`, author: c.author, body: c.body, createdAt: c.createdAt ?? op.at })),
         pinned: op.input.pinned !== false,
         context: op.input.context
       };
@@ -91,7 +104,12 @@ function applyOutbox(threads, queue, storyId) {
     unsent.add(t.id);
     byId.set(
       t.id,
-      op.kind === "comment" ? { ...t, updatedAt: op.at, comments: [...t.comments, { id: op.id, author: op.author, body: op.body, createdAt: op.at }] } : { ...t, updatedAt: op.at, status: op.status }
+      op.kind === "comment" ? { ...t, updatedAt: op.at, comments: [...t.comments, { id: op.id, author: op.author, body: op.body, createdAt: op.at }] } : {
+        ...t,
+        updatedAt: op.at,
+        status: op.status,
+        comments: op.comment ? [...t.comments, { id: `${op.id}-c`, author: op.author, body: op.comment, createdAt: op.at }] : t.comments
+      }
     );
   }
   const createdIds = new Set(created.map((t) => t.id));
@@ -149,7 +167,11 @@ async function send(op) {
       throw new OfflineError(e instanceof Error ? e.message : String(e));
     }
   );
-  const res = op.kind === "create" ? await req("/threads", "POST", op.input) : op.kind === "comment" ? await req(`${threadPath(op.threadId)}/comments`, "POST", { id: op.id, body: op.body, author: op.author, createdAt: op.at }) : await req(threadPath(op.threadId), "PATCH", { status: op.status, statusAuthor: op.author });
+  const res = op.kind === "create" ? await req("/threads", "POST", op.input) : op.kind === "comment" ? await req(`${threadPath(op.threadId)}/comments`, "POST", { id: op.id, body: op.body, author: op.author, createdAt: op.at }) : await req(threadPath(op.threadId), "PATCH", {
+    status: op.status,
+    statusAuthor: op.author,
+    ...op.comment ? { comment: { id: `${op.id}-c`, author: op.author, body: op.comment, createdAt: op.at } } : {}
+  });
   if (res.status >= 500 || res.status === 0) throw new OfflineError(`HTTP ${res.status}`);
   const body = await res.json().catch(() => null);
   if (!res.ok) {
@@ -348,6 +370,157 @@ function hotkeyLabel(spec, fallback) {
 
 // src/shared/types.ts
 var MAX_BODY_CHARS = 64e3;
+var ATTACHMENT_MIMES = ["image/png", "image/jpeg", "image/webp", "image/gif"];
+var MAX_ATTACHMENT_BYTES = 4 * 1024 * 1024;
+
+// src/shared/markdown.ts
+function safeHref(raw) {
+  const href = raw.trim();
+  if (/^https?:\/\/[^\s]+$/i.test(href)) return href;
+  if (/^[/?#]/.test(href) && !href.startsWith("//") && !/\s/.test(href)) return href;
+  return null;
+}
+var BARE_URL = /https?:\/\/[^\s<>()]+[^\s<>().,;:!?'"\]]/y;
+function parseInline(src) {
+  const out = [];
+  let text = "";
+  const flush = () => {
+    if (text) out.push({ type: "text", text });
+    text = "";
+  };
+  let i = 0;
+  while (i < src.length) {
+    const ch = src[i];
+    if (ch === "\n") {
+      flush();
+      out.push({ type: "br" });
+      i++;
+      continue;
+    }
+    if (ch === "\\" && i + 1 < src.length && /[\\`*_[\]()]/.test(src[i + 1])) {
+      text += src[i + 1];
+      i += 2;
+      continue;
+    }
+    if (ch === "`") {
+      const end = src.indexOf("`", i + 1);
+      if (end > i + 1) {
+        flush();
+        out.push({ type: "code", text: src.slice(i + 1, end) });
+        i = end + 1;
+        continue;
+      }
+    }
+    if ((ch === "*" || ch === "_") && src[i + 1] === ch) {
+      const end = src.indexOf(ch + ch, i + 2);
+      if (end > i + 2) {
+        flush();
+        out.push({ type: "strong", children: parseInline(src.slice(i + 2, end)) });
+        i = end + 2;
+        continue;
+      }
+    }
+    if ((ch === "*" || ch === "_") && src[i + 1] !== ch && src[i + 1] !== " ") {
+      const end = src.indexOf(ch, i + 1);
+      const wordy = ch === "_" && (/\w/.test(src[i - 1] ?? "") || /\w/.test(src[end + 1] ?? ""));
+      if (end > i + 1 && src[end - 1] !== " " && !wordy) {
+        flush();
+        out.push({ type: "em", children: parseInline(src.slice(i + 1, end)) });
+        i = end + 1;
+        continue;
+      }
+    }
+    if (ch === "[") {
+      const m = /^\[([^\]\n]+)\]\(([^)\s]+)\)/.exec(src.slice(i));
+      if (m) {
+        flush();
+        const href = safeHref(m[2]);
+        if (href) out.push({ type: "link", href, children: parseInline(m[1]) });
+        else out.push({ type: "text", text: m[0] });
+        i += m[0].length;
+        continue;
+      }
+    }
+    if (ch === "h" && !/\w/.test(src[i - 1] ?? "")) {
+      BARE_URL.lastIndex = i;
+      const m = BARE_URL.exec(src);
+      if (m) {
+        flush();
+        out.push({ type: "link", href: m[0], children: [{ type: "text", text: m[0] }] });
+        i += m[0].length;
+        continue;
+      }
+    }
+    text += ch;
+    i++;
+  }
+  flush();
+  return out;
+}
+var LIST_ITEM = /^\s{0,3}(?:([-*+])|(\d{1,9})[.)])\s+(.*)$/;
+function parseMarkdown(input) {
+  const lines = String(input ?? "").replace(/\r\n?/g, "\n").split("\n");
+  const blocks = [];
+  let para = [];
+  const endPara = () => {
+    if (para.length) blocks.push({ type: "paragraph", children: parseInline(para.join("\n")) });
+    para = [];
+  };
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    const fence = /^\s{0,3}(```|~~~)\s*([\w+-]*)\s*$/.exec(line);
+    if (fence) {
+      endPara();
+      const body = [];
+      for (i++; i < lines.length && !lines[i].trimStart().startsWith(fence[1]); i++) body.push(lines[i]);
+      blocks.push({ type: "code", ...fence[2] ? { lang: fence[2] } : {}, text: body.join("\n") });
+      continue;
+    }
+    const item = LIST_ITEM.exec(line);
+    if (item) {
+      endPara();
+      const ordered = !item[1];
+      const items = [];
+      let cur = item[3];
+      for (i++; i < lines.length; i++) {
+        const next = LIST_ITEM.exec(lines[i]);
+        if (next && !next[1] === ordered) {
+          items.push(parseInline(cur));
+          cur = next[3];
+        } else if (lines[i].trim() && /^\s+/.test(lines[i])) {
+          cur += "\n" + lines[i].trim();
+        } else break;
+      }
+      items.push(parseInline(cur));
+      i--;
+      blocks.push({ type: "list", ordered, items });
+      continue;
+    }
+    if (!line.trim()) endPara();
+    else para.push(line);
+  }
+  endPara();
+  return blocks;
+}
+function markdownToText(text) {
+  const flat = (nodes) => nodes.map((n) => "children" in n ? flat(n.children) : n.type === "br" ? " " : n.text).join("");
+  return parseMarkdown(text).map((b) => b.type === "paragraph" ? flat(b.children) : b.type === "code" ? b.text : b.items.map(flat).join(" ")).join(" ").replace(/\s+/g, " ").trim();
+}
+
+// src/shared/author.ts
+function authorHue(name) {
+  let h = 0;
+  for (let i = 0; i < name.length; i++) h = h * 31 + name.charCodeAt(i) | 0;
+  return Math.abs(h) % 360;
+}
+function authorColor(name) {
+  return `hsl(${authorHue(name)} 70% 45%)`;
+}
+function authorInitials(name) {
+  const words = name.trim().split(/[\s._-]+/).filter(Boolean);
+  if (!words.length) return "?";
+  return (words.length === 1 ? words[0][0] : words[0][0] + words[words.length - 1][0]).toUpperCase();
+}
 
 export {
   THREADS_CHANGED,
@@ -356,6 +529,7 @@ export {
   RECALL_THREAD,
   THREAD_RECALLED,
   UI_COMMAND,
+  PINS_STATE,
   TOGGLE_THREADS_PANEL,
   THREAD_SELECTED,
   UI_STATE,
@@ -366,6 +540,10 @@ export {
   apiFetch,
   apiSend,
   apiHealthy,
+  uploadAttachment,
+  editComment,
+  rejectThread,
+  repinThread,
   isTempId,
   discard,
   applyOutbox,
@@ -377,14 +555,20 @@ export {
   isNetworkError,
   flushOutbox,
   MAX_BODY_CHARS,
+  ATTACHMENT_MIMES,
+  MAX_ATTACHMENT_BYTES,
   buildContext,
   sameCommit,
   compactArgs,
   noteCounts,
+  parseMarkdown,
+  markdownToText,
   DEFAULT_HOTKEYS,
   parseHotkey,
   hotkeyMatches,
   altMatches,
   isTypingTarget,
-  hotkeyLabel
+  hotkeyLabel,
+  authorColor,
+  authorInitials
 };

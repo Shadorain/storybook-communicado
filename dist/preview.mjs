@@ -1,9 +1,12 @@
 import {
+  ATTACHMENT_MIMES,
   AUTHOR_KEY,
   CONTEXT_STATE,
   DEFAULT_HOTKEYS,
   FOCUS_THREAD,
+  MAX_ATTACHMENT_BYTES,
   MAX_BODY_CHARS,
+  PINS_STATE,
   RECALL_THREAD,
   THREADS_CHANGED,
   THREAD_FOCUSED,
@@ -17,7 +20,10 @@ import {
   apiHealthy,
   apiSend,
   applyOutbox,
+  authorColor,
+  authorInitials,
   buildContext,
+  editComment,
   hotkeyLabel,
   hotkeyMatches,
   isNetworkError,
@@ -26,18 +32,22 @@ import {
   loadOutbox,
   onOutboxChange,
   parseHotkey,
+  parseMarkdown,
   queueOp,
+  rejectThread,
+  repinThread,
   tempThreadId,
-  threadPath
-} from "./chunk-GPWYDYBY.mjs";
+  threadPath,
+  uploadAttachment
+} from "./chunk-OXYNS63M.mjs";
 
 // src/preview/index.ts
-import React4 from "react";
+import React5 from "react";
 import { createRoot } from "react-dom/client";
 import { CURRENT_STORY_WAS_SET, DOCS_RENDERED } from "storybook/internal/core-events";
 
 // src/preview/layer.tsx
-import React3, { useCallback as useCallback5, useEffect as useEffect5, useMemo as useMemo2, useRef as useRef5, useState as useState6 } from "react";
+import React4, { useCallback as useCallback5, useEffect as useEffect5, useMemo as useMemo2, useRef as useRef5, useState as useState6 } from "react";
 
 // node_modules/@medv/finder/finder.js
 var acceptedAttrNames = /* @__PURE__ */ new Set(["role", "name", "aria-label", "rel", "href"]);
@@ -739,7 +749,7 @@ function resolveAnchor(ann, root) {
 }
 
 // src/preview/cards.tsx
-import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import React2, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 // src/shared/describe.ts
 function clip2(s, n) {
@@ -768,6 +778,71 @@ function elementSummary(ctx) {
   return `<${parts.join("")}>`;
 }
 
+// src/preview/content.tsx
+import React from "react";
+function Inline({ nodes }) {
+  return /* @__PURE__ */ React.createElement(React.Fragment, null, nodes.map((n, i) => {
+    switch (n.type) {
+      case "text":
+        return /* @__PURE__ */ React.createElement(React.Fragment, { key: i }, n.text);
+      case "code":
+        return /* @__PURE__ */ React.createElement("code", { key: i }, n.text);
+      case "strong":
+        return /* @__PURE__ */ React.createElement("strong", { key: i }, /* @__PURE__ */ React.createElement(Inline, { nodes: n.children }));
+      case "em":
+        return /* @__PURE__ */ React.createElement("em", { key: i }, /* @__PURE__ */ React.createElement(Inline, { nodes: n.children }));
+      case "link":
+        return /* @__PURE__ */ React.createElement("a", { key: i, href: n.href, target: "_blank", rel: "noopener noreferrer" }, /* @__PURE__ */ React.createElement(Inline, { nodes: n.children }));
+      case "br":
+        return /* @__PURE__ */ React.createElement("br", { key: i });
+    }
+  }));
+}
+function Block({ block }) {
+  switch (block.type) {
+    case "paragraph":
+      return /* @__PURE__ */ React.createElement("p", null, /* @__PURE__ */ React.createElement(Inline, { nodes: block.children }));
+    case "list": {
+      const items = block.items.map((item, i) => /* @__PURE__ */ React.createElement("li", { key: i }, /* @__PURE__ */ React.createElement(Inline, { nodes: item })));
+      return block.ordered ? /* @__PURE__ */ React.createElement("ol", null, items) : /* @__PURE__ */ React.createElement("ul", null, items);
+    }
+    case "code":
+      return /* @__PURE__ */ React.createElement("pre", null, /* @__PURE__ */ React.createElement("code", null, block.text));
+  }
+}
+function Markdown({ text }) {
+  return /* @__PURE__ */ React.createElement("div", { className: "communicado-md" }, parseMarkdown(text).map((b, i) => /* @__PURE__ */ React.createElement(Block, { key: i, block: b })));
+}
+function Avatar({ name }) {
+  return /* @__PURE__ */ React.createElement("span", { className: "communicado-avatar", style: { background: authorColor(name) }, "aria-hidden": "true" }, authorInitials(name));
+}
+var RELATIVE = new Intl.RelativeTimeFormat(void 0, { numeric: "auto", style: "short" });
+function relativeTime(iso, now = Date.now()) {
+  const s = Math.round((Date.parse(iso) - now) / 1e3);
+  const abs = Math.abs(s);
+  if (abs < 45) return "just now";
+  if (abs < 3600) return RELATIVE.format(Math.round(s / 60), "minute");
+  if (abs < 86400) return RELATIVE.format(Math.round(s / 3600), "hour");
+  if (abs < 86400 * 30) return RELATIVE.format(Math.round(s / 86400), "day");
+  return new Date(iso).toLocaleDateString();
+}
+var STATUS_TEXT = {
+  open: "Open",
+  fixed: "Ready to check",
+  rejected: "Rejected",
+  resolved: "Resolved"
+};
+function StatusDot({ status }) {
+  return /* @__PURE__ */ React.createElement("span", { className: `communicado-status is-${status}` }, STATUS_TEXT[status]);
+}
+function Byline(props) {
+  return /* @__PURE__ */ React.createElement("div", { className: "communicado-byline" }, /* @__PURE__ */ React.createElement(Avatar, { name: props.author }), /* @__PURE__ */ React.createElement("b", null, props.author), /* @__PURE__ */ React.createElement("span", { className: "communicado-grow", title: new Date(props.at).toLocaleString() }, relativeTime(props.at), props.edited && " \xB7 edited"), props.children);
+}
+function Attachments(props) {
+  if (!props.items?.length) return null;
+  return /* @__PURE__ */ React.createElement("div", { className: "communicado-attachments" }, props.items.map((a) => /* @__PURE__ */ React.createElement("a", { key: a.id, href: a.url, target: "_blank", rel: "noopener noreferrer" }, /* @__PURE__ */ React.createElement("img", { src: a.url, alt: "Attached screenshot", width: a.width, height: a.height, loading: "lazy" }))));
+}
+
 // src/preview/dom.ts
 import { addons } from "storybook/preview-api";
 function channel() {
@@ -794,18 +869,28 @@ function writePref(key, value) {
 }
 var COMMENT_ORDER_KEY = "communicado:commentOrder";
 var HINT_SEEN_KEY = "communicado:firstRunHintSeen";
+var PINS_MODE_KEY = "communicado:pinsMode";
 var storedAuthor = () => readPref(AUTHOR_KEY)?.trim() ?? "";
 var getAuthor = () => storedAuthor() || "reviewer";
 var saveAuthor = (name) => writePref(AUTHOR_KEY, name);
 var newestFirstPref = () => readPref(COMMENT_ORDER_KEY) !== "oldest";
 var saveNewestFirst = (v) => writePref(COMMENT_ORDER_KEY, v ? "newest" : "oldest");
+function storedPinsMode() {
+  const v = readPref(PINS_MODE_KEY);
+  return v === "all" || v === "none" ? v : "active";
+}
+var savePinsMode = (m) => writePref(PINS_MODE_KEY, m);
 var firstRunHintSeen = () => readPref(HINT_SEEN_KEY) === "1";
 var dismissFirstRunHint = () => writePref(HINT_SEEN_KEY, "1");
-function accentFor(name) {
-  if (!name) return "var(--communicado-accent)";
-  let h = 0;
-  for (let i = 0; i < name.length; i++) h = h * 31 + name.charCodeAt(i) | 0;
-  return `hsl(${Math.abs(h) % 360} 70% 45%)`;
+function prefersDark(el) {
+  for (let n = el; n; n = n.parentElement) {
+    const m = /rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)/.exec(getComputedStyle(n).backgroundColor);
+    if (m && (m[4] === void 0 || Number(m[4]) > 0.5)) {
+      const [r, g, b] = [m[1], m[2], m[3]].map(Number);
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b < 128;
+    }
+  }
+  return window.matchMedia?.("(prefers-color-scheme: dark)").matches ?? false;
 }
 function reviewRoot(docs) {
   const id = docs ? "storybook-docs" : "storybook-root";
@@ -868,7 +953,40 @@ function prettyName(name) {
 }
 function SourceLine({ source }) {
   if (!source) return null;
-  return /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("b", null, "jsx:"), " ", source.file, source.line ? `:${source.line}` : "");
+  return /* @__PURE__ */ React2.createElement("div", null, /* @__PURE__ */ React2.createElement("b", null, "jsx:"), " ", source.file, source.line ? `:${source.line}` : "");
+}
+function useAttachments(onError) {
+  const [items, setItems] = useState([]);
+  const [uploading, setUploading] = useState(0);
+  const onPaste = (e) => {
+    const files = Array.from(e.clipboardData.files).filter((f) => ATTACHMENT_MIMES.includes(f.type));
+    if (!files.length) return;
+    e.preventDefault();
+    for (const file of files) {
+      if (file.size > MAX_ATTACHMENT_BYTES) {
+        onError(`Screenshot too large (max ${MAX_ATTACHMENT_BYTES / 1024 / 1024} MB)`);
+        continue;
+      }
+      setUploading((n) => n + 1);
+      const reader = new FileReader();
+      reader.onload = () => void uploadAttachment(file.name || "screenshot.png", String(reader.result)).then((a) => setItems((prev) => [...prev, a])).catch(
+        (err) => onError(isNetworkError(err) ? "Offline \u2014 screenshots can't be attached until the server is back" : `Upload failed: ${err instanceof Error ? err.message : String(err)}`)
+      ).finally(() => setUploading((n) => n - 1));
+      reader.readAsDataURL(file);
+    }
+  };
+  return {
+    items,
+    ids: items.map((a) => a.id),
+    uploading: uploading > 0,
+    onPaste,
+    remove: (id) => setItems((prev) => prev.filter((a) => a.id !== id)),
+    clear: () => setItems([])
+  };
+}
+function PendingAttachments(props) {
+  if (!props.items.length && !props.uploading) return null;
+  return /* @__PURE__ */ React2.createElement("div", { className: "communicado-attachments" }, props.items.map((a) => /* @__PURE__ */ React2.createElement("span", { key: a.id, className: "communicado-thumb" }, /* @__PURE__ */ React2.createElement("img", { src: a.url, alt: "Pasted screenshot" }), /* @__PURE__ */ React2.createElement("button", { className: "communicado-btn is-small", onClick: () => props.onRemove(a.id), "aria-label": "Remove screenshot" }, "\u2715"))), props.uploading && /* @__PURE__ */ React2.createElement("span", { className: "communicado-chip" }, "Uploading\u2026"));
 }
 function ComposerCard(props) {
   const [body, setBody] = useState("");
@@ -882,16 +1000,20 @@ function ComposerCard(props) {
     return () => window.removeEventListener("storage", onStorage);
   }, [authorName]);
   const [discardArmed, setDiscardArmed] = useState(false);
+  const [localError, setLocalError] = useState(null);
+  const files = useAttachments(setLocalError);
   const { ref, style } = useClampedPosition(props.x, props.y);
-  const canSubmit = !!body.trim() && body.length <= MAX_BODY_CHARS && !props.busy && (!askName || !!authorName.trim());
-  const submit = () => props.onSubmit(body);
+  const canSubmit = !!body.trim() && body.length <= MAX_BODY_CHARS && !props.busy && !files.uploading && (!askName || !!authorName.trim());
+  const submit = () => props.onSubmit(body, files.ids);
   const componentName2 = prettyName(props.component?.name);
-  return /* @__PURE__ */ React.createElement("div", { ref, className: "communicado-card communicado-composer", style }, /* @__PURE__ */ React.createElement("div", { className: "communicado-card-header" }, /* @__PURE__ */ React.createElement("span", { className: "communicado-grow" }, "New comment"), /* @__PURE__ */ React.createElement("span", { className: "communicado-chip is-meta" }, "<", props.context.tag, ">")), /* @__PURE__ */ React.createElement("div", { className: "communicado-meta-rows" }, /* @__PURE__ */ React.createElement("div", { className: "communicado-element-summary", title: props.context.outerHTML }, /* @__PURE__ */ React.createElement("b", null, "element:"), " ", elementSummary(props.context)), componentName2 && /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("b", null, "component:"), " ", componentName2, props.component?.key != null && /* @__PURE__ */ React.createElement("span", { className: "communicado-chip is-meta" }, 'key="', props.component.key, '"')), /* @__PURE__ */ React.createElement(SourceLine, { source: props.component?.source }), props.frozenView && !props.component && /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("b", null, "view:"), " \u2744 frozen capture (static \u2014 no live component data)")), props.error && /* @__PURE__ */ React.createElement("div", { className: "communicado-status-banner is-error" }, props.error), discardArmed && body.trim() && /* @__PURE__ */ React.createElement("div", { className: "communicado-status-banner is-info", role: "status" }, "Press Esc again to discard this comment."), /* @__PURE__ */ React.createElement("div", { style: { padding: "10px 12px" } }, askName && /* @__PURE__ */ React.createElement(
+  const error = localError ?? props.error;
+  return /* @__PURE__ */ React2.createElement("div", { ref, className: "communicado-card communicado-composer", style, role: "dialog", "aria-label": "New note" }, /* @__PURE__ */ React2.createElement("div", { className: "communicado-card-header" }, /* @__PURE__ */ React2.createElement("span", { className: "communicado-grow" }, "New note"), /* @__PURE__ */ React2.createElement("span", { className: "communicado-chip" }, "<", props.context.tag, ">")), /* @__PURE__ */ React2.createElement("div", { className: "communicado-meta-rows" }, /* @__PURE__ */ React2.createElement("div", { className: "communicado-element-summary", title: props.context.outerHTML }, elementSummary(props.context)), componentName2 && /* @__PURE__ */ React2.createElement("div", null, /* @__PURE__ */ React2.createElement("b", null, componentName2), props.component?.key != null && ` key="${props.component.key}"`), /* @__PURE__ */ React2.createElement(SourceLine, { source: props.component?.source }), props.frozenView && !props.component && /* @__PURE__ */ React2.createElement("div", null, "\u2744 frozen capture (static, no live component data)")), error && /* @__PURE__ */ React2.createElement("div", { className: "communicado-status-banner is-error" }, error), discardArmed && body.trim() && /* @__PURE__ */ React2.createElement("div", { className: "communicado-status-banner", role: "status" }, "Press Esc again to discard this note."), /* @__PURE__ */ React2.createElement("div", { style: { padding: "8px 12px" } }, askName && /* @__PURE__ */ React2.createElement(
     "input",
     {
       className: "communicado-input",
-      style: { width: "100%", marginBottom: 6 },
+      style: { marginBottom: 8 },
       placeholder: "Your name (asked once, remembered here)",
+      "aria-label": "Your name",
       value: authorName,
       maxLength: 80,
       onChange: (e) => {
@@ -899,16 +1021,19 @@ function ComposerCard(props) {
         saveAuthor(e.target.value.trim());
       }
     }
-  ), /* @__PURE__ */ React.createElement(
+  ), /* @__PURE__ */ React2.createElement(
     "textarea",
     {
       className: "communicado-textarea",
       autoFocus: true,
-      placeholder: "What's wrong here? (\u2318/Ctrl+Enter to pin)",
+      "aria-label": "Note",
+      placeholder: "What's wrong here? Markdown and pasted screenshots work.",
       value: body,
       maxLength: MAX_BODY_CHARS,
+      onPaste: files.onPaste,
       onChange: (e) => {
         setDiscardArmed(false);
+        setLocalError(null);
         setBody(e.target.value);
         props.onDraftChange(e.target.value);
       },
@@ -927,34 +1052,56 @@ function ComposerCard(props) {
         }
       }
     }
-  ), body.length > MAX_BODY_CHARS - 2e3 && /* @__PURE__ */ React.createElement("div", { className: "communicado-status-banner is-info", style: { marginTop: 4 } }, MAX_BODY_CHARS - body.length, " characters left")), /* @__PURE__ */ React.createElement("div", { className: "communicado-reply-row" }, /* @__PURE__ */ React.createElement("span", { style: { flex: 1 } }), /* @__PURE__ */ React.createElement("button", { className: "communicado-btn", onClick: props.onCancel }, "Cancel"), /* @__PURE__ */ React.createElement("button", { className: "communicado-btn is-primary", disabled: !canSubmit, onClick: submit }, "Pin it")));
+  ), /* @__PURE__ */ React2.createElement(PendingAttachments, { items: files.items, uploading: files.uploading, onRemove: files.remove }), body.length > MAX_BODY_CHARS - 2e3 && /* @__PURE__ */ React2.createElement("div", { className: "communicado-status-banner", style: { margin: "4px 0 0" } }, MAX_BODY_CHARS - body.length, " characters left")), /* @__PURE__ */ React2.createElement("div", { className: "communicado-reply-row" }, /* @__PURE__ */ React2.createElement("span", { className: "communicado-grow communicado-byline" }, "\u2318/Ctrl+\u21B5"), /* @__PURE__ */ React2.createElement("button", { className: "communicado-btn is-ghost", onClick: props.onCancel }, "Cancel"), /* @__PURE__ */ React2.createElement("button", { className: "communicado-btn is-primary", disabled: !canSubmit, onClick: submit }, "Pin note")));
 }
-var STATUS_LABEL = {
-  open: "",
-  fixed: "(ready to check)",
-  rejected: "(rejected)",
-  resolved: "(resolved)"
-};
 var ACTIONS = {
   open: [["Resolve", "resolved", "is-ok", "Resolve (reviewer-confirmed)"]],
-  fixed: [
-    ["\u2713 Confirm", "resolved", "is-ok", "Confirm the fix \u2014 the agent addressed this, you verified it"],
-    ["Reject", "rejected", "is-danger", "Reject \u2014 the fix is not accepted (reply with why); the thread stays marked rejected until re-addressed"]
-  ],
+  fixed: [["\u2713 Confirm", "resolved", "is-ok", "Confirm the fix: the agent addressed this and you verified it"]],
   rejected: [
-    ["\u2713 Confirm", "resolved", "is-ok", "Confirm after all \u2014 you re-verified and accept the fix"],
-    ["Reopen", "open", "is-danger", "Reopen \u2014 clears the rejection, back to open"]
+    ["\u2713 Confirm", "resolved", "is-ok", "Confirm after all: you re-verified and accept the fix"],
+    ["Reopen", "open", "is-danger", "Reopen: clears the rejection, back to open"]
   ],
   resolved: [["Reopen", "open", "is-danger", "Reopen"]]
 };
+function CommentView(props) {
+  const c = props.comment;
+  const [draft, setDraft] = useState(null);
+  const save = () => {
+    if (draft === null || !draft.trim()) return;
+    void props.onEdit(draft).then((ok) => ok && setDraft(null));
+  };
+  return /* @__PURE__ */ React2.createElement("div", { className: "communicado-comment" }, /* @__PURE__ */ React2.createElement(Byline, { author: c.author, at: c.createdAt, edited: !!c.editedAt }, props.mine && draft === null && /* @__PURE__ */ React2.createElement("button", { className: "communicado-btn is-small is-ghost communicado-comment-actions", onClick: () => setDraft(c.body) }, "Edit")), draft === null ? /* @__PURE__ */ React2.createElement(Markdown, { text: c.body }) : /* @__PURE__ */ React2.createElement("div", { style: { marginTop: 4 } }, /* @__PURE__ */ React2.createElement(
+    "textarea",
+    {
+      className: "communicado-textarea",
+      autoFocus: true,
+      "aria-label": "Edit comment",
+      value: draft,
+      maxLength: MAX_BODY_CHARS,
+      onChange: (e) => setDraft(e.target.value),
+      onKeyDown: (e) => {
+        if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) save();
+        if (e.key === "Escape") {
+          e.stopPropagation();
+          setDraft(null);
+        }
+      }
+    }
+  ), /* @__PURE__ */ React2.createElement("div", { style: { display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 4 } }, /* @__PURE__ */ React2.createElement("button", { className: "communicado-btn is-small is-ghost", onClick: () => setDraft(null) }, "Cancel"), /* @__PURE__ */ React2.createElement("button", { className: "communicado-btn is-small is-primary", disabled: props.busy || !draft.trim(), onClick: save }, "Save"))), /* @__PURE__ */ React2.createElement(Attachments, { items: c.attachments }));
+}
 function ThreadCard(props) {
   const t = props.thread;
   const [replyBody, setReplyBody] = useState("");
+  const [rejecting, setRejecting] = useState(false);
+  const [localError, setLocalError] = useState(null);
+  const files = useAttachments(setLocalError);
   const [newestFirst, setNewestFirst] = useState(newestFirstPref);
+  const replyRef = useRef(null);
   const { near } = props;
   const { ref, style } = useClampedPosition(near ? near.x + (near.x > window.innerWidth / 2 ? -120 : 120) : 40, near ? near.y : 60);
   const comp = t.component;
   const compName = prettyName(comp?.name);
+  const me = storedAuthor();
   const prevCount = useRef(t.comments.length);
   useEffect(() => {
     const grew = t.comments.length > prevCount.current;
@@ -965,29 +1112,64 @@ function ThreadCard(props) {
     saveNewestFirst(!newestFirst);
     setNewestFirst(!newestFirst);
   };
-  return /* @__PURE__ */ React.createElement("div", { ref, className: "communicado-card", style }, /* @__PURE__ */ React.createElement("div", { className: "communicado-card-header" }, /* @__PURE__ */ React.createElement("span", { className: "communicado-grow" }, "#", t.number, " ", STATUS_LABEL[t.status]), compName && /* @__PURE__ */ React.createElement("span", { className: "communicado-chip is-component" }, compName), t.transient && /* @__PURE__ */ React.createElement("span", { className: "communicado-chip is-meta", title: "Pinned inside a frozen view \u2014 use the panel's view action to recall the exact state" }, "\u2744 frozen"), /* @__PURE__ */ React.createElement(
+  const send = () => {
+    if (!replyBody.trim() || props.busy || files.uploading) return;
+    const go = rejecting ? props.onReject : props.onReply;
+    void go(t, replyBody, files.ids).then((ok) => {
+      if (!ok) return;
+      setReplyBody("");
+      setRejecting(false);
+      files.clear();
+    });
+  };
+  const error = localError ?? props.error;
+  return /* @__PURE__ */ React2.createElement("div", { ref, className: "communicado-card", style, role: "dialog", "aria-label": `Note #${t.number}` }, /* @__PURE__ */ React2.createElement("div", { className: "communicado-card-header" }, /* @__PURE__ */ React2.createElement("span", { className: "communicado-grow" }, "#", t.number), /* @__PURE__ */ React2.createElement(StatusDot, { status: t.status }), compName && /* @__PURE__ */ React2.createElement("span", { className: "communicado-chip" }, compName), t.transient && /* @__PURE__ */ React2.createElement("span", { className: "communicado-chip", title: "Pinned inside a frozen view; use the panel's view action to recall the exact state" }, "\u2744 frozen"), /* @__PURE__ */ React2.createElement(
     "button",
     {
-      className: "communicado-btn is-small",
+      className: "communicado-btn is-small is-ghost",
       onClick: toggleOrder,
-      title: newestFirst ? "Newest first \u2014 click for oldest first" : "Oldest first \u2014 click for newest first"
+      title: newestFirst ? "Newest first; click for oldest first" : "Oldest first; click for newest first"
     },
     newestFirst ? "\u21C5 latest" : "\u21C5 oldest"
-  ), /* @__PURE__ */ React.createElement("button", { className: "communicado-btn is-small", onClick: props.onClose }, "\u2715")), /* @__PURE__ */ React.createElement("div", { className: "communicado-meta-rows" }, t.story.importPath && /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("b", null, "story:"), " ", t.story.title, "/", t.story.name, " \u2014 ", t.story.importPath), /* @__PURE__ */ React.createElement(SourceLine, { source: comp?.source }), comp && comp.chain?.length > 1 && /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("b", null, "chain:"), " ", comp.chain.slice(0, 5).filter((n) => prettyName(n)).join(" > ")), t.target.selector.cssSelector && /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("b", null, "selector:"), " ", t.target.selector.cssSelector)), (newestFirst ? [...t.comments].reverse() : t.comments).map((c) => /* @__PURE__ */ React.createElement("div", { key: c.id, className: "communicado-comment" }, /* @__PURE__ */ React.createElement("div", { className: "communicado-comment-head" }, /* @__PURE__ */ React.createElement("b", null, c.author), /* @__PURE__ */ React.createElement("span", null, c.createdAt.slice(0, 16).replace("T", " "))), /* @__PURE__ */ React.createElement("p", null, c.body))), props.error && /* @__PURE__ */ React.createElement("div", { className: "communicado-status-banner is-error" }, props.error), /* @__PURE__ */ React.createElement("div", { className: "communicado-reply-row" }, /* @__PURE__ */ React.createElement(
-    "input",
+  ), /* @__PURE__ */ React2.createElement("button", { className: "communicado-btn is-small is-ghost", onClick: props.onClose, "aria-label": "Close" }, "\u2715")), /* @__PURE__ */ React2.createElement("div", { className: "communicado-meta-rows" }, t.story.importPath && /* @__PURE__ */ React2.createElement("div", null, t.story.title, "/", t.story.name, " \xB7 ", t.story.importPath), /* @__PURE__ */ React2.createElement(SourceLine, { source: comp?.source }), t.target.selector.cssSelector && /* @__PURE__ */ React2.createElement("div", null, t.target.selector.cssSelector)), (newestFirst ? [...t.comments].reverse() : t.comments).map((c) => /* @__PURE__ */ React2.createElement(CommentView, { key: c.id, comment: c, mine: !!me && c.author === me, busy: props.busy, onEdit: (body) => props.onEdit(t, c.id, body) })), error && /* @__PURE__ */ React2.createElement("div", { className: "communicado-status-banner is-error" }, error), /* @__PURE__ */ React2.createElement("div", { className: "communicado-reply-row", style: { flexDirection: "column" } }, /* @__PURE__ */ React2.createElement(
+    "textarea",
     {
-      className: "communicado-input",
-      placeholder: "Reply\u2026",
+      ref: replyRef,
+      className: "communicado-textarea",
+      style: { minHeight: 40 },
+      "aria-label": rejecting ? "Reason for rejecting" : "Reply",
+      placeholder: rejecting ? "Why is the fix not accepted? (required)" : "Reply\u2026 (\u2318/Ctrl+\u21B5 sends, paste screenshots)",
       value: replyBody,
       maxLength: MAX_BODY_CHARS,
-      onChange: (e) => setReplyBody(e.target.value),
+      onPaste: files.onPaste,
+      onChange: (e) => {
+        setLocalError(null);
+        setReplyBody(e.target.value);
+      },
       onKeyDown: (e) => {
-        if (e.key === "Enter" && replyBody.trim() && !props.busy) {
-          void props.onReply(t, replyBody).then((ok) => ok && setReplyBody(""));
+        if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+          e.preventDefault();
+          send();
+        }
+        if (e.key === "Escape" && rejecting) {
+          e.stopPropagation();
+          setRejecting(false);
         }
       }
     }
-  ), ACTIONS[t.status].map(([label, next, cls, title]) => /* @__PURE__ */ React.createElement("button", { key: label, className: `communicado-btn ${cls}`, disabled: props.busy, onClick: () => props.onSetStatus(t, next), title }, label))));
+  ), /* @__PURE__ */ React2.createElement(PendingAttachments, { items: files.items, uploading: files.uploading, onRemove: files.remove }), /* @__PURE__ */ React2.createElement("div", { style: { display: "flex", gap: 8, justifyContent: "flex-end", flexWrap: "wrap" } }, rejecting ? /* @__PURE__ */ React2.createElement(React2.Fragment, null, /* @__PURE__ */ React2.createElement("button", { className: "communicado-btn is-ghost", onClick: () => setRejecting(false) }, "Cancel"), /* @__PURE__ */ React2.createElement("button", { className: "communicado-btn is-danger", disabled: props.busy || !replyBody.trim(), onClick: send }, "Reject with reason")) : /* @__PURE__ */ React2.createElement(React2.Fragment, null, ACTIONS[t.status].map(([label, next, cls, title]) => /* @__PURE__ */ React2.createElement("button", { key: label, className: `communicado-btn ${cls}`, disabled: props.busy, onClick: () => props.onSetStatus(t, next), title }, label)), t.status === "fixed" && /* @__PURE__ */ React2.createElement(
+    "button",
+    {
+      className: "communicado-btn is-danger",
+      disabled: props.busy,
+      onClick: () => {
+        setRejecting(true);
+        replyRef.current?.focus();
+      },
+      title: "Reject: explain why the fix is not accepted"
+    },
+    "Reject\u2026"
+  ), /* @__PURE__ */ React2.createElement("button", { className: "communicado-btn is-primary", disabled: props.busy || !replyBody.trim() || files.uploading, onClick: send }, "Reply")))));
 }
 function HelpCard(props) {
   const rows = [
@@ -997,10 +1179,10 @@ function HelpCard(props) {
     ["layer", "show / hide pins"],
     ["drawer", "open the threads panel"]
   ];
-  return /* @__PURE__ */ React.createElement("div", { className: "communicado-card communicado-help" }, /* @__PURE__ */ React.createElement("div", { className: "communicado-card-header" }, /* @__PURE__ */ React.createElement("span", { className: "communicado-grow" }, "Notes shortcuts"), /* @__PURE__ */ React.createElement("button", { className: "communicado-btn is-small", onClick: props.onClose }, "\u2715")), /* @__PURE__ */ React.createElement("table", null, /* @__PURE__ */ React.createElement("tbody", null, rows.map(([key, text]) => /* @__PURE__ */ React.createElement("tr", { key }, /* @__PURE__ */ React.createElement("td", null, /* @__PURE__ */ React.createElement("span", { className: "communicado-kbd" }, hotkeyLabel(props.hotkeys[key], DEFAULT_HOTKEYS[key]))), /* @__PURE__ */ React.createElement("td", null, text))), /* @__PURE__ */ React.createElement("tr", null, /* @__PURE__ */ React.createElement("td", null, /* @__PURE__ */ React.createElement("span", { className: "communicado-kbd" }, "Esc")), /* @__PURE__ */ React.createElement("td", null, "cancel / close")), /* @__PURE__ */ React.createElement("tr", null, /* @__PURE__ */ React.createElement("td", null, /* @__PURE__ */ React.createElement("span", { className: "communicado-kbd" }, "\u2318/Ctrl+\u21B5")), /* @__PURE__ */ React.createElement("td", null, "submit comment")))), /* @__PURE__ */ React.createElement("div", { style: { padding: "0 12px 10px", fontSize: 11, color: "#64748b" } }, "Shortcuts are ", /* @__PURE__ */ React.createElement("b", null, "Alt/\u2325-prefixed"), "; plain letters belong to the story. Customize via", " ", /* @__PURE__ */ React.createElement("code", null, "parameters.communicado.hotkeys"), ". The toolbar buttons trigger the same actions; notes live in the Notes panel."));
+  return /* @__PURE__ */ React2.createElement("div", { className: "communicado-card communicado-help" }, /* @__PURE__ */ React2.createElement("div", { className: "communicado-card-header" }, /* @__PURE__ */ React2.createElement("span", { className: "communicado-grow" }, "Notes shortcuts"), /* @__PURE__ */ React2.createElement("button", { className: "communicado-btn is-small", onClick: props.onClose }, "\u2715")), /* @__PURE__ */ React2.createElement("table", null, /* @__PURE__ */ React2.createElement("tbody", null, rows.map(([key, text]) => /* @__PURE__ */ React2.createElement("tr", { key }, /* @__PURE__ */ React2.createElement("td", null, /* @__PURE__ */ React2.createElement("span", { className: "communicado-kbd" }, hotkeyLabel(props.hotkeys[key], DEFAULT_HOTKEYS[key]))), /* @__PURE__ */ React2.createElement("td", null, text))), /* @__PURE__ */ React2.createElement("tr", null, /* @__PURE__ */ React2.createElement("td", null, /* @__PURE__ */ React2.createElement("span", { className: "communicado-kbd" }, "Esc")), /* @__PURE__ */ React2.createElement("td", null, "cancel / close")), /* @__PURE__ */ React2.createElement("tr", null, /* @__PURE__ */ React2.createElement("td", null, /* @__PURE__ */ React2.createElement("span", { className: "communicado-kbd" }, "\u2318/Ctrl+\u21B5")), /* @__PURE__ */ React2.createElement("td", null, "submit comment")))), /* @__PURE__ */ React2.createElement("div", { style: { padding: "0 12px 10px", fontSize: 11, color: "#64748b" } }, "Shortcuts are ", /* @__PURE__ */ React2.createElement("b", null, "Alt/\u2325-prefixed"), "; plain letters belong to the story. Customize via", " ", /* @__PURE__ */ React2.createElement("code", null, "parameters.communicado.hotkeys"), ". The toolbar buttons trigger the same actions; notes live in the Notes panel."));
 }
 function FirstRunHint(props) {
-  return /* @__PURE__ */ React.createElement("div", { className: "communicado-first-run", role: "note" }, /* @__PURE__ */ React.createElement("span", null, props.pinKey ? /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("span", { className: "communicado-kbd" }, props.pinKey), " or the") : "The", " ", /* @__PURE__ */ React.createElement("b", null, "Comment"), " button to leave a note"), /* @__PURE__ */ React.createElement("button", { className: "communicado-btn is-small", onClick: props.onDismiss, "aria-label": "Dismiss" }, "\u2715"));
+  return /* @__PURE__ */ React2.createElement("div", { className: "communicado-first-run", role: "note" }, /* @__PURE__ */ React2.createElement("span", null, props.pinKey ? /* @__PURE__ */ React2.createElement(React2.Fragment, null, /* @__PURE__ */ React2.createElement("span", { className: "communicado-kbd" }, props.pinKey), " or the") : "The", " ", /* @__PURE__ */ React2.createElement("b", null, "Comment"), " button to leave a note"), /* @__PURE__ */ React2.createElement("button", { className: "communicado-btn is-small is-ghost", onClick: props.onDismiss, "aria-label": "Dismiss" }, "\u2715"));
 }
 
 // src/preview/context.ts
@@ -1355,8 +1537,9 @@ async function createThread(input) {
 async function patchThread(thread, statusAuthor) {
   return asThread(await apiSend(threadPath(thread.id), "PATCH", { ...thread, statusAuthor }), "patchThread");
 }
-async function addComment(threadId, body, author) {
-  return asThread(await apiSend(`${threadPath(threadId)}/comments`, "POST", { id: uid("c"), body, author }), "addComment");
+async function addComment(threadId, body, author, attachments = []) {
+  const input = { id: uid("c"), body, author, ...attachments.length ? { attachments } : {} };
+  return asThread(await apiSend(`${threadPath(threadId)}/comments`, "POST", input), "addComment");
 }
 async function postSnapshot(threadId, snapshot) {
   await apiSend(`${threadPath(threadId)}/snapshot`, "PUT", snapshot);
@@ -2168,7 +2351,7 @@ function usePickMode(opts) {
 }
 
 // src/preview/pins.tsx
-import React2, { useState as useState4 } from "react";
+import React3, { useState as useState4 } from "react";
 
 // src/shared/cascade.ts
 var PIN_OFFSET_X = 4;
@@ -2261,14 +2444,14 @@ function Preview({ view }) {
   const t = view.thread;
   const first = t.comments[0];
   const replies = t.comments.length - 1;
-  const left = clamp(view.at.x + 28, 8, window.innerWidth - 268);
-  const top = clamp(view.at.y - 4, 8, window.innerHeight - 120);
-  return /* @__PURE__ */ React2.createElement("div", { className: "communicado-pin-preview", style: { left, top }, role: "tooltip" }, /* @__PURE__ */ React2.createElement("div", { className: "communicado-pin-preview-head" }, /* @__PURE__ */ React2.createElement("b", { style: { color: accentFor(first?.author) } }, first?.author ?? "reviewer"), /* @__PURE__ */ React2.createElement("span", null, "#", t.number), t.status !== "open" && /* @__PURE__ */ React2.createElement("span", { className: `communicado-chip is-meta is-${t.status}` }, t.status)), /* @__PURE__ */ React2.createElement("p", null, first?.body ?? ""), replies > 0 && /* @__PURE__ */ React2.createElement("div", { className: "communicado-pin-preview-foot" }, replies === 1 ? "1 reply" : `${replies} replies`, " \xB7 click to open"));
+  const left = clamp(view.at.x + 32, 8, window.innerWidth - 280);
+  const top = clamp(view.at.y - 4, 8, window.innerHeight - 140);
+  return /* @__PURE__ */ React3.createElement("div", { className: "communicado-pin-preview", style: { left, top }, role: "tooltip" }, first && /* @__PURE__ */ React3.createElement(Byline, { author: first.author, at: first.createdAt, edited: !!first.editedAt }, t.status !== "open" && /* @__PURE__ */ React3.createElement(StatusDot, { status: t.status })), /* @__PURE__ */ React3.createElement(Markdown, { text: first?.body ?? "" }), /* @__PURE__ */ React3.createElement("div", { className: "communicado-pin-preview-foot" }, "#", t.number, replies > 0 && ` \xB7 ${replies === 1 ? "1 reply" : `${replies} replies`}`, " \xB7 click to open"));
 }
 function PinMarkers(props) {
   const [hoverId, setHoverId] = useState4(null);
   const hovered = hoverId && hoverId !== props.activeId ? props.views.find((v) => v.thread.id === hoverId) : void 0;
-  return /* @__PURE__ */ React2.createElement(React2.Fragment, null, props.views.map((view) => {
+  return /* @__PURE__ */ React3.createElement(React3.Fragment, null, props.views.map((view) => {
     const { thread: t, box, at, status } = view;
     const open = () => props.onOpen(t.id);
     const common = {
@@ -2281,9 +2464,9 @@ function PinMarkers(props) {
       tabIndex: 0,
       role: "button"
     };
-    const accent = { "--communicado-pin-accent": accentFor(t.comments[0]?.author) };
+    const accent = { "--communicado-pin-accent": t.comments[0] ? authorColor(t.comments[0].author) : void 0 };
     if (t.target.kind === "region") {
-      return /* @__PURE__ */ React2.createElement(
+      return /* @__PURE__ */ React3.createElement(
         "div",
         {
           key: t.id,
@@ -2298,10 +2481,10 @@ function PinMarkers(props) {
           },
           "aria-label": `Open region note #${t.number} (${t.status})`
         },
-        /* @__PURE__ */ React2.createElement("span", { className: "communicado-region-tag" }, "#", t.number)
+        /* @__PURE__ */ React3.createElement("span", { className: "communicado-region-tag" }, "#", t.number)
       );
     }
-    return /* @__PURE__ */ React2.createElement(
+    return /* @__PURE__ */ React3.createElement(
       "div",
       {
         key: t.id,
@@ -2312,7 +2495,7 @@ function PinMarkers(props) {
       },
       t.number
     );
-  }), hovered && /* @__PURE__ */ React2.createElement(Preview, { view: hovered }));
+  }), hovered && /* @__PURE__ */ React3.createElement(Preview, { view: hovered }));
 }
 
 // src/preview/story-meta.ts
@@ -2347,342 +2530,369 @@ async function buildStoryRef(storyId, context = {}) {
 // src/preview/styles.ts
 var OVERLAY_CSS = `
 .communicado-root {
+  --c-accent: #029cfd;
+  --c-accent-fg: #fff;
+  --c-bg: #fff;
+  --c-bg-subtle: #f6f9fc;
+  --c-fg: #2e3438;
+  --c-muted: #5c6870;
+  --c-border: rgba(38, 85, 115, .15);
+  --c-shadow: 0 1px 2px rgba(0, 0, 0, .06), 0 8px 24px rgba(0, 0, 0, .12);
+  --c-open: #e69d00;
+  --c-fixed: #029cfd;
+  --c-rejected: #e0433b;
+  --c-resolved: #7a8a96;
+  --c-ok: #448028;
+  --c-danger: #d43900;
+  --c-focus: 0 0 0 2px var(--c-bg), 0 0 0 4px var(--c-accent);
   position: fixed;
   inset: 0;
   z-index: 2147483000;
   pointer-events: none;
-  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-family: "Nunito Sans", -apple-system, ".SFNSText-Regular", "San Francisco", BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Helvetica, Arial, sans-serif;
   font-size: 13px;
-  line-height: 1.45;
-  color: #1f2430;
-  --communicado-accent: #4f46e5;
-  --communicado-danger: #dc2626;
-  --communicado-ok: #16a34a;
-  --communicado-warn: #d97706;
+  line-height: 20px;
+  color: var(--c-fg);
+  -webkit-font-smoothing: antialiased;
+}
+.communicado-root.is-dark {
+  --c-bg: #222425;
+  --c-bg-subtle: #2b2d2e;
+  --c-fg: #c9cdcf;
+  --c-muted: #a3aab0;
+  --c-border: rgba(255, 255, 255, .12);
+  --c-shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 8px 24px rgba(0, 0, 0, .45);
+  --c-resolved: #8a969e;
+  --c-ok: #6dba48;
+  --c-danger: #ff6a4d;
 }
 .communicado-root * { box-sizing: border-box; }
-.communicado-root button, .communicado-root textarea, .communicado-root input {
-  font: inherit;
-  color: inherit;
-}
+.communicado-root button, .communicado-root textarea, .communicado-root input { font: inherit; color: inherit; }
+.communicado-root :focus-visible { outline: none; box-shadow: var(--c-focus); }
 
-/* z-stack: 10 passive overlays (hints, toast; pointer-events none so they
- * never hide or swallow a pin), 20 pins and regions, 30 invoked cards. */
+/* z-stack: 10 passive overlays (pointer-events none so they never hide or
+ * swallow a pin), 20 pins and regions, 25 hover preview, 30 invoked cards. */
 
-/* ---------- pin markers ---------- */
+/* ---------- pins ---------- */
 .communicado-pin {
-  --communicado-pin-bg: var(--communicado-pin-accent, var(--communicado-accent));
+  --pin-bg: var(--communicado-pin-accent, var(--c-accent));
   position: fixed;
   z-index: 20;
   pointer-events: auto;
-  min-width: 26px;
-  height: 26px;
+  min-width: 24px;
+  height: 24px;
   padding: 0 7px;
-  border-radius: 13px 13px 13px 3px;
-  background: var(--communicado-pin-bg);
+  border-radius: 12px 12px 12px 4px;
+  background: var(--pin-bg);
   color: #fff;
   font-size: 12px;
-  font-weight: 700;
-  line-height: 22px;
+  font-weight: 800;
+  line-height: 20px;
   text-align: center;
   cursor: pointer;
   border: 2px solid #fff;
-  box-shadow: 0 2px 8px rgba(15, 23, 42, .35);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .3);
   user-select: none;
   transition: transform .12s ease;
 }
+.communicado-pin::before {
+  content: '';
+  position: absolute;
+  right: -5px;
+  top: -5px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  border: 2px solid #fff;
+  background: var(--pin-status, transparent);
+  display: var(--pin-status-display, none);
+}
+.communicado-pin.is-fixed { --pin-status: var(--c-fixed); --pin-status-display: block; }
+.communicado-pin.is-rejected { --pin-status: var(--c-rejected); --pin-status-display: block; }
+.communicado-pin.is-resolved { --pin-bg: var(--c-resolved); opacity: .8; }
+.communicado-pin.is-unanchored { background: var(--c-bg); color: var(--c-muted); border: 2px dashed var(--c-resolved); }
+.communicado-pin:hover { transform: scale(1.1); }
+.communicado-pin.is-active { box-shadow: 0 0 0 2px var(--c-bg), 0 0 0 4px var(--pin-bg); }
 .communicado-pin:not(.is-resolved):not(.is-unanchored)::after {
   content: '';
   position: absolute;
   inset: -2px;
   border-radius: inherit;
-  box-shadow: 0 0 0 0 var(--communicado-pin-bg);
   animation: communicado-pin-pulse 2.4s ease-out 3;
   pointer-events: none;
 }
 @keyframes communicado-pin-pulse {
-  0% { box-shadow: 0 0 0 0 var(--communicado-pin-bg); opacity: .6; }
-  100% { box-shadow: 0 0 0 10px var(--communicado-pin-bg); opacity: 0; }
+  0% { box-shadow: 0 0 0 0 var(--pin-bg); opacity: .5; }
+  100% { box-shadow: 0 0 0 10px var(--pin-bg); opacity: 0; }
 }
-.communicado-pin:hover, .communicado-pin:focus-visible { transform: scale(1.15); outline: none; }
-.communicado-pin.is-resolved { --communicado-pin-bg: #94a3b8; }
-.communicado-pin.is-fixed { --communicado-pin-bg: #2563eb; }
-.communicado-pin.is-rejected { --communicado-pin-bg: #dc2626; }
-.communicado-pin.is-unanchored { background: #fff; color: #94a3b8; border: 2px dashed #94a3b8; }
-.communicado-pin.is-active { outline: 2px solid var(--communicado-pin-bg); outline-offset: 2px; }
-
-.communicado-pin-preview {
-  position: fixed;
-  z-index: 25;
-  width: 260px;
-  pointer-events: none;
-  background: #fff;
-  border: 1px solid #e5e7eb;
-  border-radius: 10px;
-  box-shadow: 0 10px 30px rgba(15, 23, 42, .2);
-  padding: 8px 10px;
-}
-.communicado-pin-preview-head { display: flex; gap: 6px; align-items: center; font-size: 11px; color: #64748b; margin-bottom: 3px; }
-.communicado-pin-preview p {
-  margin: 0;
-  display: -webkit-box;
-  -webkit-line-clamp: 4;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  white-space: pre-wrap;
-}
-.communicado-pin-preview-foot { margin-top: 4px; font-size: 11px; color: #94a3b8; }
-
-.communicado-first-run {
-  position: fixed;
-  z-index: 10;
-  right: 14px;
-  bottom: 14px;
-  pointer-events: auto;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 6px 6px 12px;
-  background: rgba(17, 24, 39, .88);
-  color: #f9fafb;
-  border-radius: 999px;
-  font-size: 12px;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, .25);
-}
-.communicado-first-run .communicado-kbd { background: rgba(255,255,255,.12); border-color: rgba(255,255,255,.25); color: #fff; }
-.communicado-first-run .communicado-btn { background: transparent; border: none; color: #cbd5e1; }
-
-/* ---------- region outlines ---------- */
-.communicado-region {
-  position: fixed;
-  z-index: 20;
-  pointer-events: auto;
-  border: 2px dashed var(--communicado-pin-accent, var(--communicado-accent));
-  background: rgba(79, 70, 229, .06);
-  border-radius: 4px;
-  cursor: pointer;
-}
-.communicado-region.is-resolved { border-color: #94a3b8; background: rgba(148,163,184,.06); }
-.communicado-region.is-fixed { border-color: #2563eb; background: rgba(37,99,235,.08); }
-.communicado-region.is-rejected { border-color: #dc2626; background: rgba(220,38,38,.08); }
-.communicado-region .communicado-region-tag {
-  position: absolute;
-  top: -20px;
-  left: -2px;
-  background: var(--communicado-pin-accent, var(--communicado-accent));
-  color: #fff;
-  font-size: 11px;
-  font-weight: 700;
-  padding: 1px 7px;
-  border-radius: 999px;
-}
-.communicado-region.is-resolved .communicado-region-tag { background: #94a3b8; }
-.communicado-region.is-fixed .communicado-region-tag { background: #2563eb; }
-.communicado-region.is-rejected .communicado-region-tag { background: #dc2626; }
-
-/* ---------- capture mode ---------- */
-.communicado-capture-hint {
-  position: fixed;
-  z-index: 10;
-  top: 10px;
-  left: 50%;
-  transform: translateX(-50%);
-  background: #111827;
-  color: #f9fafb;
-  padding: 6px 14px;
-  border-radius: 999px;
-  font-size: 12px;
-  font-weight: 600;
-  pointer-events: none;
-  box-shadow: 0 4px 14px rgba(0,0,0,.3);
+@media (prefers-reduced-motion: reduce) {
+  .communicado-pin::after { animation: none !important; }
+  .communicado-pin { transition: none; }
 }
 
-.communicado-hover-box {
-  position: fixed;
-  z-index: 10;
-  border: 2px solid var(--communicado-accent);
-  background: rgba(79, 70, 229, .12);
-  border-radius: 3px;
-  pointer-events: none;
+/* ---------- surfaces ---------- */
+.communicado-card, .communicado-pin-preview, .communicado-first-run {
+  background: var(--c-bg);
+  color: var(--c-fg);
+  border: 1px solid var(--c-border);
+  border-radius: 8px;
+  box-shadow: var(--c-shadow);
 }
-body.communicado-cursor * { cursor: crosshair !important; }
-
-/* drag region */
-.communicado-drag-rect {
-  position: fixed;
-  z-index: 10;
-  border: 2px solid var(--communicado-accent);
-  background: rgba(79, 70, 229, .12);
-  pointer-events: none;
-  border-radius: 3px;
-}
-
-/* ---------- cards ---------- */
 .communicado-card {
   position: fixed;
   z-index: 30;
   pointer-events: auto;
-  background: #fff;
-  border-radius: 10px;
-  box-shadow: 0 10px 40px rgba(15, 23, 42, .22), 0 2px 8px rgba(15, 23, 42, .1);
-  border: 1px solid #e5e7eb;
-  width: 340px;
+  width: 344px;
   max-height: 60vh;
   overflow: auto;
 }
+.communicado-pin-preview {
+  position: fixed;
+  z-index: 25;
+  width: 272px;
+  pointer-events: none;
+  padding: 8px 12px;
+}
+.communicado-pin-preview .communicado-md { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.communicado-pin-preview-foot { margin-top: 4px; font-size: 12px; color: var(--c-muted); }
+
+.communicado-byline { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--c-muted); }
+.communicado-byline b { color: var(--c-fg); font-weight: 700; }
+.communicado-byline .communicado-grow { flex: 1; }
+.communicado-avatar {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 20px;
+  text-align: center;
+}
+.communicado-status { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--c-muted); }
+.communicado-status::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--dot, var(--c-open)); }
+.communicado-status.is-fixed { --dot: var(--c-fixed); }
+.communicado-status.is-rejected { --dot: var(--c-rejected); }
+.communicado-status.is-resolved { --dot: var(--c-resolved); }
+
+.communicado-first-run {
+  position: fixed;
+  z-index: 10;
+  right: 16px;
+  bottom: 16px;
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 4px 4px 12px;
+  font-size: 13px;
+}
+
+/* ---------- regions ---------- */
+.communicado-region {
+  position: fixed;
+  z-index: 20;
+  pointer-events: auto;
+  border: 2px dashed var(--communicado-pin-accent, var(--c-accent));
+  border-radius: 4px;
+  cursor: pointer;
+}
+.communicado-region.is-resolved { border-color: var(--c-resolved); }
+.communicado-region.is-active { border-style: solid; }
+.communicado-region .communicado-region-tag {
+  position: absolute;
+  top: -22px;
+  left: -2px;
+  background: var(--communicado-pin-accent, var(--c-accent));
+  color: #fff;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 18px;
+  padding: 0 8px;
+  border-radius: 9px;
+}
+.communicado-region.is-resolved .communicado-region-tag { background: var(--c-resolved); }
+
+/* ---------- pick mode ---------- */
+.communicado-capture-hint {
+  position: fixed;
+  z-index: 10;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #2e3438;
+  color: #fff;
+  padding: 4px 16px;
+  border-radius: 16px;
+  font-size: 12px;
+  font-weight: 700;
+  pointer-events: none;
+  box-shadow: var(--c-shadow);
+}
+.communicado-hover-box, .communicado-drag-rect {
+  position: fixed;
+  z-index: 10;
+  border: 2px solid var(--c-accent);
+  background: rgba(2, 156, 253, .08);
+  border-radius: 4px;
+  pointer-events: none;
+}
+body.communicado-cursor * { cursor: crosshair !important; }
+
+/* ---------- card parts ---------- */
 .communicado-card-header {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 9px 12px;
-  border-bottom: 1px solid #eef0f4;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--c-border);
   font-weight: 700;
-  font-size: 12px;
 }
-.communicado-card-header .communicado-grow { flex: 1; }
+.communicado-grow { flex: 1; min-width: 0; }
 .communicado-chip {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  background: #f1f5f9;
-  border: 1px solid #e2e8f0;
-  color: #334155;
-  padding: 1px 7px;
-  border-radius: 999px;
-  font-size: 10.5px;
-  font-weight: 600;
   max-width: 100%;
+  padding: 0 8px;
+  border-radius: 10px;
+  background: var(--c-bg-subtle);
+  border: 1px solid var(--c-border);
+  color: var(--c-muted);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 18px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.communicado-chip.is-component { background: #eef2ff; border-color: #c7d2fe; color: #3730a3; }
-.communicado-chip.is-meta { background: #f8fafc; color: #64748b; }
-
-.communicado-meta-rows { padding: 8px 12px; border-bottom: 1px solid #eef0f4; }
-.communicado-meta-rows div {
+.communicado-meta-rows { padding: 8px 12px; border-bottom: 1px solid var(--c-border); }
+.communicado-meta-rows div, .communicado-element-summary {
+  font-family: ui-monospace, Menlo, Monaco, "Courier New", monospace;
   font-size: 11px;
-  color: #64748b;
+  line-height: 16px;
+  color: var(--c-muted);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.communicado-meta-rows b { color: #334155; font-weight: 600; }
+.communicado-meta-rows b { color: var(--c-fg); font-weight: 600; }
 
-.communicado-comment { padding: 8px 12px; border-bottom: 1px solid #f1f3f7; }
-.communicado-comment .communicado-comment-head {
-  font-size: 11px;
-  color: #64748b;
+.communicado-comment { padding: 8px 12px; border-bottom: 1px solid var(--c-border); }
+.communicado-comment:hover .communicado-comment-actions, .communicado-comment:focus-within .communicado-comment-actions { opacity: 1; }
+.communicado-comment-actions { opacity: 0; transition: opacity .1s; }
+.communicado-comment .communicado-md { margin-top: 4px; }
+
+.communicado-md { overflow-wrap: anywhere; }
+.communicado-md > * { margin: 0 0 4px; }
+.communicado-md > *:last-child { margin-bottom: 0; }
+.communicado-md ul { padding-left: 20px; list-style: disc; }
+.communicado-md ol { padding-left: 20px; list-style: decimal; }
+.communicado-md code { font-family: ui-monospace, Menlo, monospace; font-size: 12px; background: var(--c-bg-subtle); border: 1px solid var(--c-border); border-radius: 4px; padding: 0 4px; }
+.communicado-md pre { font-family: ui-monospace, Menlo, monospace; font-size: 12px; background: var(--c-bg-subtle); border: 1px solid var(--c-border); border-radius: 4px; padding: 8px; overflow: auto; white-space: pre; }
+.communicado-md pre code { border: none; padding: 0; background: none; }
+.communicado-md a { color: var(--c-accent); }
+
+.communicado-attachments { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.communicado-attachments a, .communicado-attachments .communicado-thumb { position: relative; display: block; }
+.communicado-attachments img { display: block; max-width: 136px; max-height: 96px; border-radius: 4px; border: 1px solid var(--c-border); object-fit: cover; }
+.communicado-thumb button { position: absolute; top: -8px; right: -8px; width: 20px; height: 20px; padding: 0; border-radius: 50%; }
+
+.communicado-reply-row {
   display: flex;
-  gap: 6px;
-  margin-bottom: 2px;
+  gap: 8px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--c-border);
+  position: sticky;
+  bottom: 0;
+  background: var(--c-bg);
 }
-.communicado-comment .communicado-comment-head b { color: #1f2430; }
-.communicado-comment p { margin: 0; white-space: pre-wrap; }
-
-.communicado-reply-row { display: flex; gap: 6px; padding: 8px 12px; border-top: 1px solid #eef0f4; position: sticky; bottom: 0; background: #fff; border-radius: 0 0 10px 10px; }
 .communicado-input, .communicado-textarea {
   width: 100%;
-  border: 1px solid #d7dbe3;
-  border-radius: 7px;
-  padding: 6px 8px;
-  background: #fff;
+  border: 1px solid var(--c-border);
+  border-radius: 4px;
+  padding: 4px 8px;
+  background: var(--c-bg);
   outline: none;
 }
-.communicado-textarea { min-height: 64px; resize: vertical; }
-.communicado-input:focus, .communicado-textarea:focus { border-color: var(--communicado-accent); }
+.communicado-textarea { min-height: 72px; resize: vertical; }
+.communicado-input:focus, .communicado-textarea:focus { border-color: var(--c-accent); box-shadow: 0 0 0 1px var(--c-accent); }
 
 .communicado-btn {
-  border: 1px solid #d7dbe3;
-  background: #fff;
-  border-radius: 7px;
-  padding: 5px 11px;
-  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 12px;
+  border: 1px solid var(--c-border);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--c-fg);
   font-size: 12px;
+  font-weight: 700;
   cursor: pointer;
-  color: #334155;
   white-space: nowrap;
 }
-.communicado-btn:hover { background: #f8fafc; }
-.communicado-btn.is-primary { background: var(--communicado-accent); border-color: var(--communicado-accent); color: #fff; }
-.communicado-btn.is-primary:hover { filter: brightness(1.08); }
-.communicado-btn.is-danger { color: var(--communicado-danger); border-color: #fecaca; }
-.communicado-btn.is-ok { color: var(--communicado-ok); border-color: #bbf7d0; }
-.communicado-btn.is-small { padding: 2px 8px; font-size: 11px; border-radius: 5px; }
+.communicado-btn:hover { background: var(--c-bg-subtle); }
+.communicado-btn.is-primary { background: var(--c-accent); border-color: var(--c-accent); color: var(--c-accent-fg); }
+.communicado-btn.is-primary:hover { filter: brightness(1.06); }
+.communicado-btn.is-ghost { border-color: transparent; color: var(--c-muted); }
+.communicado-btn.is-ghost:hover { color: var(--c-fg); }
+.communicado-btn.is-danger { color: var(--c-danger); }
+.communicado-btn.is-ok { color: var(--c-ok); }
+.communicado-btn.is-small { height: 24px; padding: 0 8px; font-size: 11px; }
 .communicado-btn:disabled { opacity: .5; cursor: default; }
 
-.communicado-status-banner {
-  padding: 8px 12px;
-  font-size: 11.5px;
-  border-radius: 8px;
-  margin: 8px 12px;
-}
-.communicado-status-banner.is-error { background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; }
-.communicado-status-banner.is-info { background: #f0f9ff; color: #075985; border: 1px solid #bae6fd; }
-
-
-.communicado-element-summary {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 11px;
-  color: #334155;
-  word-break: break-all;
-  white-space: pre-wrap;
-}
-
+.communicado-status-banner { margin: 8px 12px; padding: 8px 12px; border-radius: 4px; font-size: 12px; border: 1px solid var(--c-border); background: var(--c-bg-subtle); }
+.communicado-status-banner.is-error { color: var(--c-danger); }
 
 /* ---------- help ---------- */
-.communicado-help {
-  position: fixed;
-  z-index: 30;
-  left: 50%;
-  bottom: 60px;
-  transform: translateX(-50%);
-  width: 300px;
-  pointer-events: auto;
-}
-.communicado-help table { width: 100%; border-collapse: collapse; padding: 4px 12px 10px; }
-.communicado-help td { padding: 3px 0; font-size: 12px; color: #475569; }
+.communicado-help { left: 50%; bottom: 56px; transform: translateX(-50%); width: 320px; }
+.communicado-help table { width: 100%; border-collapse: collapse; margin: 8px 12px; }
+.communicado-help td { padding: 2px 0; font-size: 12px; color: var(--c-muted); }
 .communicado-help td:first-child { width: 72px; }
 .communicado-kbd {
   display: inline-block;
-  background: #f1f5f9;
-  border: 1px solid #e2e8f0;
+  min-width: 20px;
+  padding: 0 4px;
+  border: 1px solid var(--c-border);
   border-bottom-width: 2px;
   border-radius: 4px;
-  padding: 0 5px;
-  font-family: ui-monospace, monospace;
+  background: var(--c-bg-subtle);
+  font-family: ui-monospace, Menlo, monospace;
   font-size: 11px;
   font-weight: 700;
-  color: #334155;
+  line-height: 16px;
+  text-align: center;
 }
 
 /* ---------- toast ---------- */
 .communicado-toast {
   position: fixed;
   z-index: 10;
-  top: 12px;
-  right: 14px;
+  top: 8px;
+  right: 16px;
   pointer-events: none;
   display: flex;
   align-items: center;
   gap: 8px;
-  background: #fef2f2;
-  color: #991b1b;
-  border: 1px solid #fecaca;
+  max-width: 384px;
+  padding: 8px 12px;
   border-radius: 8px;
-  padding: 7px 10px;
+  background: var(--c-bg);
+  color: var(--c-danger);
+  border: 1px solid var(--c-border);
+  box-shadow: var(--c-shadow);
   font-size: 12px;
-  font-weight: 600;
-  max-width: 380px;
-  box-shadow: 0 6px 22px rgba(15, 23, 42, .14);
+  font-weight: 700;
 }
-.communicado-toast .communicado-btn { border: none; background: transparent; padding: 0 4px; cursor: pointer; color: inherit; pointer-events: auto; }
+.communicado-toast .communicado-btn { pointer-events: auto; }
 
 /* ---------- flash highlight on the story element ---------- */
 @keyframes communicado-flash {
-  0% { box-shadow: 0 0 0 0 rgba(79, 70, 229, .55); }
-  25% { box-shadow: 0 0 0 5px rgba(79, 70, 229, .35), 0 0 22px 4px rgba(79, 70, 229, .3); }
-  100% { box-shadow: 0 0 0 14px rgba(79, 70, 229, 0), 0 0 40px 12px rgba(79, 70, 229, 0); }
+  0% { box-shadow: 0 0 0 0 rgba(2, 156, 253, .55); }
+  25% { box-shadow: 0 0 0 4px rgba(2, 156, 253, .35), 0 0 24px 4px rgba(2, 156, 253, .3); }
+  100% { box-shadow: 0 0 0 16px rgba(2, 156, 253, 0), 0 0 40px 12px rgba(2, 156, 253, 0); }
 }
 [data-communicado-flash] { animation: communicado-flash 1.5s cubic-bezier(.16,.84,.44,1) 2 !important; }
 `;
@@ -2696,6 +2906,7 @@ function injectOverlayCss() {
 
 // src/preview/sync.ts
 import { useCallback as useCallback4, useEffect as useEffect4, useMemo, useRef as useRef4, useState as useState5 } from "react";
+var OFFLINE_ATTACHMENTS = "Offline \u2014 notes with screenshots can't be saved as Unsent; remove the screenshot or retry when the server is back";
 var errorText = (e) => e instanceof Error ? e.message : String(e);
 function useThreads(storyId) {
   const [apiOk, setApiOk] = useState5(null);
@@ -2783,6 +2994,26 @@ function useThreads(storyId) {
   }, [refresh]);
   const upsert = useCallback4((t) => setThreads((prev) => [t, ...prev.filter((p) => p.id !== t.id)]), []);
   const replace = useCallback4((t) => setThreads((prev) => prev.map((p) => p.id === t.id ? t : p)), []);
+  const write = useCallback4(
+    async (send, queue) => {
+      setBusy(true);
+      try {
+        replace(await send());
+        void refresh();
+        return true;
+      } catch (e) {
+        if (queue && isNetworkError(e)) {
+          queue();
+          return true;
+        }
+        setError(isNetworkError(e) ? OFFLINE_ATTACHMENTS : errorText(e));
+        return false;
+      } finally {
+        setBusy(false);
+      }
+    },
+    [refresh, replace]
+  );
   const create = useCallback4(
     async (input, snapshot) => {
       setBusy(true);
@@ -2794,6 +3025,7 @@ function useThreads(storyId) {
         return created;
       } catch (e) {
         if (!isNetworkError(e)) throw e;
+        if (input.comments.some((c) => c.attachments?.length)) throw new Error(OFFLINE_ATTACHMENTS);
         queueOp({ kind: "create", threadId: tempThreadId(), input });
         return null;
       } finally {
@@ -2803,46 +3035,35 @@ function useThreads(storyId) {
     [refresh, upsert]
   );
   const reply = useCallback4(
-    async (thread, body) => {
-      if (!body.trim()) return false;
+    (thread, body, attachments = []) => {
+      if (!body.trim()) return Promise.resolve(false);
       const author = getAuthor();
-      const queue = () => (queueOp({ kind: "comment", threadId: thread.id, body, author }), true);
-      if (isTempId(thread.id)) return queue();
-      setBusy(true);
-      try {
-        replace(await addComment(thread.id, body, author));
-        void refresh();
-        return true;
-      } catch (e) {
-        if (isNetworkError(e)) return queue();
-        setError(errorText(e));
-        return false;
-      } finally {
-        setBusy(false);
-      }
+      const queue = attachments.length ? void 0 : () => void queueOp({ kind: "comment", threadId: thread.id, body, author });
+      if (isTempId(thread.id) && queue) return queue(), Promise.resolve(true);
+      return write(() => addComment(thread.id, body, author, attachments), queue);
     },
-    [refresh, replace]
+    [write]
   );
+  const reject = useCallback4(
+    (thread, body, attachments = []) => body.trim() ? write(() => rejectThread(thread.id, { author: getAuthor(), body, attachments })) : Promise.resolve(false),
+    [write]
+  );
+  const editBody = useCallback4(
+    (thread, commentId, body) => write(() => editComment(thread.id, commentId, getAuthor(), body)),
+    [write]
+  );
+  const repin = useCallback4((threadId, target) => write(() => repinThread(threadId, target)), [write]);
   const setStatus = useCallback4(
     async (thread, status) => {
       const author = getAuthor();
       const queue = () => void queueOp({ kind: "status", threadId: thread.id, status, author });
       if (isTempId(thread.id)) return queue();
-      setBusy(true);
-      try {
-        const next = { ...thread, status, resolvedAt: status === "resolved" ? thread.resolvedAt ?? (/* @__PURE__ */ new Date()).toISOString() : void 0 };
-        replace(await patchThread(next, author));
-        void refresh();
-      } catch (e) {
-        if (isNetworkError(e)) queue();
-        else setError(errorText(e));
-      } finally {
-        setBusy(false);
-      }
+      const next = { ...thread, status, resolvedAt: status === "resolved" ? thread.resolvedAt ?? (/* @__PURE__ */ new Date()).toISOString() : void 0 };
+      await write(() => patchThread(next, author), queue);
     },
-    [refresh, replace]
+    [write]
   );
-  return { apiOk, threads, error, setError, busy, create, reply, setStatus };
+  return { apiOk, threads, error, setError, busy, create, reply, reject, editBody, repin, setStatus };
 }
 
 // src/preview/layer.tsx
@@ -2872,6 +3093,13 @@ function CommunicadoLayer({ storyId, title, name, hotkeys, frozenView = true, do
   const [composerMeta, setComposerMeta] = useState6(null);
   const [activeThread, setActiveThread] = useState6(null);
   const [helpOpen, setHelpOpen] = useState6(false);
+  const [pinsMode, setPinsModeState] = useState6(storedPinsMode);
+  const setPinsMode = useCallback5((m) => {
+    savePinsMode(m);
+    setPinsModeState(m);
+  }, []);
+  useEffect5(() => emit(PINS_STATE, { mode: pinsMode }), [pinsMode]);
+  const repinning = useRef5(null);
   const [showFirstRun, setShowFirstRun] = useState6(() => !firstRunHintSeen());
   const [anchors, setAnchors] = useState6(/* @__PURE__ */ new Map());
   const [, setTick] = useState6(0);
@@ -2923,6 +3151,13 @@ function CommunicadoLayer({ storyId, title, name, hotkeys, frozenView = true, do
     regionRoot: activeRoot,
     gate,
     onPick: (picked) => {
+      const repinId = repinning.current;
+      if (repinId) {
+        repinning.current = null;
+        if (picked.target.kind !== "pin") return;
+        void data.repin(repinId, picked.target).then((ok) => ok && openThread(repinId));
+        return;
+      }
       setComposer(picked);
       setShowFirstRun(false);
       dismissFirstRunHint();
@@ -3031,15 +3266,20 @@ function CommunicadoLayer({ storyId, title, name, hotkeys, frozenView = true, do
     return () => cancelAnimationFrame(raf);
   }, [frozen, anchors, scrollRestored]);
   const armPick = useCallback5(
-    (m) => {
+    (m, repinId) => {
       if (apiOk === false) return showHint(API_DOWN);
       if (frozenRef.current?.kind === "recall") return showHint(RECALL_READ_ONLY);
       if (composer) return showHint(FINISH_COMPOSER);
       setActiveThread(null);
-      if (pick.mode === m) pick.exit();
+      repinning.current = repinId ?? null;
+      if (repinId) {
+        const n = allThreads.find((t) => t.id === repinId)?.number;
+        showHint(`Click the element note #${n ?? "?"} belongs to \xB7 Esc cancels`);
+        pick.enter("pin");
+      } else if (pick.mode === m) pick.exit();
       else pick.enter(m);
     },
-    [apiOk, composer, pick, showHint, frozenRef]
+    [apiOk, composer, pick, showHint, frozenRef, allThreads]
   );
   const toggleFreeze = useCallback5(() => {
     if (!frozenView) return showHint("Frozen views are disabled for this story (parameters.communicado.frozenView: false)");
@@ -3056,8 +3296,10 @@ function CommunicadoLayer({ storyId, title, name, hotkeys, frozenView = true, do
     setComposer(null);
   }, [showHint]);
   const escape = useCallback5(() => {
-    if (pick.mode !== "idle") pick.exit();
-    else if (composer) cancelComposer();
+    if (pick.mode !== "idle") {
+      repinning.current = null;
+      pick.exit();
+    } else if (composer) cancelComposer();
     else if (activeThread) setActiveThread(null);
     else if (frozen) frozenView$.exit();
     else if (helpOpen) setHelpOpen(false);
@@ -3075,6 +3317,10 @@ function CommunicadoLayer({ storyId, title, name, hotkeys, frozenView = true, do
           return setHelpOpen((h) => !h);
         case "freeze":
           return toggleFreeze();
+        case "repin":
+          return armPick("pin", cmd.threadId);
+        case "pins":
+          return setPinsMode(cmd.mode);
       }
     };
     const onRecall = (id) => {
@@ -3141,7 +3387,7 @@ function CommunicadoLayer({ storyId, title, name, hotkeys, frozenView = true, do
   }, [composer, activeThread]);
   useEffect5(() => () => liftInert(inerted.current), []);
   const submitThread = useCallback5(
-    async (body) => {
+    async (body, attachments) => {
       if (!composer) return;
       const m = mountRef.current;
       const frozenPin = !!m && frozenRef.current?.kind === "freeze";
@@ -3159,7 +3405,7 @@ function CommunicadoLayer({ storyId, title, name, hotkeys, frozenView = true, do
           story,
           component,
           target: composer.target,
-          comments: [{ id: uid("c"), author: getAuthor(), body, createdAt: (/* @__PURE__ */ new Date()).toISOString() }],
+          comments: [{ id: uid("c"), author: getAuthor(), body, createdAt: (/* @__PURE__ */ new Date()).toISOString(), ...attachments.length ? { attachments } : {} }],
           pinned: true,
           context: { ...currentContext(), ...embedded ? { embeddedStoryId: embedded } : {} },
           ...frozenPin ? { transient: true } : {}
@@ -3174,16 +3420,17 @@ function CommunicadoLayer({ storyId, title, name, hotkeys, frozenView = true, do
     },
     [composer, storyId, title, name, docs, liveRoot, data, showHint, frozenRef]
   );
-  const hintEl = hint && /* @__PURE__ */ React3.createElement("div", { className: "communicado-capture-hint", role: "status" }, hint);
-  if (apiOk === false) return hintEl ? /* @__PURE__ */ React3.createElement("div", { className: "communicado-root" }, hintEl) : null;
-  const views = computePinViews(threads, anchors, activeRoot(), {
+  const hintEl = hint && /* @__PURE__ */ React4.createElement("div", { className: "communicado-capture-hint", role: "status" }, hint);
+  if (apiOk === false) return hintEl ? /* @__PURE__ */ React4.createElement("div", { className: "communicado-root" }, hintEl) : null;
+  const shownThreads = pinsMode === "all" ? threads : pinsMode === "none" ? [] : threads.filter((t) => t.status !== "resolved" || t.id === activeThread);
+  const views = computePinViews(shownThreads, anchors, activeRoot(), {
     soloId: frozen?.kind === "recall" ? frozen.threadId : null,
     onlyInView: docs
   });
   const activeT = threads.find((t) => t.id === activeThread) ?? null;
   const activeView = activeT && views.find((v) => v.thread.id === activeT.id);
   const { hoverBox, dragRect } = pick;
-  return /* @__PURE__ */ React3.createElement("div", { "data-communicado-overlay": "1", className: "communicado-root" }, visible && /* @__PURE__ */ React3.createElement(PinMarkers, { views, activeId: activeThread, onOpen: openThread }), hintEl, hoverBox && /* @__PURE__ */ React3.createElement("div", { className: "communicado-hover-box", style: { left: hoverBox.x, top: hoverBox.y, width: hoverBox.w, height: hoverBox.h } }), dragRect && /* @__PURE__ */ React3.createElement("div", { className: "communicado-drag-rect", style: { left: dragRect.x, top: dragRect.y, width: dragRect.w, height: dragRect.h } }), data.error && !composer && /* @__PURE__ */ React3.createElement("div", { className: "communicado-toast is-error", role: "alert" }, data.error, /* @__PURE__ */ React3.createElement("button", { className: "communicado-btn is-small", onClick: () => data.setError(null) }, "\u2715")), composer && /* @__PURE__ */ React3.createElement(
+  return /* @__PURE__ */ React4.createElement("div", { "data-communicado-overlay": "1", className: `communicado-root${prefersDark(liveRoot()) ? " is-dark" : ""}` }, visible && /* @__PURE__ */ React4.createElement(PinMarkers, { views, activeId: activeThread, onOpen: openThread }), hintEl, hoverBox && /* @__PURE__ */ React4.createElement("div", { className: "communicado-hover-box", style: { left: hoverBox.x, top: hoverBox.y, width: hoverBox.w, height: hoverBox.h } }), dragRect && /* @__PURE__ */ React4.createElement("div", { className: "communicado-drag-rect", style: { left: dragRect.x, top: dragRect.y, width: dragRect.w, height: dragRect.h } }), data.error && !composer && /* @__PURE__ */ React4.createElement("div", { className: "communicado-toast is-error", role: "alert" }, data.error, /* @__PURE__ */ React4.createElement("button", { className: "communicado-btn is-small", onClick: () => data.setError(null) }, "\u2715")), composer && /* @__PURE__ */ React4.createElement(
     ComposerCard,
     {
       x: composer.x,
@@ -3200,7 +3447,7 @@ function CommunicadoLayer({ storyId, title, name, hotkeys, frozenView = true, do
         if (b.trim()) discardArmed.current = false;
       }
     }
-  ), activeT && !composer && /* @__PURE__ */ React3.createElement(
+  ), activeT && !composer && /* @__PURE__ */ React4.createElement(
     ThreadCard,
     {
       thread: activeT,
@@ -3208,10 +3455,12 @@ function CommunicadoLayer({ storyId, title, name, hotkeys, frozenView = true, do
       busy: data.busy,
       error: data.error,
       onReply: data.reply,
+      onReject: data.reject,
+      onEdit: data.editBody,
       onSetStatus: data.setStatus,
       onClose: () => setActiveThread(null)
     }
-  ), helpOpen && /* @__PURE__ */ React3.createElement(HelpCard, { hotkeys: hk, frozenView, onClose: () => setHelpOpen(false) }), showFirstRun && apiOk && !composer && pick.mode === "idle" && /* @__PURE__ */ React3.createElement(
+  ), helpOpen && /* @__PURE__ */ React4.createElement(HelpCard, { hotkeys: hk, frozenView, onClose: () => setHelpOpen(false) }), showFirstRun && apiOk && !composer && pick.mode === "idle" && /* @__PURE__ */ React4.createElement(
     FirstRunHint,
     {
       pinKey,
@@ -3229,16 +3478,16 @@ var decorators = [
   (StoryFn, context) => {
     if (context.viewMode === "docs") {
       trackDocsContext(context.globals);
-      return React4.createElement(StoryFn);
+      return React5.createElement(StoryFn);
     }
     const params = context.parameters?.communicado;
-    if (params?.disabled) return React4.createElement(StoryFn);
+    if (params?.disabled) return React5.createElement(StoryFn);
     trackStoryContext(context);
-    return React4.createElement(
-      React4.Fragment,
+    return React5.createElement(
+      React5.Fragment,
       null,
-      React4.createElement(StoryFn),
-      React4.createElement(CommunicadoLayer, {
+      React5.createElement(StoryFn),
+      React5.createElement(CommunicadoLayer, {
         storyId: context.id ?? "",
         title: context.title,
         name: context.name,
@@ -3267,7 +3516,7 @@ function mountDocsLayer(docsId) {
   docsHost.setAttribute("data-communicado-docs-layer", "");
   document.body.appendChild(docsHost);
   docsRoot = createRoot(docsHost);
-  docsRoot.render(React4.createElement(CommunicadoLayer, { storyId: docsId, docs: true, frozenView: false }));
+  docsRoot.render(React5.createElement(CommunicadoLayer, { storyId: docsId, docs: true, frozenView: false }));
 }
 void addons3.ready().then((ch) => {
   ch.on(DOCS_RENDERED, (docsId) => mountDocsLayer(docsId));
