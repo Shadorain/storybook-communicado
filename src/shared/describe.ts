@@ -1,18 +1,7 @@
 /**
- * storybook-communicado — one-line element summary.
- *
- * Shared by the digest renderer (server, CJS) and the preview composer (ESM):
- * both surfaces show THE SAME compact element description so a reviewer
- * talking about "<span#kpi-value.value>" in the composer reads the exact same
- * string an agent later reads in the markdown digest (v0.5.0 precision push).
- *
- * Format (dense but grep-able, css-selector flavored):
- *   span#kpi-value.value.tabular-nums:nth(2) [testid=kpi-value label="Revenue"] "Revenue Q3"
- * Rules:
- *   - tag first, then #id, then .classes (max 3, clipped), then :nth(n)
- *   - bracketed identity helpers: testid / name / label / placeholder / alt / value
- *   - quoted own text last (the comment usually references it)
- *   - nothing present but the tag → bare "<span>"
+ * One-line element summary shared by the composer and the markdown digest, so
+ * reviewer and agent see the same string, e.g.
+ *   <span#kpi-value.value.tabular-nums:nth(2) [testid=kpi-value label="Revenue"] "Revenue Q3">
  */
 
 import type { TargetContext } from './types';
@@ -22,7 +11,6 @@ function clip(s: string, n: number): string {
   return t.length > n ? `${t.slice(0, n)}…` : t;
 }
 
-/** Render the shared one-line element summary for a captured context. */
 export function elementSummary(ctx: TargetContext | null | undefined): string {
   if (!ctx || !ctx.tag) return '(unknown element)';
   const parts: string[] = [ctx.tag];
@@ -43,7 +31,6 @@ export function elementSummary(ctx: TargetContext | null | undefined): string {
   if (ctx.ariaLabel && !ctx.text) attrs.push(`aria-label="${clip(ctx.ariaLabel, 30)}"`);
   if (attrs.length) parts.push(` [${attrs.join(' ')}]`);
 
-  const text = ctx.text ?? null;
-  if (text) parts.push(` "${clip(text.replace(/\s+/g, ' '), 48)}"`);
+  if (ctx.text) parts.push(` "${clip(ctx.text.replace(/\s+/g, ' '), 48)}"`);
   return `<${parts.join('')}>`;
 }

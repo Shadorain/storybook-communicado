@@ -1,5 +1,5 @@
 /**
- * storybook-communicado — the pure half of context capture: which Storybook
+ * The pure half of context capture: which Storybook
  * globals are worth keeping on a note, and which args the reviewer changed.
  */
 

@@ -1,8 +1,7 @@
 /**
- * storybook-communicado — SQLite thread store at <configDir>/communicado/notes.db.
- *
- * Thread docs live as JSON payloads; the indexed columns exist for filtering
- * and stable ordering. Snapshots sit in their own table so listings stay lean.
+ * SQLite thread store at <configDir>/communicado/notes.db. Threads are JSON
+ * payloads; the columns exist for filtering and ordering. Snapshots get their
+ * own table so listings stay small.
  */
 
 import fs from 'node:fs';
@@ -25,7 +24,7 @@ export interface Store {
   close(): void;
 }
 
-export function newId(): string {
+function newId(): string {
   return `th_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
 }
 
@@ -193,12 +192,6 @@ export function getStore(configDir: string): Store {
   const dbPath = path.join(dir, 'notes.db');
   current = sqliteStore(openDb(dbPath), dbPath);
   return current;
-}
-
-/** Open a store at an explicit path (tests). */
-export function openStore(dbPath: string): Store {
-  fs.mkdirSync(path.dirname(dbPath), { recursive: true });
-  return sqliteStore(openDb(dbPath), dbPath);
 }
 
 export function closeStore(): void {

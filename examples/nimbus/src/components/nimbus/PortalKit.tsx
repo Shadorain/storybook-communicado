@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 
 /**
  * PortalKit — deliberately STANDARD body-portal UI (the radix/floating-ui
- * pattern) for exercising the frozen view (S3): a context menu that closes on
+ * pattern) for exercising the frozen view: a context menu that closes on
  * outside interaction, a hover tooltip, and a hover popover. All three PORTAL
  * to document.body — outside #storybook-root, so they are exactly the class
  * of surface that vanishes the moment the cursor moves toward pin

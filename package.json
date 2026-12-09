@@ -1,53 +1,58 @@
 {
   "name": "storybook-communicado",
   "version": "0.1.0",
-  "description": "Storybook addon for leaving notes on live stories, pinned to elements or whole stories, with a local HTTP API for coding agents.",
+  "description": "Storybook addon for review notes pinned to elements, whole stories or docs pages, with a local HTTP API and CLI for coding agents.",
   "license": "MIT",
   "author": "Shadorain",
-  "repository": "https://github.com/Shadorain/storybook-communicado",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Shadorain/storybook-communicado.git"
+  },
+  "homepage": "https://github.com/Shadorain/storybook-communicado#readme",
+  "bugs": {
+    "url": "https://github.com/Shadorain/storybook-communicado/issues"
+  },
   "main": "./preset.js",
-  "engines": {
-    "node": ">=22.5"
+  "bin": {
+    "communicado": "./bin/communicado.mjs"
   },
   "files": [
-    "dist",
-    "AGENTS.md",
     "preset.js",
-    "README.md",
-    "LICENSE",
-    "bin"
+    "bin",
+    "dist",
+    "AGENTS.md"
   ],
+  "engines": {
+    "node": ">=22.13"
+  },
   "keywords": [
     "storybook",
     "storybook-addon",
     "review",
-    "annotation",
+    "annotations",
     "comments",
     "feedback",
-    "agent"
+    "ai-agents"
   ],
   "peerDependencies": {
-    "storybook": ">=9.1.16",
-    "react": "^18.0.0 || ^19.0.0"
+    "react": "^18.0.0 || ^19.0.0",
+    "storybook": "^9.1.16 || ^10.0.0 || ^11.0.0"
   },
   "devDependencies": {
     "@medv/finder": "^4.0.2",
     "@storybook/icons": "^2.1.0",
-    "@storybook/react": "^10.6.0",
     "@types/node": "^26.4.1",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
+    "storybook": "^10.6.0",
     "tsup": "^8.5.0",
     "typescript": "^5.9.0"
   },
   "scripts": {
     "build": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\" && tsup",
     "typecheck": "tsc --noEmit",
-    "test": "node scripts/s6-unit-test.mjs && node scripts/restore-test.mjs && node scripts/routes-test.mjs"
-  },
-  "bin": {
-    "communicado": "./bin/communicado.mjs"
+    "test": "tsup --config test/tsup.config.ts && node --test 'test/*.test.mjs'"
   }
 }

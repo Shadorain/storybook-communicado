@@ -10,9 +10,7 @@ export default meta;
 
 export const GreyedStory: StoryObj<typeof DisabledKit> = {};
 
-/** S6-D7 E2E fixture: the frozen-view feature flag OFF — freeze entry points
- *  (⌥I, toolbar button, freeze command) must be refused/hidden while the
- *  base pin/region flow stays fully functional. */
+/** Frozen view disabled: freeze entry points are hidden, pinning still works. */
 export const GreyedNoFrozenView: StoryObj<typeof DisabledKit> = {
   parameters: { communicado: { frozenView: false } },
 };

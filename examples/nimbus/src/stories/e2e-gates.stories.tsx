@@ -1,12 +1,4 @@
-/**
- * Nimbus E2E fixtures — the v0.6.13 usability-round gate rows
- * (.agents/reference/e2e-gates.md rows 4/5/7/9/11/12/13/16). Demo-only
- * surface: the gate rows need stories with EXPLICIT communicado parameters
- * (frame neutralization, hotkeys:false, remapped + degenerate specs), a
- * portal-collision shape (the P2-3 steal candidate), and a tall no-overflow
- * shape (the DD-17a/b scroll + squeeze rows). No kit code depends on these
- * stories.
- */
+/** Manual check fixtures for edge cases: explicit communicado parameters, portals, tall stories. */
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { Meta, StoryObj } from '@storybook/react-vite';
@@ -32,12 +24,7 @@ const btn: React.CSSProperties = {
   font: '600 13px system-ui',
 };
 
-/**
- * Row 4 (DD-3c): recall-path frame neutralization. The srcdoc frame must
- * RENDER at recall (sandbox="", scripts dead — the inline script tries to
- * mark the parent; sandboxed, it never runs); embed/object become honest
- * placeholder comments. The freeze path keeps all three live by design.
- */
+/** Recall neutralizes frames: the sandboxed srcdoc frame renders without running its script; embed/object become placeholders. Freeze keeps all three live. */
 export const FramesStory: Story = {
   name: 'Frames — srcdoc + embed + object',
   render: () => (
@@ -74,14 +61,7 @@ export const FramesStory: Story = {
   ),
 };
 
-/**
- * Row 7 (P2-3's scored half): portal collision. The amber story label
- * "Duplicate" is the steal candidate; the fixed-position portal menu item
- * carries the SAME text at a clearly different position. Pin the PORTAL item
- * inside a frozen view — the resolve must never jump to the story's copy
- * (textQuoteGate bbox scoring) — and after thaw (menu closed) the pin must
- * be a live orphan.
- */
+/** A portal menu item shares its text with a story label elsewhere; a pin on the portal item must not resolve to the label. */
 function PortalCollision() {
   const [open, setOpen] = useState(false);
   return (
@@ -132,13 +112,7 @@ export const PortalCollisionStory: Story = {
   render: () => <PortalCollision />,
 };
 
-/**
- * Rows 12/13 (DD-17d + parseHotkey spellings): remapped hotkeys with the
- * tolerant SPACED spelling — the manager strings must render ⌥K (never
- * "⌥+ K") and the chord must FIRE. Pin the note, then remove it: the pin
- * goes orphan and the panel's count line must say so across an addon-tab
- * switch (the lastUiState cache seeds the remount).
- */
+/** Remapped hotkeys in the spaced spelling: labels read ⌥K and the chord fires. */
 function RemapKit() {
   const [note, setNote] = useState(true);
   return (
@@ -180,9 +154,7 @@ export const RemapEmptyStory: Story = {
   parameters: REMAP_PARAMS,
 };
 
-/** Row 16 (44-c P3-2): degenerate specs — 'alt+' and a whitespace-only form
- *  must bind the DEFAULT chords (⌥C / ⌥B), note the substitution honestly,
- *  and never label a chord that does not exist. */
+/** Degenerate hotkey specs bind the default chords (⌥C / ⌥B). */
 export const DegenerateStory: Story = {
   name: 'Degenerate Hotkeys',
   render: () => (
@@ -196,12 +168,7 @@ export const DegenerateStory: Story = {
   parameters: { communicado: { hotkeys: { pin: 'alt+', region: '   ' } } },
 };
 
-/** Rows 9/11 (DD-17a/b): a story taller than the viewport with NO horizontal
- *  overflow — the frozen container must be explorable, a pin from the frozen
- *  view must recall at the EXACT frozen-time exploration scroll, and on a
- *  classic-scrollbar platform the frozen view must show no dead horizontal
- *  strip (the DD-17b squeeze). The per-section labels make the restored
- *  scroll position screenshot-verifiable. */
+/** Taller than the viewport, no horizontal overflow: the frozen view scrolls and recall restores its scroll. Section labels make the position visible. */
 const TALL_SECTIONS = ['TALL-S1', 'TALL-S2', 'TALL-S3', 'TALL-S4', 'TALL-S5', 'TALL-S6', 'TALL-S7', 'TALL-S8'];
 
 export const TallStory: Story = {
@@ -230,9 +197,7 @@ export const TallStory: Story = {
   ),
 };
 
-/** Row 5 (DD-18a / 33-e P2-1): hotkeys === false — the Esc cascade. Freeze
- *  via the toolbar, open a pin card, and the FIRST Esc must close the card
- *  (no thaw under it); the second thaws. */
+/** hotkeys: false. With a frozen view and an open card, the first Esc closes the card and the second thaws. */
 export const NoHotkeysStory: Story = {
   name: 'No Hotkeys',
   render: () => (

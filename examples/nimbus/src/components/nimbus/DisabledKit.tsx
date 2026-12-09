@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 
 /**
  * DisabledKit — greyed-out / hit-blocked surfaces for exercising the pin
- * hit-tester (S6): the four real-world "greyed out" patterns. All are VISUALLY
+ * hit-tester: the four real-world "greyed out" patterns. All are VISUALLY
  * present but interactively dead, which is exactly the class of element a
  * reviewer needs to pin ("this disabled state is wrong") — and the class that
  * defeats naive click capture (disabled controls swallow events; pe:none

@@ -7,3 +7,4 @@ examples/nimbus/node_modules/
 examples/nimbus/dist-storybook/
 examples/nimbus/.storybook/communicado/
 examples/nimbus/*.log
+test/.build/

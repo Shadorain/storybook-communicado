@@ -31,9 +31,14 @@ function globalsOf(context: ThreadContext | undefined): Record<string, unknown> 
   return Object.keys(g).length ? g : undefined;
 }
 
-/** Storybook manager query string that reopens a note's story in its captured state. */
+/** Storybook's docs entries are ids ending in `--docs` (autodocs and MDX alike). */
+export function isDocsId(storyId: string): boolean {
+  return storyId.endsWith('--docs');
+}
+
+/** Storybook manager query string that reopens a note's entry in its captured state. */
 export function restoreSearch(t: { storyId: string; context?: ThreadContext }, opts?: { threadId?: string }): string {
-  const parts = [`path=/story/${encodeURIComponent(t.storyId)}`];
+  const parts = [`path=/${isDocsId(t.storyId) ? 'docs' : 'story'}/${encodeURIComponent(t.storyId)}`];
   const globals = encodePairs(globalsOf(t.context));
   if (globals) parts.push(`globals=${globals}`);
   const args = encodePairs(t.context?.args);

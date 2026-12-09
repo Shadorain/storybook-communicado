@@ -1,5 +1,5 @@
 /**
- * storybook-communicado — the offline outbox: notes, replies and status
+ * Offline outbox: notes, replies and status
  * changes made while the API is unreachable, persisted in localStorage and
  * replayed strictly in order once it is back.
  *
@@ -24,12 +24,8 @@ export type NewOutboxOp = OutboxOp extends infer O ? (O extends OutboxOp ? Omit<
 
 export const isTempId = (id: string): boolean => id.startsWith(TEMP_PREFIX);
 
-export function enqueue(queue: readonly OutboxOp[], op: OutboxOp): OutboxOp[] {
-  return [...queue, op];
-}
-
 /** Every remaining op aimed at `tempId` now targets the server's id. */
-export function remapThreadId(queue: readonly OutboxOp[], tempId: string, realId: string): OutboxOp[] {
+function remapThreadId(queue: readonly OutboxOp[], tempId: string, realId: string): OutboxOp[] {
   if (tempId === realId) return [...queue];
   return queue.map((op) => (op.threadId === tempId ? { ...op, threadId: realId } : op));
 }
@@ -48,12 +44,6 @@ export function discard(queue: readonly OutboxOp[], opId: string): OutboxOp[] {
   const op = queue.find((o) => o.id === opId);
   if (op?.kind === 'create') return queue.filter((o) => o.threadId !== op.threadId);
   return queue.filter((o) => o.id !== opId);
-}
-
-/** The op to send next: strict FIFO, so a reply queued behind its unsent
- *  thread waits for that thread. */
-export function nextOp(queue: readonly OutboxOp[]): OutboxOp | undefined {
-  return queue[0];
 }
 
 /** Overlay the queue on the server's threads: unsent creates become rows,
@@ -103,8 +93,6 @@ export function applyOutbox(threads: readonly Thread[], queue: readonly OutboxOp
   };
 }
 
-/* ------------------------------ persistence ------------------------------ */
-
 export function loadOutbox(): OutboxOp[] {
   try {
     const raw = localStorage.getItem(OUTBOX_KEY);
@@ -144,7 +132,7 @@ export const tempThreadId = (): string => rid(TEMP_PREFIX);
 
 export function queueOp(op: NewOutboxOp): OutboxOp {
   const full = { ...op, id: rid('op-'), at: new Date().toISOString() } as OutboxOp;
-  saveOutbox(enqueue(loadOutbox(), full));
+  saveOutbox([...loadOutbox(), full]);
   return full;
 }
 
@@ -159,7 +147,7 @@ export function isNetworkError(e: unknown): boolean {
 }
 
 /** A failure the network caused (retry later) rather than the server refusing. */
-export class OfflineError extends Error {}
+class OfflineError extends Error {}
 
 async function send(op: OutboxOp): Promise<string | undefined> {
   const req = (path: string, method: string, body: unknown): Promise<Response> =>
@@ -191,7 +179,8 @@ type LockManager = { request: (name: string, opts: { ifAvailable: boolean }, cb:
 export async function flushOutbox(onRejected: (op: OutboxOp, message: string) => void): Promise<number> {
   let sent = 0;
   const run = async (): Promise<void> => {
-    for (let op = nextOp(loadOutbox()); op; op = nextOp(loadOutbox())) {
+    // Strict FIFO: a reply queued behind its unsent thread waits for that thread.
+    for (let op = loadOutbox()[0]; op; op = loadOutbox()[0]) {
       try {
         const createdId = await send(op);
         saveOutbox(settle(loadOutbox(), op.id, createdId));
