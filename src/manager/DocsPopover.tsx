@@ -6,7 +6,8 @@ import { PinIcon } from '@storybook/icons';
 import { authorsOf, byRecent, matchesSearch } from './format';
 import { Composer } from './Composer';
 import { ConnectionBanner } from './ConnectionBanner';
-import { useAuthor, usePreviewUi, useThreads } from './hooks';
+import { usePreviewUi, useThreads } from './hooks';
+import { useAuthorName, withAuthor } from './NameGate';
 import { createStore, meta, useStore } from './state';
 import { SearchBar, ThreadList, type SearchState } from './ThreadList';
 import { ThreadCard } from './ThreadView';
@@ -78,8 +79,8 @@ function DocsNotes(props: { entryId: string; state: DocsPopoverState }): React.R
   const api = useStorybookApi();
   const { ui } = usePreviewUi();
   const metaInfo = useStore(meta);
-  const [author, saveAuthor] = useAuthor();
-  const threads = useThreads(entryId, author);
+  const author = useAuthorName();
+  const threads = useThreads(entryId);
   const [search, setSearch] = useState<SearchState>({ query: '', author: '' });
   const all = threads.view.threads;
   const authors = useMemo(() => authorsOf(all), [all]);
@@ -118,7 +119,7 @@ function DocsNotes(props: { entryId: string; state: DocsPopoverState }): React.R
           </Button>
         </div>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-          <Button theme={theme} variant="solid" aria-expanded={state.composing} onClick={() => openDocsPopover({ composing: !state.composing })} title="A note on this whole page">
+          <Button theme={theme} variant="solid" aria-expanded={state.composing} onClick={() => (state.composing ? openDocsPopover({ composing: false }) : withAuthor(() => openDocsPopover({ composing: true })))} title="A note on this whole page">
             + Note on page
           </Button>
           {canPin && (
@@ -126,10 +127,12 @@ function DocsNotes(props: { entryId: string; state: DocsPopoverState }): React.R
               theme={theme}
               variant="outline"
               title="Click an element on the page to leave a note on it"
-              onClick={() => {
-                sendUiCommand({ command: 'pin' });
-                close();
-              }}
+              onClick={() =>
+                withAuthor(() => {
+                  sendUiCommand({ command: 'pin' });
+                  close();
+                })
+              }
             >
               <PinIcon width={12} height={12} /> Pin to element
             </Button>
@@ -152,16 +155,13 @@ function DocsNotes(props: { entryId: string; state: DocsPopoverState }): React.R
         <Composer
           heading="Note on this whole page"
           placeholder="What's wrong with this page?"
-          author={author}
-          onAuthorChange={saveAuthor}
           busy={threads.busy}
           onCancel={() => openDocsPopover({ composing: false })}
-          onSubmit={async ({ body, author: name, attachments }) => {
+          onSubmit={async ({ body, attachments }) => {
             const ok = await threads.create({
               storyId: entryId,
               story: { storyId: entryId, title: entry?.title, name: entry?.name, importPath: entry?.importPath },
               body,
-              author: name,
               attachments,
             });
             if (ok) openDocsPopover({ composing: false });
@@ -186,8 +186,10 @@ function DocsNotes(props: { entryId: string; state: DocsPopoverState }): React.R
             onRepin={
               canPin
                 ? () => {
-                    sendUiCommand({ command: 'repin', threadId: t.id });
-                    close();
+                    withAuthor(() => {
+                      sendUiCommand({ command: 'repin', threadId: t.id });
+                      close();
+                    });
                   }
                 : undefined
             }

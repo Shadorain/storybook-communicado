@@ -296,7 +296,6 @@ function CommentView(props: { thread: Thread; comment: Comment; actions: Threads
       <div style={{ paddingLeft: (props.size ?? 24) + 8 }}>
         {editing ? (
           <NoteInput
-            author={props.me}
             initial={c.body}
             placeholder="Edit your comment."
             submitLabel="Save"
@@ -394,7 +393,6 @@ function Conversation(props: { thread: Thread; replies: Comment[]; actions: Thre
       {rejecting ? (
         <NoteInput
           key="reject"
-          author={props.me}
           placeholder="Why is the fix not right? The agent sees this reply."
           submitLabel="Reject fix"
           submitTone="negative"
@@ -410,7 +408,6 @@ function Conversation(props: { thread: Thread; replies: Comment[]; actions: Thre
       ) : (
         <NoteInput
           key="reply"
-          author={props.me}
           placeholder="Reply…"
           submitLabel="Reply"
           busy={actions.busy}
@@ -434,7 +431,6 @@ function OwnFirstEdit(props: { thread: Thread; comment: Comment; actions: Thread
     );
   return (
     <NoteInput
-      author={props.me}
       initial={props.comment.body}
       placeholder="Edit your note."
       submitLabel="Save"

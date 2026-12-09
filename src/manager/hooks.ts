@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { addons } from 'storybook/manager-api';
-import { AUTHOR_KEY, THREADS_CHANGED, UI_STATE, type ThreadsChangedPayload, type UiState } from '../shared/events';
+import { THREADS_CHANGED, UI_STATE, type ThreadsChangedPayload, type UiState } from '../shared/events';
 import { DEFAULT_HOTKEYS, type Hotkeys } from '../shared/hotkeys';
 import { applyOutbox, discard, isNetworkError, isTempId, loadOutbox, onOutboxChange, queueOp, saveOutbox, tempThreadId } from '../shared/outbox';
 import type { Thread, ThreadInput } from '../shared/types';
 import { apiFetch, apiSend, editComment, rejectThread, threadPath } from '../shared/api';
 import { fetchThreads } from './api';
+import { requireAuthor } from './NameGate';
 import { connection, dataVersion, refreshCounts, reportApiDown, useStore } from './state';
 
 /** Module-level so a remounted panel (it unmounts on every addon-tab switch)
@@ -43,41 +44,12 @@ export function usePreviewUi(): PreviewUi {
   };
 }
 
-/** The reviewer's name, shared with the preview composer through storage. */
-export function useAuthor(): [string, (name: string) => void] {
-  const read = (): string => {
-    try {
-      return localStorage.getItem(AUTHOR_KEY) ?? '';
-    } catch {
-      return '';
-    }
-  };
-  const [author, setAuthor] = useState(read);
-  useEffect(() => {
-    const onStorage = (e: StorageEvent): void => {
-      if (e.key === AUTHOR_KEY) setAuthor(read());
-    };
-    window.addEventListener('storage', onStorage);
-    return () => window.removeEventListener('storage', onStorage);
-  }, []);
-  const save = useCallback((name: string): void => {
-    setAuthor(name);
-    try {
-      localStorage.setItem(AUTHOR_KEY, name);
-    } catch {
-      /* blocked storage: the name lasts this session */
-    }
-  }, []);
-  return [author, save];
-}
-
 const message = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
 interface NewNote {
   storyId: string;
   story: ThreadInput['story'];
   body: string;
-  author: string;
   context?: ThreadInput['context'];
   attachments?: string[];
 }
@@ -107,7 +79,7 @@ export interface ThreadsApi {
   remove: (t: Thread) => Promise<boolean>;
 }
 
-export function useThreads(storyId: string | undefined, author: string): ThreadsApi {
+export function useThreads(storyId: string | undefined): ThreadsApi {
   const conn = useStore(connection);
   const version = useStore(dataVersion);
   const [threads, setThreads] = useState<Thread[]>([]);
@@ -168,7 +140,6 @@ export function useThreads(storyId: string | undefined, author: string): Threads
   }, [storyId, refresh]);
 
   const view = useMemo(() => applyOutbox(threads, outbox, storyId), [threads, outbox, storyId]);
-  const actingAuthor = author.trim() || 'reviewer';
 
   /** Run a write; offline, queue `offline` instead. Resolves true when the
    *  change was sent or queued. */
@@ -191,14 +162,16 @@ export function useThreads(storyId: string | undefined, author: string): Threads
     }
   };
 
-  const create = (n: NewNote): Promise<boolean> => {
+  const create = async (n: NewNote): Promise<boolean> => {
+    const name = await requireAuthor();
+    if (!name) return false;
     const now = new Date().toISOString();
     const input: ThreadInput = {
       // client id: a retried POST replays instead of duplicating
       id: `th_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`,
       storyId: n.storyId,
       story: n.story,
-      comments: [{ id: `c_${Date.now().toString(36)}`, author: n.author, body: n.body, createdAt: now, attachments: n.attachments?.length ? n.attachments : undefined }],
+      comments: [{ id: `c_${Date.now().toString(36)}`, author: name, body: n.body, createdAt: now, attachments: n.attachments?.length ? n.attachments : undefined }],
       pinned: false,
       context: n.context,
     };
@@ -209,43 +182,52 @@ export function useThreads(storyId: string | undefined, author: string): Threads
     );
   };
 
-  const reply = (t: Thread, body: string, attachments: string[] = []): Promise<boolean> => {
+  const reply = async (t: Thread, body: string, attachments: string[] = []): Promise<boolean> => {
+    const name = await requireAuthor();
+    if (!name) return false;
     const queue = (): void => {
-      queueOp({ kind: 'comment', threadId: t.id, body, author: actingAuthor });
+      queueOp({ kind: 'comment', threadId: t.id, body, author: name });
     };
     if (isTempId(t.id) && !attachments.length) {
       queue();
-      return Promise.resolve(true);
+      return true;
     }
     const id = `c_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
-    const payload = { id, body, author: actingAuthor, attachments: attachments.length ? attachments : undefined };
+    const payload = { id, body, author: name, attachments: attachments.length ? attachments : undefined };
     return write(() => apiSend(`${threadPath(t.id)}/comments`, 'POST', payload), attachments.length ? undefined : queue);
   };
 
   // the server requires the reason in the same request
-  const reject = (t: Thread, body: string, attachments: string[] = []): Promise<boolean> => {
+  const reject = async (t: Thread, body: string, attachments: string[] = []): Promise<boolean> => {
+    const name = await requireAuthor();
+    if (!name) return false;
     const queue = attachments.length ? undefined : (): void => {
-      queueOp({ kind: 'status', threadId: t.id, status: 'rejected', author: actingAuthor, comment: body });
+      queueOp({ kind: 'status', threadId: t.id, status: 'rejected', author: name, comment: body });
     };
     if (isTempId(t.id) && queue) {
       queue();
-      return Promise.resolve(true);
+      return true;
     }
-    return write(() => rejectThread(t.id, { author: actingAuthor, body, attachments: attachments.length ? attachments : undefined }), queue);
+    return write(() => rejectThread(t.id, { author: name, body, attachments: attachments.length ? attachments : undefined }), queue);
   };
 
-  const edit = (t: Thread, commentId: string, body: string): Promise<boolean> => write(() => editComment(t.id, commentId, actingAuthor, body));
+  const edit = async (t: Thread, commentId: string, body: string): Promise<boolean> => {
+    const name = await requireAuthor();
+    return !!name && write(() => editComment(t.id, commentId, name, body));
+  };
 
-  const setStatus = (t: Thread, status: Thread['status']): Promise<boolean> => {
+  const setStatus = async (t: Thread, status: Thread['status']): Promise<boolean> => {
+    const name = await requireAuthor();
+    if (!name) return false;
     const queue = (): void => {
-      queueOp({ kind: 'status', threadId: t.id, status, author: actingAuthor });
+      queueOp({ kind: 'status', threadId: t.id, status, author: name });
     };
     if (isTempId(t.id)) {
       queue();
-      return Promise.resolve(true);
+      return true;
     }
     // a partial patch: never races comments with a stale full document
-    return write(() => apiSend(threadPath(t.id), 'PATCH', { status, statusAuthor: actingAuthor }), queue);
+    return write(() => apiSend(threadPath(t.id), 'PATCH', { status, statusAuthor: name }), queue);
   };
 
   const remove = async (t: Thread): Promise<boolean> => {

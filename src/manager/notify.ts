@@ -3,7 +3,7 @@
  * reply from someone else, or a new note arrives while this tab is hidden.
  */
 
-import { AUTHOR_KEY } from '../shared/events';
+import { authorStore } from './NameGate';
 import { markdownToText } from '../shared/markdown';
 import type { Thread } from '../shared/types';
 import { noteLink } from './format';
@@ -43,14 +43,6 @@ interface Seen {
 
 let seen: Map<string, Seen> | null = null;
 
-const me = (): string => {
-  try {
-    return localStorage.getItem(AUTHOR_KEY)?.trim() ?? '';
-  } catch {
-    return '';
-  }
-};
-
 function show(t: Thread, title: string, body: string): void {
   const n = new Notification(title, { body: markdownToText(body).slice(0, 180), tag: `communicado-${t.id}` });
   n.onclick = () => {
@@ -66,7 +58,7 @@ export function observeThreads(list: Thread[]): void {
   const prev = seen;
   seen = next;
   if (!prev || !notifyEnabled.get()) return;
-  const name = me();
+  const name = authorStore.get();
   for (const t of list) {
     const before = prev.get(t.id);
     const label = `#${t.number} ${[t.story?.title, t.story?.name].filter(Boolean).join(' › ')}`;

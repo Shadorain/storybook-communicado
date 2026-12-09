@@ -10,12 +10,13 @@ import { fetchExport } from './api';
 import { Composer } from './Composer';
 import { ConnectionBanner } from './ConnectionBanner';
 import { authorsOf, byRecent, byStory, isWholeEntry, matchesSearch, restoreView } from './format';
-import { useAuthor, usePreviewUi, useThreads } from './hooks';
+import { usePreviewUi, useThreads } from './hooks';
+import { changeAuthor, useAuthorName, withAuthor } from './NameGate';
 import { notifyEnabled, notifySupported, setNotify } from './notify';
 import { contextFor, meta, pendingSelect, useStore } from './state';
 import { SearchBar, ThreadList, type SearchState } from './ThreadList';
 import { ThreadCard } from './ThreadView';
-import { Button, META, Segmented, banner, inputStyle, sendUiCommand } from './ui';
+import { Button, META, Segmented, banner, sendUiCommand } from './ui';
 
 const SORT_KEY = 'communicado:sort';
 
@@ -74,7 +75,7 @@ export function NotesPanel(): React.ReactElement {
   const metaInfo = useStore(meta);
   const pending = useStore(pendingSelect);
   const notifying = useStore(notifyEnabled);
-  const [author, saveAuthor] = useAuthor();
+  const author = useAuthorName();
 
   const [scope, setScope] = useState<'story' | 'all'>('story');
   const inbox = scope === 'all';
@@ -93,7 +94,7 @@ export function NotesPanel(): React.ReactElement {
   const [composing, setComposing] = useState(false);
   const [recallsPending, setRecallsPending] = useState(0);
 
-  const threads = useThreads(inbox ? undefined : storyId, author);
+  const threads = useThreads(inbox ? undefined : storyId);
   const all = threads.view.threads;
 
   const focus = (t: Thread): void => {
@@ -218,14 +219,20 @@ export function NotesPanel(): React.ReactElement {
               <BellIcon width={12} height={12} /> {notifying ? 'Notifying' : 'Notify me'}
             </Button>
           )}
-          <input
-            style={{ ...inputStyle(theme), width: 120 }}
-            value={author}
-            onChange={(e) => saveAuthor(e.target.value)}
-            placeholder="Your name"
-            aria-label="Your name"
-            title="Your name on notes and replies (remembered in this browser)"
-          />
+          <span style={{ fontSize: META, color: theme.textMutedColor, whiteSpace: 'nowrap' }}>
+            {author ? (
+              <>
+                Commenting as <b style={{ color: theme.textColor }}>{author}</b> ·{' '}
+              </>
+            ) : null}
+            <button
+              type="button"
+              onClick={changeAuthor}
+              style={{ padding: 0, border: 'none', background: 'none', font: 'inherit', color: theme.color.secondary, cursor: 'pointer', textDecoration: 'underline' }}
+            >
+              {author ? 'change' : 'Set your name'}
+            </button>
+          </span>
         </div>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
           <SearchBar theme={theme} value={search} onChange={setSearch} authors={authors} style={{ flex: '1 1 260px', maxWidth: 480 }} />
@@ -237,8 +244,11 @@ export function NotesPanel(): React.ReactElement {
             disabled={!storyId}
             aria-expanded={composing}
             onClick={() => {
-              setScope('story');
-              setComposing((v) => !v);
+              if (composing) return setComposing(false);
+              withAuthor(() => {
+                setScope('story');
+                setComposing(true);
+              });
             }}
             title="A note on the whole story, not one element"
           >
@@ -258,17 +268,14 @@ export function NotesPanel(): React.ReactElement {
           <Composer
             heading={`Note on the whole story · ${contextText}`}
             placeholder="What's wrong with this story?"
-            author={author}
-            onAuthorChange={saveAuthor}
             busy={threads.busy}
             onCancel={() => setComposing(false)}
-            onSubmit={async ({ body, author: name, attachments }) => {
+            onSubmit={async ({ body, attachments }) => {
               const story = api.getCurrentStoryData();
               const ok = await threads.create({
                 storyId,
                 story: { storyId, title: story?.title, name: story?.name, importPath: story?.importPath },
                 body,
-                author: name,
                 context,
                 attachments,
               });
@@ -298,7 +305,7 @@ export function NotesPanel(): React.ReactElement {
               actions={threads}
               me={author}
               canvas={{ hasSnapshot: threads.snapshots.has(t.id), unpinned: unpinnedIds.has(t.id), recallPending: recallsPending > 0, onRecall: () => recall(t) }}
-              onRepin={inbox || t.storyId !== storyId ? undefined : () => sendUiCommand({ command: 'repin', threadId: t.id })}
+              onRepin={inbox || t.storyId !== storyId ? undefined : () => withAuthor(() => sendUiCommand({ command: 'repin', threadId: t.id }))}
               onClick={() => (inbox ? restoreView(t) : select(t))}
               rowTitle={inbox ? 'Restore this note’s view (story, theme, args)' : undefined}
             />

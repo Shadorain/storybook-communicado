@@ -1,13 +1,14 @@
 import React, { useEffect, useMemo, useRef } from 'react';
-import { useStorybookApi, useStorybookState } from 'storybook/manager-api';
+import { addons, useStorybookApi, useStorybookState } from 'storybook/manager-api';
 import { useTheme } from 'storybook/theming';
 import { BoxIcon, ChevronDownIcon, CommentIcon, CommentsIcon, EyeCloseIcon, EyeIcon } from '@storybook/icons';
-import type { PinsMode } from '../shared/events';
+import { THEME_STATE, type PinsMode, type ThemeState } from '../shared/events';
 import { DEFAULT_HOTKEYS, hotkeyLabel, hotkeyMatches, isTypingTarget, parseHotkey } from '../shared/hotkeys';
 import { panelShownNow, toggleThreadsPanel, type PanelLayoutState } from '../shared/panelToggle';
 import { DocsPopover, docsPopover, openDocsPopover } from './DocsPopover';
 import { countsTitle } from './format';
 import { usePreviewUi } from './hooks';
+import { NameDialog, withAuthor } from './NameGate';
 import { counts, pinsMode, useStore } from './state';
 import { PANEL_ID, openNotesPanel, sendUiCommand, type ManagerTheme } from './ui';
 
@@ -69,8 +70,8 @@ export function Toolbar(): React.ReactElement {
     if (!hotkeysOn) return undefined;
     const onKey = (e: KeyboardEvent): void => {
       if (!e.isTrusted || isTypingTarget(e.target)) return;
-      if (hotkeyMatches(e, keys.pin)) sendUiCommand({ command: 'pin' });
-      else if (hotkeyMatches(e, keys.region)) sendUiCommand({ command: 'region' });
+      if (hotkeyMatches(e, keys.pin)) withAuthor(() => sendUiCommand({ command: 'pin' }));
+      else if (hotkeyMatches(e, keys.region)) withAuthor(() => sendUiCommand({ command: 'region' }));
       else if (hotkeyMatches(e, keys.layer)) sendUiCommand({ command: 'layer' });
       // a held key must not flap the panel
       else if (!e.repeat && hotkeyMatches(e, keys.drawer)) docs ? openDocsPopover({}) : toggleThreadsPanel(api, PANEL_ID);
@@ -86,15 +87,26 @@ export function Toolbar(): React.ReactElement {
     if (!docs && (mode === 'pin' || mode === 'region')) openNotesPanel(api);
   }, [mode, docs, api]);
 
+  // the preview styles its own UI from the manager theme; a new story's layer asks implicitly by reporting UI_STATE
+  const base = theme.base === 'dark' ? 'dark' : 'light';
+  const previewStory = ui?.storyId;
+  useEffect(() => {
+    const msg: ThemeState = { base };
+    addons.getChannel().emit(THEME_STATE, msg);
+  }, [base, previewStory]);
+
   const apiDown = ui?.apiOk === false;
   const key = (spec: string, fallback: string): string => (hotkeysOn ? ` (${hotkeyLabel(spec, fallback)})` : '');
   const panelShown = !docs && sb.selectedPanel === PANEL_ID && panelShownNow(api, (sb as { layout?: PanelLayoutState }).layout);
   const picking = mode === 'pin';
 
   const comment = (): void => {
-    if (docs) return popover.open ? docsPopover.set({ ...popover, open: false }) : openDocsPopover({ composing: true, threadId: null });
-    sendUiCommand({ command: 'pin' });
-    openNotesPanel(api);
+    if (docs && popover.open) return docsPopover.set({ ...popover, open: false });
+    withAuthor(() => {
+      if (docs) return openDocsPopover({ composing: true, threadId: null });
+      sendUiCommand({ command: 'pin' });
+      openNotesPanel(api);
+    });
   };
   const showList = (): void => {
     if (docs) return popover.open ? docsPopover.set({ ...popover, open: false }) : openDocsPopover({ composing: false });
@@ -182,6 +194,7 @@ export function Toolbar(): React.ReactElement {
         </>
       )}
       {docs && entryId && <DocsPopover anchor={anchor} entryId={entryId} />}
+      <NameDialog />
     </div>
   );
 }

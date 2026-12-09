@@ -7,7 +7,6 @@ import { Button, META, inputStyle } from './ui';
 
 export interface NoteSubmit {
   body: string;
-  author: string;
   attachments: string[];
 }
 
@@ -16,9 +15,6 @@ export interface NoteSubmit {
  * text plus screenshots pasted, dropped or picked. ⌘/Ctrl+Enter submits.
  */
 export function NoteInput(props: {
-  author: string;
-  /** Saved as typed: the canvas composer reads the same stored name. */
-  onAuthorChange?: (name: string) => void;
   placeholder: string;
   submitLabel: string;
   busy: boolean;
@@ -35,16 +31,14 @@ export function NoteInput(props: {
   const theme = useTheme();
   const conn = useStore(connection);
   const [body, setBody] = useState(props.initial ?? '');
-  const [askName] = useState(() => !props.author.trim());
   const draft = useAttachmentDraft();
   const picker = useRef<HTMLInputElement>(null);
   const withImages = props.attachments !== false;
-  const author = props.author.trim();
   const offlineImages = draft.items.length > 0 && conn.api === false;
-  const canSave = !props.busy && !draft.uploading && !!body.trim() && !!author && !offlineImages;
+  const canSave = !props.busy && !draft.uploading && !!body.trim() && !offlineImages;
   const submit = (): void => {
     if (!canSave) return;
-    void props.onSubmit({ body, author, attachments: draft.items.map((a) => a.id) }).then((ok) => {
+    void props.onSubmit({ body, attachments: draft.items.map((a) => a.id) }).then((ok) => {
       if (!ok) return;
       setBody('');
       draft.clear();
@@ -67,16 +61,6 @@ export function NoteInput(props: {
       }
     >
       {props.heading && <div style={{ fontSize: META, color: theme.textMutedColor }}>{props.heading}</div>}
-      {askName && props.onAuthorChange && (
-        <input
-          style={inputStyle(theme)}
-          aria-label="Your name"
-          placeholder="Your name (asked once, remembered here)"
-          value={props.author}
-          maxLength={80}
-          onChange={(e) => props.onAuthorChange?.(e.target.value)}
-        />
-      )}
       <textarea
         autoFocus={props.autoFocus}
         rows={3}
@@ -132,7 +116,7 @@ export function NoteInput(props: {
             Cancel
           </Button>
         )}
-        <Button theme={theme} variant="solid" tone={props.submitTone ?? 'accent'} disabled={!canSave} title={author ? '⌘/Ctrl+Enter' : 'Enter your name first'} onClick={submit}>
+        <Button theme={theme} variant="solid" tone={props.submitTone ?? 'accent'} disabled={!canSave} title="⌘/Ctrl+Enter" onClick={submit}>
           {props.busy ? 'Saving…' : props.submitLabel}
         </Button>
       </div>
