@@ -908,7 +908,7 @@ function SearchBar(props) {
       onChange: (e) => props.onChange({ ...value, query: e.target.value }),
       style: { ...inputStyle(theme), width: "100%", paddingLeft: 24 }
     }
-  )), props.authors.length > 1 && /* @__PURE__ */ React5.createElement("select", { "aria-label": "Filter by author", value: value.author, onChange: (e) => props.onChange({ ...value, author: e.target.value }), style: { ...inputStyle(theme), maxWidth: 140, flexShrink: 0 } }, /* @__PURE__ */ React5.createElement("option", { value: "" }, "Anyone"), props.authors.map((a) => /* @__PURE__ */ React5.createElement("option", { key: a, value: a }, a))));
+  )), props.authors.length > 1 && /* @__PURE__ */ React5.createElement("select", { "aria-label": "Filter by author", value: value.author, onChange: (e) => props.onChange({ ...value, author: e.target.value }), style: { ...inputStyle(theme), maxWidth: 140, flexShrink: 0, appearance: "none", WebkitAppearance: "none" } }, /* @__PURE__ */ React5.createElement("option", { value: "" }, "Anyone"), props.authors.map((a) => /* @__PURE__ */ React5.createElement("option", { key: a, value: a }, a))));
 }
 
 // src/manager/ThreadView.tsx
@@ -1508,7 +1508,7 @@ function NotesPanel() {
   const searching = !!search.query.trim() || !!search.author;
   const pinKey = hotkeyLabel(hk.pin, DEFAULT_HOTKEYS.pin);
   const empty = searching ? "No notes match the search." : all.length ? FILTERS[filter].empty : inbox ? "Nothing waiting on any story." : /* @__PURE__ */ React9.createElement(React9.Fragment, null, "No notes yet. Click ", /* @__PURE__ */ React9.createElement("b", null, "Comment"), " in the toolbar", hotkeysOn ? /* @__PURE__ */ React9.createElement(React9.Fragment, null, " (or press ", /* @__PURE__ */ React9.createElement("b", null, pinKey), ")") : null, ", then click an element.");
-  return /* @__PURE__ */ React9.createElement("div", { style: { fontFamily: theme.typography.fonts.base, fontSize: 12, padding: "8px 16px", height: "100%", overflow: "auto", boxSizing: "border-box", color: theme.textColor } }, /* @__PURE__ */ React9.createElement("div", { style: { display: "flex", flexDirection: "column", gap: 8, paddingBottom: 8, borderBottom: `1px solid ${theme.appBorderColor}` } }, /* @__PURE__ */ React9.createElement("div", { style: { display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" } }, /* @__PURE__ */ React9.createElement(
+  return /* @__PURE__ */ React9.createElement("div", { style: { fontFamily: theme.typography.fonts.base, fontSize: 12, padding: "8px 16px 0", height: "100%", display: "flex", flexDirection: "column", overflow: "hidden", boxSizing: "border-box", color: theme.textColor } }, /* @__PURE__ */ React9.createElement("div", { style: { flexShrink: 0, display: "flex", flexDirection: "column", gap: 8, paddingBottom: 8, borderBottom: `1px solid ${theme.appBorderColor}` } }, /* @__PURE__ */ React9.createElement("div", { style: { display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" } }, /* @__PURE__ */ React9.createElement(
     Segmented,
     {
       theme,
@@ -1578,7 +1578,7 @@ function NotesPanel() {
       title: "A note on the whole story, not one element"
     },
     "+ Note on story"
-  ))), /* @__PURE__ */ React9.createElement(ConnectionBanner, null), threads.error && /* @__PURE__ */ React9.createElement("div", { role: "alert", style: banner(theme.color.negative) }, threads.error), composing && storyId && /* @__PURE__ */ React9.createElement(
+  ))), /* @__PURE__ */ React9.createElement("div", { style: { flex: 1, minHeight: 0, overflowY: "auto" } }, /* @__PURE__ */ React9.createElement(ConnectionBanner, null), threads.error && /* @__PURE__ */ React9.createElement("div", { role: "alert", style: banner(theme.color.negative) }, threads.error), composing && storyId && /* @__PURE__ */ React9.createElement(
     Composer,
     {
       heading: `Note on the whole story \xB7 ${contextText}`,
@@ -1625,7 +1625,7 @@ function NotesPanel() {
         }
       )
     }
-  ), /* @__PURE__ */ React9.createElement("div", { style: { display: "flex", gap: 4, alignItems: "center", flexWrap: "wrap", padding: "8px 0", marginTop: 8, borderTop: `1px solid ${theme.appBorderColor}`, position: "sticky", bottom: 0, background: theme.background.content } }, /* @__PURE__ */ React9.createElement("span", { style: { fontSize: META, color: theme.textMutedColor, marginRight: 4 } }, "Agent digest"), /* @__PURE__ */ React9.createElement(Button, { theme, variant: "ghost", onClick: () => exportTo("md", "copy") }, "Copy Markdown"), /* @__PURE__ */ React9.createElement(Button, { theme, variant: "ghost", onClick: () => exportTo("json", "copy") }, "Copy JSON"), /* @__PURE__ */ React9.createElement(Button, { theme, variant: "ghost", onClick: () => exportTo("md", "download") }, "Download .md"), /* @__PURE__ */ React9.createElement(Button, { theme, variant: "ghost", onClick: () => exportTo("json", "download") }, "Download .json"), /* @__PURE__ */ React9.createElement("span", { style: { flex: 1 } }), /* @__PURE__ */ React9.createElement("code", { style: { fontSize: 10, color: theme.textMutedColor, fontFamily: theme.typography.fonts.mono } }, `curl ${API_BASE}/export?format=md`)));
+  )), /* @__PURE__ */ React9.createElement("div", { style: { flexShrink: 0, display: "flex", gap: 4, alignItems: "center", flexWrap: "wrap", padding: "4px 0", borderTop: `1px solid ${theme.appBorderColor}`, minWidth: 0 } }, /* @__PURE__ */ React9.createElement("span", { style: { fontSize: META, color: theme.textMutedColor, marginRight: 4 } }, "Agent digest"), /* @__PURE__ */ React9.createElement(Button, { theme, variant: "ghost", onClick: () => exportTo("md", "copy") }, "Copy Markdown"), /* @__PURE__ */ React9.createElement(Button, { theme, variant: "ghost", onClick: () => exportTo("json", "copy") }, "Copy JSON"), /* @__PURE__ */ React9.createElement(Button, { theme, variant: "ghost", onClick: () => exportTo("md", "download") }, "Download .md"), /* @__PURE__ */ React9.createElement(Button, { theme, variant: "ghost", onClick: () => exportTo("json", "download") }, "Download .json"), /* @__PURE__ */ React9.createElement("code", { style: { flex: "1 1 0", minWidth: 0, textAlign: "right", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: 10, color: theme.textMutedColor, fontFamily: theme.typography.fonts.mono } }, `curl ${API_BASE}/export?format=md`)));
 }
 function download(text, filename) {
   const url = URL.createObjectURL(new Blob([text], { type: "text/plain;charset=utf-8" }));
