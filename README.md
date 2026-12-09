@@ -109,7 +109,7 @@ Every open and ready-to-check note is also listed, grouped by story, at `http://
 |**open**|Waiting for work. This is the agent's queue.|
 |**ready to check**|An agent marked the note fixed (`status: "fixed"`) and is waiting for a person to verify it.|
 |**resolved**|A person confirmed the fix. Only people can resolve.|
-|**rejected**|A person declined the fix. The note goes back to the agent for more work; `communicado list --status all` shows it.|
+|**rejected**|A person declined the fix. The note goes back to the agent for more work; the default `communicado list` includes it.|
 |**Context**|What the note was written against: theme, globals, viewport, changed args, and the branch and commit the server ran on. A note left on another commit than the one running is flagged.|
 |**Restore view**|Reopens the story with the note's globals and args in the URL and selects the note. Args that cannot be carried in a URL (objects, functions, unsafe strings) are named instead.|
 |**Inbox**|The panel's **Inbox** scope (notes across all stories) and the static `/communicado/` page.|
@@ -120,7 +120,7 @@ Every open and ready-to-check note is also listed, grouped by story, at `http://
 The package ships a `communicado` bin with no dependencies:
 
 ```sh
-communicado list                         # open notes; --status open|fixed|all, --story <id>, --json
+communicado list                         # open + rejected notes; --status todo|open|fixed|rejected|all, --story <id>, --json
 communicado show '#3' --story nimbus-pages--dashboard-story   # or a thread id
 communicado reply <id> "Padding now uses --space-3 (a1b2c3)"
 echo "long reply" | communicado reply <id> -

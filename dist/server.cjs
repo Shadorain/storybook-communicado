@@ -76,7 +76,7 @@ CREATE TABLE IF NOT EXISTS snapshots (
 function openDb(dbPath) {
   const sqlite = process.getBuiltinModule?.("node:sqlite");
   if (!sqlite?.DatabaseSync) {
-    throw new Error("node:sqlite is unavailable \u2014 storybook-communicado needs Node >= 22.5");
+    throw new Error("node:sqlite is unavailable \u2014 storybook-communicado needs Node >= 22.13");
   }
   return new sqlite.DatabaseSync(dbPath);
 }

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// communicado — agent CLI for storybook-communicado notes. Node >= 20, no dependencies.
+// communicado — agent CLI for storybook-communicado notes. Node >= 22.13, no dependencies.
 
 import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
@@ -7,7 +7,7 @@ import { parseArgs } from 'node:util';
 const USAGE = `usage: communicado <command> [options]
 
 commands:
-  list [--status open|fixed|all] [--story <id>] [--json]   notes, open by default
+  list [--status todo|open|fixed|rejected|all] [--story <id>] [--json]   open + rejected by default
   show <id|#n>                                             one thread in full
   reply <id|#n> <text|->                                   add a reply (- reads stdin)
   fixed <id|#n> [message]                                  mark fixed, optionally replying first
@@ -174,12 +174,16 @@ async function main(argv) {
 
   switch (cmd) {
     case 'list': {
-      const status = values.status ?? 'open';
-      if (!['open', 'fixed', 'all'].includes(status)) throw new CliError(EXIT.usage, '--status must be open, fixed or all');
+      // `todo` = what an agent should work on: new notes plus fixes a reviewer rejected.
+      const status = values.status ?? 'todo';
+      if (!['todo', 'open', 'fixed', 'rejected', 'all'].includes(status)) {
+        throw new CliError(EXIT.usage, '--status must be todo, open, fixed, rejected or all');
+      }
       const qs = new URLSearchParams();
-      if (status !== 'all') qs.set('status', status);
+      if (status !== 'all' && status !== 'todo') qs.set('status', status);
       if (values.story) qs.set('storyId', values.story);
-      const [{ threads }, commit] = await Promise.all([call('GET', `/threads?${qs}`), meta()]);
+      const [res, commit] = await Promise.all([call('GET', `/threads?${qs}`), meta()]);
+      const threads = status === 'todo' ? res.threads.filter((t) => t.status === 'open' || t.status === 'rejected') : res.threads;
       if (values.json) {
         const out = threads.map((t) => ({
           id: t.id,
@@ -197,11 +201,11 @@ async function main(argv) {
         return EXIT.ok;
       }
       if (!threads.length) {
-        console.log(`no ${status === 'all' ? '' : `${status} `}notes`);
+        console.log(status === 'all' ? 'no notes' : status === 'todo' ? 'nothing to do' : `no ${status} notes`);
         return EXIT.ok;
       }
       for (const t of threads) {
-        const head = [`#${t.number}`, status === 'all' ? t.status : '', t.storyId, where(t), ...contextBits(t, commit)].filter(Boolean).join('  ');
+        const head = [`#${t.number}`, status === 'all' || status === 'todo' ? t.status : '', t.storyId, where(t), ...contextBits(t, commit)].filter(Boolean).join('  ');
         console.log(`${head}\n    ${oneLine(t.comments[0]?.body)}  [${t.id}${t.comments.length > 1 ? `, ${t.comments.length - 1} replies` : ''}]`);
       }
       return EXIT.ok;

@@ -74,7 +74,7 @@ function openDb(dbPath: string): SqliteDb {
     | { DatabaseSync: new (p: string) => SqliteDb }
     | undefined;
   if (!sqlite?.DatabaseSync) {
-    throw new Error('node:sqlite is unavailable — storybook-communicado needs Node >= 22.5');
+    throw new Error('node:sqlite is unavailable — storybook-communicado needs Node >= 22.13');
   }
   return new sqlite.DatabaseSync(dbPath);
 }
