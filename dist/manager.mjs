@@ -327,11 +327,26 @@ var inputStyle = (theme) => ({
   color: theme.input.color,
   fontFamily: "inherit"
 });
+var buttonStyle = (theme) => ({
+  padding: "3px 9px",
+  fontSize: 11,
+  fontWeight: 600,
+  cursor: "pointer",
+  borderRadius: 6,
+  border: `1px solid ${theme.appBorderColor}`,
+  background: theme.base === "dark" ? "rgba(255,255,255,0.08)" : theme.background.app,
+  color: theme.base === "dark" ? theme.color.lightest : theme.color.defaultText,
+  whiteSpace: "nowrap",
+  display: "inline-flex",
+  gap: 4,
+  alignItems: "center",
+  flexShrink: 0
+});
 function MiniButton(props) {
   return /* @__PURE__ */ React.createElement(
     "button",
     {
-      style: { padding: "2px 8px", fontSize: 10.5, fontWeight: 600, cursor: "pointer", borderRadius: 6, border: `1px solid ${props.theme.appBorderColor}`, background: "transparent", color: props.theme.textColor },
+      style: { ...buttonStyle(props.theme), padding: "2px 8px", fontSize: 10.5 },
       onClick: props.onClick
     },
     props.children
@@ -348,7 +363,7 @@ function Segmented(props) {
         "aria-pressed": on,
         title: o.title,
         onClick: () => props.onChange(o.value),
-        style: { padding: "3px 10px", fontSize: 11, fontWeight: 700, cursor: "pointer", border: "none", background: on ? theme.color.secondary : "transparent", color: on ? "#fff" : theme.textColor }
+        style: { padding: "3px 10px", fontSize: 11, fontWeight: 700, cursor: "pointer", border: "none", background: on ? theme.color.secondary : "transparent", color: on ? "#fff" : theme.base === "dark" ? theme.color.lightest : theme.color.defaultText, whiteSpace: "nowrap" }
       },
       o.label
     );
@@ -359,8 +374,8 @@ function Segmented(props) {
 function Composer(props) {
   const theme = useTheme();
   const [body, setBody] = useState("");
-  const [name, setName] = useState("");
-  const author = props.author.trim() || name.trim();
+  const [askName] = useState(() => !props.author.trim());
+  const author = props.author.trim();
   const canSave = !props.busy && !!body.trim() && !!author;
   const submit = () => {
     if (!canSave) return;
@@ -368,7 +383,7 @@ function Composer(props) {
       if (ok) setBody("");
     });
   };
-  return /* @__PURE__ */ React2.createElement("div", { style: { margin: "6px 0", padding: 8, borderRadius: 7, border: `1px solid ${theme.color.secondary}`, display: "flex", flexDirection: "column", gap: 6 } }, /* @__PURE__ */ React2.createElement("div", { style: { fontSize: 11, color: theme.textMutedColor } }, props.heading), !props.author.trim() && /* @__PURE__ */ React2.createElement("input", { style: inputStyle(theme), placeholder: "Your name (asked once, remembered here)", value: name, maxLength: 80, onChange: (e) => setName(e.target.value) }), /* @__PURE__ */ React2.createElement(
+  return /* @__PURE__ */ React2.createElement("div", { style: { margin: "6px 0", padding: 8, borderRadius: 7, border: `1px solid ${theme.color.secondary}`, display: "flex", flexDirection: "column", gap: 6 } }, /* @__PURE__ */ React2.createElement("div", { style: { fontSize: 11, color: theme.textMutedColor } }, props.heading), askName && /* @__PURE__ */ React2.createElement("input", { style: inputStyle(theme), placeholder: "Your name (asked once, remembered here)", value: props.author, maxLength: 80, onChange: (e) => props.onAuthorChange(e.target.value) }), /* @__PURE__ */ React2.createElement(
     "textarea",
     {
       autoFocus: true,
@@ -853,6 +868,7 @@ function DocsNotes(props) {
   useEffect4(() => setActiveId(state.threadId), [state.threadId]);
   const canPin = ui?.storyId === entryId;
   const entry = api.getData(entryId);
+  const title = `Notes on ${[entry?.title, entry?.name].filter(Boolean).join(" \u203A ") || "this page"}`;
   return /* @__PURE__ */ React6.createElement(
     "div",
     {
@@ -870,10 +886,10 @@ function DocsNotes(props) {
         fontSize: 13
       }
     },
-    /* @__PURE__ */ React6.createElement("div", { style: { display: "flex", gap: 6, alignItems: "center", paddingBottom: 6, borderBottom: `1px solid ${theme.appBorderColor}` } }, /* @__PURE__ */ React6.createElement("b", { style: { fontSize: 12 } }, "Notes on ", [entry?.title, entry?.name].filter(Boolean).join(" \u203A ") || "this page"), /* @__PURE__ */ React6.createElement("span", { style: { flex: 1 } }), canPin && /* @__PURE__ */ React6.createElement(
+    /* @__PURE__ */ React6.createElement("div", { style: { display: "flex", flexDirection: "column", gap: 6, paddingBottom: 6, borderBottom: `1px solid ${theme.appBorderColor}` } }, /* @__PURE__ */ React6.createElement("b", { style: { fontSize: 12, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }, title }, title), /* @__PURE__ */ React6.createElement("div", { style: { display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" } }, canPin && /* @__PURE__ */ React6.createElement(
       "button",
       {
-        style: headerButton(theme),
+        style: buttonStyle(theme),
         title: "Click an element on the page to leave a note on it",
         onClick: () => {
           const cmd = { command: "pin" };
@@ -883,7 +899,7 @@ function DocsNotes(props) {
       },
       /* @__PURE__ */ React6.createElement(PinIcon, { width: 11, height: 11 }),
       " Pin to element"
-    ), /* @__PURE__ */ React6.createElement("button", { style: headerButton(theme), onClick: () => openDocsPopover({ composing: !state.composing }), title: "A note on this whole page" }, "+ Note on page"), /* @__PURE__ */ React6.createElement("button", { style: headerButton(theme), "aria-label": "Close", title: "Close (Esc)", onClick: close }, "\xD7")),
+    ), /* @__PURE__ */ React6.createElement("button", { style: buttonStyle(theme), onClick: () => openDocsPopover({ composing: !state.composing }), title: "A note on this whole page" }, "+ Note on page"), /* @__PURE__ */ React6.createElement("button", { style: { ...buttonStyle(theme), marginLeft: "auto" }, "aria-label": "Close", title: "Close (Esc)", onClick: close }, "\xD7"))),
     /* @__PURE__ */ React6.createElement(ConnectionBanner, null),
     threads.error && /* @__PURE__ */ React6.createElement("div", { style: banner(theme.color.negative) }, threads.error),
     threads.notice && /* @__PURE__ */ React6.createElement("div", { style: banner(theme.color.positive) }, threads.notice),
@@ -893,10 +909,10 @@ function DocsNotes(props) {
         heading: "Note on this whole page",
         placeholder: "What's wrong with this page?",
         author,
+        onAuthorChange: saveAuthor,
         busy: threads.busy,
         onCancel: () => openDocsPopover({ composing: false }),
         onSubmit: async (body, name) => {
-          if (!author.trim()) saveAuthor(name);
           const ok = await threads.create({
             storyId: entryId,
             story: { storyId: entryId, title: entry?.title, name: entry?.name, importPath: entry?.importPath },
@@ -932,19 +948,6 @@ function DocsNotes(props) {
     )
   );
 }
-var headerButton = (theme) => ({
-  padding: "3px 9px",
-  fontSize: 11,
-  fontWeight: 700,
-  cursor: "pointer",
-  borderRadius: 6,
-  border: `1px solid ${theme.appBorderColor}`,
-  background: "transparent",
-  color: theme.textColor,
-  display: "inline-flex",
-  gap: 4,
-  alignItems: "center"
-});
 
 // src/manager/Panel.tsx
 import React7, { useEffect as useEffect5, useMemo as useMemo2, useState as useState6 } from "react";
@@ -1080,7 +1083,7 @@ function NotesPanel() {
   ), /* @__PURE__ */ React7.createElement(
     "button",
     {
-      style: { padding: "3px 10px", fontSize: 11, fontWeight: 700, cursor: "pointer", background: "transparent", color: theme.textColor, border: `1px solid ${theme.appBorderColor}`, borderRadius: 7 },
+      style: buttonStyle(theme),
       disabled: !storyId,
       onClick: () => {
         setScope("story");
@@ -1115,10 +1118,10 @@ function NotesPanel() {
       heading: `Note on the whole story \xB7 ${contextText}`,
       placeholder: "What's wrong with this story?",
       author,
+      onAuthorChange: saveAuthor,
       busy: threads.busy,
       onCancel: () => setComposing(false),
       onSubmit: async (body, name) => {
-        if (!author.trim()) saveAuthor(name);
         const story = api.getCurrentStoryData();
         const ok = await threads.create({
           storyId,

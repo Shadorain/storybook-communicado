@@ -787,12 +787,19 @@ function SourceLine({ source }) {
 }
 function ComposerCard(props) {
   const [body, setBody] = useState("");
-  const [askName] = useState(() => !storedAuthor());
+  const [askName, setAskName] = useState(() => !storedAuthor());
   const [authorName, setAuthorName] = useState("");
+  useEffect(() => {
+    const onStorage = (e) => {
+      if (e.key === AUTHOR_KEY && e.newValue?.trim() && !authorName.trim()) setAskName(false);
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, [authorName]);
   const [discardArmed, setDiscardArmed] = useState(false);
   const { ref, style } = useClampedPosition(props.x, props.y);
   const canSubmit = !!body.trim() && body.length <= MAX_BODY_CHARS && !props.busy && (!askName || !!authorName.trim());
-  const submit = () => props.onSubmit(body, askName ? authorName.trim() : void 0);
+  const submit = () => props.onSubmit(body);
   const componentName2 = prettyName(props.component?.name);
   return /* @__PURE__ */ React.createElement("div", { ref, className: "communicado-card communicado-composer", style }, /* @__PURE__ */ React.createElement("div", { className: "communicado-card-header" }, /* @__PURE__ */ React.createElement("span", { className: "communicado-grow" }, "New comment"), /* @__PURE__ */ React.createElement("span", { className: "communicado-chip is-meta" }, "<", props.context.tag, ">")), /* @__PURE__ */ React.createElement("div", { className: "communicado-meta-rows" }, /* @__PURE__ */ React.createElement("div", { className: "communicado-element-summary", title: props.context.outerHTML }, /* @__PURE__ */ React.createElement("b", null, "element:"), " ", elementSummary(props.context)), componentName2 && /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("b", null, "component:"), " ", componentName2, props.component?.key != null && /* @__PURE__ */ React.createElement("span", { className: "communicado-chip is-meta" }, 'key="', props.component.key, '"')), /* @__PURE__ */ React.createElement(SourceLine, { source: props.component?.source }), props.frozenView && !props.component && /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("b", null, "view:"), " \u2744 frozen capture (static \u2014 no live component data)")), props.error && /* @__PURE__ */ React.createElement("div", { className: "communicado-status-banner is-error" }, props.error), discardArmed && body.trim() && /* @__PURE__ */ React.createElement("div", { className: "communicado-status-banner is-info", role: "status" }, "Press Esc again to discard this comment."), /* @__PURE__ */ React.createElement("div", { style: { padding: "10px 12px" } }, askName && /* @__PURE__ */ React.createElement(
     "input",
@@ -802,7 +809,10 @@ function ComposerCard(props) {
       placeholder: "Your name (asked once, remembered here)",
       value: authorName,
       maxLength: 80,
-      onChange: (e) => setAuthorName(e.target.value)
+      onChange: (e) => {
+        setAuthorName(e.target.value);
+        saveAuthor(e.target.value.trim());
+      }
     }
   ), /* @__PURE__ */ React.createElement(
     "textarea",
@@ -2337,15 +2347,36 @@ function computePinViews(threads, anchors, root, opts) {
     }
     if (opts.onlyInView && (box.y + box.h < 0 || box.y > vh || box.x + box.w < 0 || box.x > vw)) continue;
     const status = t.target.kind === "region" ? "resolved" : pin?.status ?? "unanchored";
-    out.push({ thread: t, box, at: { x: 0, y: 0 }, status });
+    out.push({ thread: t, box, at: { x: 0, y: 0 }, status, el: pin?.el });
   }
   const slots = cascadeSlots(
-    out.map((v) => ({ x: v.box.x, y: v.box.y, region: v.thread.target.kind === "region" })),
+    out.map((v) => ({ ...pinCorner(v), region: v.thread.target.kind === "region" })),
     vw,
     vh
   );
   out.forEach((v, i) => v.at = slots[i] ?? { x: 2, y: 2 });
   return out;
+}
+var PIN_SIZE2 = 26;
+var CASCADE_DX = 4;
+var CASCADE_DY = 26;
+function clipRect(el) {
+  for (let p = el?.parentElement; p && p !== document.body; p = p.parentElement) {
+    const s = getComputedStyle(p);
+    if (/(auto|scroll|hidden|clip)/.test(s.overflowX + s.overflowY)) {
+      const r = p.getBoundingClientRect();
+      return { left: Math.max(r.left, 0), top: Math.max(r.top, 0) };
+    }
+  }
+  return { left: 0, top: 0 };
+}
+function pinCorner(v) {
+  if (v.thread.target.kind === "region") return { x: v.box.x, y: v.box.y };
+  const clip3 = clipRect(v.el ?? null);
+  const x = v.box.x - PIN_SIZE2;
+  const y = v.box.y - PIN_SIZE2;
+  if (x < clip3.left || y < clip3.top) return { x: v.box.x, y: v.box.y };
+  return { x: x + CASCADE_DX, y: y + CASCADE_DY };
 }
 function statusClasses(t, extra) {
   return [t.status !== "open" && `is-${t.status}`, ...extra].filter(Boolean).join(" ");
@@ -3271,9 +3302,8 @@ function CommunicadoLayer({ storyId, title, name, hotkeys, frozenView = true, do
   }, [composer, activeThread]);
   useEffect5(() => () => liftInert(inerted.current), []);
   const submitThread = useCallback5(
-    async (body, authorName) => {
+    async (body) => {
       if (!composer) return;
-      if (authorName) saveAuthor(authorName);
       const m = mountRef.current;
       const frozenPin = !!m && frozenRef.current?.kind === "freeze";
       const el = composer.target.kind === "pin" ? composer.element : null;
