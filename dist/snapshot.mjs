@@ -3,12 +3,12 @@ import {
   captureFrozenView,
   captureSnapshot,
   mountRecalledView,
-  sanitizeMountedView
-} from "./chunk-34JWE6UL.mjs";
+  sanitizeRecalledTree
+} from "./chunk-7QJRY5TN.mjs";
 export {
   captureFrozenSnapshot,
   captureFrozenView,
   captureSnapshot,
   mountRecalledView,
-  sanitizeMountedView
+  sanitizeRecalledTree
 };

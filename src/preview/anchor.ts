@@ -1,5 +1,5 @@
 /**
- * storybook-annotakit — anchor engine (ported from AnnotaKit, proven E2E).
+ * storybook-communicado — anchor engine (ported from Communicado, proven E2E).
  *
  * Capture a multi-signal anchor for a DOM element and re-resolve it after UI
  * changes. Resolution order (trust-but-verify):
@@ -7,13 +7,13 @@
  *                     fingerprint match) + bbox IoU ≥ 0.3 (same viewport width)
  *   2. textQuote    — canvas text-node walk, occurrence disambiguation
  *   3. fingerprint  — attr match (textless elements)
- *   4. none         — orphan (pin renders at stored fragment bbox)
+ *   4. none         — unanchored (pin renders at stored fragment bbox)
  */
 
 import { finder } from '@medv/finder';
 import type { AnchorSelector, BBox, ElementFingerprint, TargetContext, TextQuote } from '../shared/types';
 
-export const OVERLAY_ATTR = 'data-annota-overlay';
+export const OVERLAY_ATTR = 'data-communicado-overlay';
 
 const FINGERPRINT_ATTRS = [
   'aria-label',
@@ -293,7 +293,7 @@ export interface AnchorLike {
 
 export interface AnchorResolution {
   element: HTMLElement | null;
-  status: 'resolved' | 'approx' | 'orphan';
+  status: 'resolved' | 'approx' | 'unanchored';
   strategy: 'css' | 'text' | 'attr' | 'none';
 }
 
@@ -330,7 +330,7 @@ function withinOverlay(el: Element): boolean {
  *  pass to the story clone's copy — the pin visibly jumps to the wrong
  *  element while frozen/recalled, and after thaw the same steal happens
  *  against the live root (menu/tooltip labels collide with the story's own
- *  buttons constantly), silently violating the documented live-orphan
+ *  buttons constantly), silently violating the documented live-unanchored
  *  contract. The gate mirrors scoreCandidate's rule: same capture viewport
  *  width → the candidate's bbox must agree (IoU ≥ threshold); a DIFFERENT
  *  width means a responsive relayout moved every box, so the text evidence
@@ -450,7 +450,7 @@ function findByFingerprint(ann: AnchorLike, root: HTMLElement): HTMLElement | nu
         // element being DELETED while a surviving sibling carries matching
         // text used to re-anchor SILENTLY onto the neighbor ('approx' renders
         // identically to a healthy pin). With the gate, a genuine deletion
-        // falls through to the honest orphan instead. (The walk goes UP from
+        // falls through to the honest unanchored instead. (The walk goes UP from
         // the text's owner, never ACROSS — it cannot return the original
         // element, so this rung never legitimately served rerender-survival;
         // the gate makes it stop lying about it. A cross-walk is the
@@ -477,7 +477,7 @@ export function resolveAnchor(ann: AnchorLike, root: HTMLElement): AnchorResolut
   }
   // v0.6.13 (S9/DD-18c): the textQuote answer is GATED (bbox agreement at the
   // same capture viewport width) — an out-of-place text match falls through to
-  // the fingerprint pass, then orphan, so resolveAll's secondary pass (the
+  // the fingerprint pass, then unanchored, so resolveAll's secondary pass (the
   // frozen container, where a portal pin's own text lives) can take over.
   const byText = findByTextQuote(ann, root);
   if (byText && textQuoteGate(bboxOf(byText, root), ann.bbox, rootWidth(root), ann.captureViewportWidth)) {
@@ -485,5 +485,5 @@ export function resolveAnchor(ann: AnchorLike, root: HTMLElement): AnchorResolut
   }
   const byAttr = findByFingerprint(ann, root);
   if (byAttr) return { element: byAttr, status: 'approx', strategy: 'attr' };
-  return { element: null, status: 'orphan', strategy: 'none' };
+  return { element: null, status: 'unanchored', strategy: 'none' };
 }

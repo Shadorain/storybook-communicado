@@ -10,7 +10,7 @@ import {
   resolveAnchor,
   textQuoteGate,
   tokenJaccard
-} from "./chunk-54KKMA3X.mjs";
+} from "./chunk-ZOZ62SG3.mjs";
 export {
   OVERLAY_ATTR,
   bboxOf,

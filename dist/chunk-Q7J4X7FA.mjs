@@ -1,5 +1,5 @@
 // src/preview/hittest.ts
-var OVERLAY_SEL = "[data-annota-overlay]";
+var OVERLAY_SEL = "[data-communicado-overlay]";
 function defaultGetRect(el) {
   const r = el.getBoundingClientRect();
   return { x: r.left, y: r.top, w: r.width, h: r.height };

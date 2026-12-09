@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
  * ModalHost — a deliberately STANDARD modal implementation (focus trap +
  * outside-click close + Escape close, the radix/headlessui pattern) for
  * exercising review flows against modal-type components: pinning elements
- * inside an open modal, typing in the annotakit composer while a trap is
+ * inside an open modal, typing in the communicado composer while a trap is
  * active, and backdrop-click behavior. No portal on purpose — the story
  * canvas keeps the DOM inspectable.
  */
@@ -35,7 +35,7 @@ export function ModalHost() {
     <div style={{ fontFamily: 'system-ui', padding: 24, display: 'grid', gap: 12, justifyItems: 'start' }}>
       <h3 style={{ margin: 0 }}>Settings — account section</h3>
       <p style={{ margin: 0, color: '#555', maxWidth: 480 }}>
-        Open the dialog, then arm the annotakit pin (⌥C) and try to pin the <b>plan badge</b> or the input inside
+        Open the dialog, then arm the communicado pin (⌥C) and try to pin the <b>plan badge</b> or the input inside
         the modal. Watch where your keyboard input actually lands.
       </p>
       <button

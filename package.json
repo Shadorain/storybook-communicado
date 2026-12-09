@@ -1,24 +1,20 @@
 {
-  "name": "storybook-annotakit",
-  "version": "0.6.16",
-  "description": "AnnotaKit, reborn inside Storybook: zero-setup pin comments on live stories with React component awareness. Dev-server-embedded store, lean agent digests, GitHub issue publishing.",
+  "name": "storybook-communicado",
+  "version": "0.1.0",
+  "description": "Storybook addon for leaving notes on live stories, pinned to elements or whole stories, with a local HTTP API for coding agents.",
   "license": "MIT",
-  "author": "melodietexoss",
-  "repository": "https://github.com/melodietexoss/storybook-annotakit",
+  "author": "Shadorain",
+  "repository": "https://github.com/Shadorain/storybook-communicado",
   "main": "./preset.js",
   "engines": {
-    "node": ">=20"
+    "node": ">=22.5"
   },
   "files": [
     "dist",
     "AGENTS.md",
     "preset.js",
     "README.md",
-    "LICENSE",
-    "scripts/bake-static-threads.mjs",
-    "scripts/serve-static.py",
-    "scripts/heal-mirrors.mjs",
-    "scripts/detach-run.py"
+    "LICENSE"
   ],
   "keywords": [
     "storybook",
@@ -27,9 +23,7 @@
     "annotation",
     "comments",
     "feedback",
-    "ui-review",
-    "agent",
-    "design-review"
+    "agent"
   ],
   "peerDependencies": {
     "storybook": ">=9.1.16",
@@ -50,6 +44,6 @@
   "scripts": {
     "build": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\" && tsup",
     "typecheck": "tsc --noEmit",
-    "release-check": "node scripts/release-check.mjs"
+    "test": "node scripts/s6-unit-test.mjs && node scripts/routes-test.mjs"
   }
 }

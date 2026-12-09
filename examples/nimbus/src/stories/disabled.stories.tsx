@@ -14,5 +14,5 @@ export const GreyedStory: StoryObj<typeof DisabledKit> = {};
  *  (⌥I, toolbar button, freeze command) must be refused/hidden while the
  *  base pin/region flow stays fully functional. */
 export const GreyedNoFrozenView: StoryObj<typeof DisabledKit> = {
-  parameters: { annotakit: { frozenView: false } },
+  parameters: { communicado: { frozenView: false } },
 };

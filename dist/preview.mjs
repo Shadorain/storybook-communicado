@@ -1,21 +1,12 @@
 import {
-  applyRecallScroll,
-  shouldApplyRecall
-} from "./chunk-624TCCP6.mjs";
-import {
-  captureFrozenSnapshot,
-  captureFrozenView,
-  captureSnapshot,
-  mountRecalledView
-} from "./chunk-34JWE6UL.mjs";
-import {
   captureAnchor,
   resolveAnchor
-} from "./chunk-54KKMA3X.mjs";
+} from "./chunk-ZOZ62SG3.mjs";
 import {
   API_BASE,
   FOCUS_THREAD,
   LAYER_STATE,
+  MAX_BODY_CHARS,
   RECALL_THREAD,
   THREADS_CHANGED,
   THREAD_FOCUSED,
@@ -25,14 +16,7 @@ import {
   UI_COMMAND,
   UI_STATE,
   probeMode
-} from "./chunk-JPCSIDTT.mjs";
-import {
-  getGhLinkedStaticStore
-} from "./chunk-3MAABR6H.mjs";
-import {
-  MAX_BODY_CHARS,
-  elementSummary
-} from "./chunk-56EMSXTR.mjs";
+} from "./chunk-QOSUZIFN.mjs";
 import {
   DEFAULT_HOTKEYS,
   altMatches,
@@ -40,15 +24,25 @@ import {
   hotkeyMatches,
   isTypingTarget,
   parseHotkey
-} from "./chunk-RIIVYBJP.mjs";
+} from "./chunk-S7CDBWGW.mjs";
 import {
   GreyedGate,
   hitTest,
   isPinnableTarget
-} from "./chunk-5NAI4TQG.mjs";
+} from "./chunk-Q7J4X7FA.mjs";
 import {
   cascadeSlots
 } from "./chunk-4SSIEFRK.mjs";
+import {
+  applyRecallScroll,
+  shouldApplyRecall
+} from "./chunk-624TCCP6.mjs";
+import {
+  captureFrozenSnapshot,
+  captureFrozenView,
+  captureSnapshot,
+  mountRecalledView
+} from "./chunk-7QJRY5TN.mjs";
 
 // src/preview/index.ts
 import React2 from "react";
@@ -292,7 +286,7 @@ function inspectComponent(el) {
   }
 }
 function inspectComponentRaw(el) {
-  if (el.closest?.("[data-annota-frozen]")) return null;
+  if (el.closest?.("[data-communicado-frozen]")) return null;
   let fiber = closestFiber(el);
   if (!fiber) fiber = react18Fallback(el);
   if (!fiber) return null;
@@ -390,10 +384,10 @@ async function json(res) {
   try {
     body = text ? JSON.parse(text) : null;
   } catch {
-    throw new Error(`annotakit: non-JSON response (${res.status})`);
+    throw new Error(`communicado: non-JSON response (${res.status})`);
   }
   if (!res.ok) {
-    const message = body && typeof body === "object" && "error" in body ? String(body.error) : `annotakit: HTTP ${res.status}`;
+    const message = body && typeof body === "object" && "error" in body ? String(body.error) : `communicado: HTTP ${res.status}`;
     throw new Error(message);
   }
   return body;
@@ -402,13 +396,13 @@ function asThreadsEnvelope(body) {
   if (body && typeof body === "object" && Array.isArray(body.threads)) {
     return body.threads;
   }
-  throw new Error("annotakit: malformed threads envelope (expected {threads: []})");
+  throw new Error("communicado: malformed threads envelope (expected {threads: []})");
 }
 function asThread(body, what) {
   if (body && typeof body === "object" && typeof body.id === "string") {
     return body;
   }
-  throw new Error(`annotakit: malformed ${what} response (expected a thread document)`);
+  throw new Error(`communicado: malformed ${what} response (expected a thread document)`);
 }
 async function getThreads(storyId) {
   const url = storyId ? `${API_BASE}/threads?storyId=${encodeURIComponent(storyId)}` : `${API_BASE}/threads`;
@@ -472,7 +466,7 @@ async function getSnapshot(threadId) {
 
 // src/preview/styles.ts
 var OVERLAY_CSS = `
-.annota-root {
+.communicado-root {
   position: fixed;
   inset: 0;
   z-index: 2147483000;
@@ -481,19 +475,19 @@ var OVERLAY_CSS = `
   font-size: 13px;
   line-height: 1.45;
   color: #1f2430;
-  --annota-accent: #4f46e5;
-  --annota-danger: #dc2626;
-  --annota-ok: #16a34a;
-  --annota-warn: #d97706;
+  --communicado-accent: #4f46e5;
+  --communicado-danger: #dc2626;
+  --communicado-ok: #16a34a;
+  --communicado-warn: #d97706;
 }
-.annota-root * { box-sizing: border-box; }
-.annota-root button, .annota-root textarea, .annota-root input {
+.communicado-root * { box-sizing: border-box; }
+.communicado-root button, .communicado-root textarea, .communicado-root input {
   font: inherit;
   color: inherit;
 }
 
 /* ---------- z-stack (v0.6.3): pins NEVER lose to overlays ----------
- * Inside .annota-root's stacking context the rule is explicit:
+ * Inside .communicado-root's stacking context the rule is explicit:
  *   10 = transient passive overlays (capture hint, toast) \u2014 pointer-events
  *        none (toast: none on the container, auto on its dismiss button),
  *        so they can neither hide nor swallow a pin
@@ -503,7 +497,7 @@ var OVERLAY_CSS = `
  *        while open (v0.6.14: the frozen PILL is gone \u2014 hints are transient) */
 
 /* ---------- pin markers ---------- */
-.annota-pin {
+.communicado-pin {
   position: fixed;
   z-index: 20;
   pointer-events: auto;
@@ -511,7 +505,7 @@ var OVERLAY_CSS = `
   height: 22px;
   padding: 0 5px;
   border-radius: 999px;
-  background: var(--annota-accent);
+  background: var(--communicado-accent);
   color: #fff;
   font-size: 11px;
   font-weight: 700;
@@ -523,45 +517,45 @@ var OVERLAY_CSS = `
   user-select: none;
   transition: transform .1s ease;
 }
-.annota-pin:hover { transform: scale(1.15); }
-.annota-pin.is-resolved { background: #94a3b8; }
-.annota-pin.is-fixed { background: #2563eb; box-shadow: 0 0 0 3px rgba(37,99,235,.25); }
+.communicado-pin:hover { transform: scale(1.15); }
+.communicado-pin.is-resolved { background: #94a3b8; }
+.communicado-pin.is-fixed { background: #2563eb; box-shadow: 0 0 0 3px rgba(37,99,235,.25); }
 /* v0.6.11 (S7-A): rejected = the fix was NOT accepted \u2014 red, distinct from
  * open (amber default) and fixed (blue). */
-.annota-pin.is-rejected { background: #dc2626; box-shadow: 0 0 0 3px rgba(220,38,38,.25); }
-.annota-pin.is-orphan { background: #fff; color: #94a3b8; border-style: dashed; }
-.annota-pin.is-active { outline: 2px solid var(--annota-accent); outline-offset: 2px; }
+.communicado-pin.is-rejected { background: #dc2626; box-shadow: 0 0 0 3px rgba(220,38,38,.25); }
+.communicado-pin.is-unanchored { background: #fff; color: #94a3b8; border-style: dashed; }
+.communicado-pin.is-active { outline: 2px solid var(--communicado-accent); outline-offset: 2px; }
 
 /* ---------- region outlines ---------- */
-.annota-region {
+.communicado-region {
   position: fixed;
   z-index: 20;
   pointer-events: auto;
-  border: 2px dashed var(--annota-accent);
+  border: 2px dashed var(--communicado-accent);
   background: rgba(79, 70, 229, .06);
   border-radius: 4px;
   cursor: pointer;
 }
-.annota-region.is-resolved { border-color: #94a3b8; background: rgba(148,163,184,.06); }
-.annota-region.is-fixed { border-color: #2563eb; background: rgba(37,99,235,.08); }
-.annota-region.is-rejected { border-color: #dc2626; background: rgba(220,38,38,.08); }
-.annota-region .annota-region-tag {
+.communicado-region.is-resolved { border-color: #94a3b8; background: rgba(148,163,184,.06); }
+.communicado-region.is-fixed { border-color: #2563eb; background: rgba(37,99,235,.08); }
+.communicado-region.is-rejected { border-color: #dc2626; background: rgba(220,38,38,.08); }
+.communicado-region .communicado-region-tag {
   position: absolute;
   top: -20px;
   left: -2px;
-  background: var(--annota-accent);
+  background: var(--communicado-accent);
   color: #fff;
   font-size: 11px;
   font-weight: 700;
   padding: 1px 7px;
   border-radius: 999px;
 }
-.annota-region.is-resolved .annota-region-tag { background: #94a3b8; }
-.annota-region.is-fixed .annota-region-tag { background: #2563eb; }
-.annota-region.is-rejected .annota-region-tag { background: #dc2626; }
+.communicado-region.is-resolved .communicado-region-tag { background: #94a3b8; }
+.communicado-region.is-fixed .communicado-region-tag { background: #2563eb; }
+.communicado-region.is-rejected .communicado-region-tag { background: #dc2626; }
 
 /* ---------- capture mode ---------- */
-.annota-capture-hint {
+.communicado-capture-hint {
   position: fixed;
   z-index: 10;
   top: 10px;
@@ -578,32 +572,32 @@ var OVERLAY_CSS = `
 }
 
 /* v0.6.14 (user directive "no sticky elements on the DOM surface",
-   2026-10-19): .annota-frozen-pill DELETED \u2014 the persistent frozen/recall
+   2026-10-19): .communicado-frozen-pill DELETED \u2014 the persistent frozen/recall
    pill annoyed in live use (same class as the earlier "dev only" badge).
    Freeze/recall entry announces via the transient capture-hint above; the
    steady-state canvas carries only pins/regions/cards. */
-.annota-hover-box {
+.communicado-hover-box {
   position: fixed;
   z-index: 10;
-  border: 2px solid var(--annota-accent);
+  border: 2px solid var(--communicado-accent);
   background: rgba(79, 70, 229, .12);
   border-radius: 3px;
   pointer-events: none;
 }
-body.annota-cursor * { cursor: crosshair !important; }
+body.communicado-cursor * { cursor: crosshair !important; }
 
 /* drag region */
-.annota-drag-rect {
+.communicado-drag-rect {
   position: fixed;
   z-index: 10;
-  border: 2px solid var(--annota-accent);
+  border: 2px solid var(--communicado-accent);
   background: rgba(79, 70, 229, .12);
   pointer-events: none;
   border-radius: 3px;
 }
 
 /* ---------- cards (composer / popover / thread card / help) ---------- */
-.annota-card {
+.communicado-card {
   position: fixed;
   z-index: 30;
   pointer-events: auto;
@@ -615,7 +609,7 @@ body.annota-cursor * { cursor: crosshair !important; }
   max-height: 60vh;
   overflow: auto;
 }
-.annota-card-header {
+.communicado-card-header {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -624,8 +618,8 @@ body.annota-cursor * { cursor: crosshair !important; }
   font-weight: 700;
   font-size: 12px;
 }
-.annota-card-header .annota-grow { flex: 1; }
-.annota-chip {
+.communicado-card-header .communicado-grow { flex: 1; }
+.communicado-chip {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -641,33 +635,32 @@ body.annota-cursor * { cursor: crosshair !important; }
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.annota-chip.is-component { background: #eef2ff; border-color: #c7d2fe; color: #3730a3; }
-.annota-chip.is-meta { background: #f8fafc; color: #64748b; }
-.annota-chip.is-gh { background: #ecfdf5; border-color: #a7f3d0; color: #047857; text-decoration: none; cursor: pointer; }
+.communicado-chip.is-component { background: #eef2ff; border-color: #c7d2fe; color: #3730a3; }
+.communicado-chip.is-meta { background: #f8fafc; color: #64748b; }
 
-.annota-meta-rows { padding: 8px 12px; border-bottom: 1px solid #eef0f4; }
-.annota-meta-rows div {
+.communicado-meta-rows { padding: 8px 12px; border-bottom: 1px solid #eef0f4; }
+.communicado-meta-rows div {
   font-size: 11px;
   color: #64748b;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.annota-meta-rows b { color: #334155; font-weight: 600; }
+.communicado-meta-rows b { color: #334155; font-weight: 600; }
 
-.annota-comment { padding: 8px 12px; border-bottom: 1px solid #f1f3f7; }
-.annota-comment .annota-comment-head {
+.communicado-comment { padding: 8px 12px; border-bottom: 1px solid #f1f3f7; }
+.communicado-comment .communicado-comment-head {
   font-size: 11px;
   color: #64748b;
   display: flex;
   gap: 6px;
   margin-bottom: 2px;
 }
-.annota-comment .annota-comment-head b { color: #1f2430; }
-.annota-comment p { margin: 0; white-space: pre-wrap; }
+.communicado-comment .communicado-comment-head b { color: #1f2430; }
+.communicado-comment p { margin: 0; white-space: pre-wrap; }
 
-.annota-reply-row { display: flex; gap: 6px; padding: 8px 12px; border-top: 1px solid #eef0f4; position: sticky; bottom: 0; background: #fff; border-radius: 0 0 10px 10px; }
-.annota-input, .annota-textarea {
+.communicado-reply-row { display: flex; gap: 6px; padding: 8px 12px; border-top: 1px solid #eef0f4; position: sticky; bottom: 0; background: #fff; border-radius: 0 0 10px 10px; }
+.communicado-input, .communicado-textarea {
   width: 100%;
   border: 1px solid #d7dbe3;
   border-radius: 7px;
@@ -675,10 +668,10 @@ body.annota-cursor * { cursor: crosshair !important; }
   background: #fff;
   outline: none;
 }
-.annota-textarea { min-height: 64px; resize: vertical; }
-.annota-input:focus, .annota-textarea:focus { border-color: var(--annota-accent); }
+.communicado-textarea { min-height: 64px; resize: vertical; }
+.communicado-input:focus, .communicado-textarea:focus { border-color: var(--communicado-accent); }
 
-.annota-btn {
+.communicado-btn {
   border: 1px solid #d7dbe3;
   background: #fff;
   border-radius: 7px;
@@ -689,30 +682,30 @@ body.annota-cursor * { cursor: crosshair !important; }
   color: #334155;
   white-space: nowrap;
 }
-.annota-btn:hover { background: #f8fafc; }
-.annota-btn.is-primary { background: var(--annota-accent); border-color: var(--annota-accent); color: #fff; }
-.annota-btn.is-primary:hover { filter: brightness(1.08); }
-.annota-btn.is-danger { color: var(--annota-danger); border-color: #fecaca; }
-.annota-btn.is-ok { color: var(--annota-ok); border-color: #bbf7d0; }
-.annota-btn.is-small { padding: 2px 8px; font-size: 11px; border-radius: 5px; }
-.annota-btn:disabled { opacity: .5; cursor: default; }
+.communicado-btn:hover { background: #f8fafc; }
+.communicado-btn.is-primary { background: var(--communicado-accent); border-color: var(--communicado-accent); color: #fff; }
+.communicado-btn.is-primary:hover { filter: brightness(1.08); }
+.communicado-btn.is-danger { color: var(--communicado-danger); border-color: #fecaca; }
+.communicado-btn.is-ok { color: var(--communicado-ok); border-color: #bbf7d0; }
+.communicado-btn.is-small { padding: 2px 8px; font-size: 11px; border-radius: 5px; }
+.communicado-btn:disabled { opacity: .5; cursor: default; }
 
-.annota-status-banner {
+.communicado-status-banner {
   padding: 8px 12px;
   font-size: 11.5px;
   border-radius: 8px;
   margin: 8px 12px;
 }
-.annota-status-banner.is-error { background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; }
-.annota-status-banner.is-info { background: #f0f9ff; color: #075985; border: 1px solid #bae6fd; }
+.communicado-status-banner.is-error { background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; }
+.communicado-status-banner.is-info { background: #f0f9ff; color: #075985; border: 1px solid #bae6fd; }
 
-/* v0.6.14: .annota-badge (the "dev only" bottom-right badge) DELETED with
+/* v0.6.14: .communicado-badge (the "dev only" bottom-right badge) DELETED with
    its last dead CSS \u2014 the badge itself stopped rendering in v0.6.9; the
    class had no remaining users. Same user directive: no sticky elements on
    the DOM surface. */
 
 /* rich one-line element identity (composer) \u2014 same string as the digest */
-.annota-element-summary {
+.communicado-element-summary {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 11px;
   color: #334155;
@@ -720,12 +713,12 @@ body.annota-cursor * { cursor: crosshair !important; }
   white-space: pre-wrap;
 }
 
-/* v0.6.11 (S7-B): drawer CSS DELETED with DrawerCard (.annota-drawer,
- * .annota-thread-row*, .annota-dot*) \u2014 the threads surface is the SB bottom
+/* v0.6.11 (S7-B): drawer CSS DELETED with DrawerCard (.communicado-drawer,
+ * .communicado-thread-row*, .communicado-dot*) \u2014 the threads surface is the SB bottom
  * panel now. */
 
 /* ---------- help ---------- */
-.annota-help {
+.communicado-help {
   position: fixed;
   z-index: 30;
   left: 50%;
@@ -734,10 +727,10 @@ body.annota-cursor * { cursor: crosshair !important; }
   width: 300px;
   pointer-events: auto;
 }
-.annota-help table { width: 100%; border-collapse: collapse; padding: 4px 12px 10px; }
-.annota-help td { padding: 3px 0; font-size: 12px; color: #475569; }
-.annota-help td:first-child { width: 72px; }
-.annota-kbd {
+.communicado-help table { width: 100%; border-collapse: collapse; padding: 4px 12px 10px; }
+.communicado-help td { padding: 3px 0; font-size: 12px; color: #475569; }
+.communicado-help td:first-child { width: 72px; }
+.communicado-kbd {
   display: inline-block;
   background: #f1f5f9;
   border: 1px solid #e2e8f0;
@@ -754,7 +747,7 @@ body.annota-cursor * { cursor: crosshair !important; }
  * z 10 = BELOW pins (pins are never covered); container is pointer-events
  * none so it never swallows canvas clicks \u2014 only its dismiss button is
  * interactive (children re-enable via their own pointer-events). */
-.annota-toast {
+.communicado-toast {
   position: fixed;
   z-index: 10;
   top: 12px;
@@ -773,28 +766,56 @@ body.annota-cursor * { cursor: crosshair !important; }
   max-width: 380px;
   box-shadow: 0 6px 22px rgba(15, 23, 42, .14);
 }
-.annota-toast .annota-btn { border: none; background: transparent; padding: 0 4px; cursor: pointer; color: inherit; pointer-events: auto; }
+.communicado-toast .communicado-btn { border: none; background: transparent; padding: 0 4px; cursor: pointer; color: inherit; pointer-events: auto; }
 
 /* ---------- flash highlight (target element in the STORY dom) ---------- */
-@keyframes annota-flash {
+@keyframes communicado-flash {
   0% { box-shadow: 0 0 0 0 rgba(79, 70, 229, .55); }
   25% { box-shadow: 0 0 0 5px rgba(79, 70, 229, .35), 0 0 22px 4px rgba(79, 70, 229, .3); }
   100% { box-shadow: 0 0 0 14px rgba(79, 70, 229, 0), 0 0 40px 12px rgba(79, 70, 229, 0); }
 }
-[data-annota-flash] { animation: annota-flash 1.5s cubic-bezier(.16,.84,.44,1) 2 !important; }
+[data-communicado-flash] { animation: communicado-flash 1.5s cubic-bezier(.16,.84,.44,1) 2 !important; }
 `;
 var injected = false;
 function injectOverlayCss() {
   if (injected || typeof document === "undefined") return;
-  if (document.getElementById("annota-overlay-style")) {
+  if (document.getElementById("communicado-overlay-style")) {
     injected = true;
     return;
   }
   const style = document.createElement("style");
-  style.id = "annota-overlay-style";
+  style.id = "communicado-overlay-style";
   style.textContent = OVERLAY_CSS;
   document.head.appendChild(style);
   injected = true;
+}
+
+// src/shared/describe.ts
+function clip(s, n) {
+  const t = s.trim();
+  return t.length > n ? `${t.slice(0, n)}\u2026` : t;
+}
+function elementSummary(ctx) {
+  if (!ctx || !ctx.tag) return "(unknown element)";
+  const parts = [ctx.tag];
+  if (ctx.id) parts.push(`#${ctx.id}`);
+  if (ctx.classes) {
+    const classes = ctx.classes.split(/\s+/).filter(Boolean).slice(0, 3);
+    if (classes.length) parts.push(classes.map((c) => `.${c}`).join(""));
+  }
+  if (ctx.nth && ctx.nth > 0) parts.push(`:nth(${ctx.nth})`);
+  const attrs = [];
+  if (ctx.testid) attrs.push(`testid=${ctx.testid}`);
+  if (ctx.name) attrs.push(`name=${ctx.name}`);
+  if (ctx.label) attrs.push(`label="${clip(ctx.label, 30)}"`);
+  if (ctx.placeholder) attrs.push(`placeholder="${clip(ctx.placeholder, 30)}"`);
+  if (ctx.alt) attrs.push(`alt="${clip(ctx.alt, 30)}"`);
+  if (ctx.value) attrs.push(`value="${clip(ctx.value, 30)}"`);
+  if (ctx.ariaLabel && !ctx.text) attrs.push(`aria-label="${clip(ctx.ariaLabel, 30)}"`);
+  if (attrs.length) parts.push(` [${attrs.join(" ")}]`);
+  const text = ctx.text ?? null;
+  if (text) parts.push(` "${clip(text.replace(/\s+/g, " "), 48)}"`);
+  return `<${parts.join("")}>`;
 }
 
 // src/preview/layer.tsx
@@ -806,8 +827,8 @@ async function correctComponent(raw) {
 function sbChannel() {
   return addons.getChannel();
 }
-var AUTHOR_KEY = "annotakit:author";
-var COMMENT_ORDER_KEY = "annotakit:commentOrder";
+var AUTHOR_KEY = "communicado:author";
+var COMMENT_ORDER_KEY = "communicado:commentOrder";
 function getAuthor() {
   try {
     return localStorage.getItem(AUTHOR_KEY) || "reviewer";
@@ -824,9 +845,8 @@ function storyRoot() {
 function clamp(v, min, max) {
   return Math.min(Math.max(v, min), max < min ? min : max);
 }
-function AnnotaLayer({ storyId, title, name, hotkeys, frozenView = true }) {
+function CommunicadoLayer({ storyId, title, name, hotkeys, frozenView = true }) {
   const [apiOk, setApiOk] = useState(null);
-  const [staticMode, setStaticMode] = useState(false);
   const [modeResolved, setModeResolved] = useState(false);
   const [threads, setThreads] = useState([]);
   const [anchors, setAnchors] = useState(/* @__PURE__ */ new Map());
@@ -869,7 +889,7 @@ function AnnotaLayer({ storyId, title, name, hotkeys, frozenView = true }) {
   useEffect(() => {
     const open = !!composer || !!activeThread;
     if (open && inertedRef.current.length === 0) {
-      const overlays = Array.from(document.querySelectorAll("[data-annota-overlay]"));
+      const overlays = Array.from(document.querySelectorAll("[data-communicado-overlay]"));
       const fm = frozenMountRef.current;
       const onPath = (el) => overlays.some((o) => o === el || el.contains(o)) || fm != null && (el === fm.container || el.contains(fm.container));
       const inerted = [];
@@ -888,7 +908,7 @@ function AnnotaLayer({ storyId, title, name, hotkeys, frozenView = true }) {
       walk(document.body);
       inertedRef.current = inerted;
       requestAnimationFrame(() => {
-        const focusable = document.querySelector(".annota-root .annota-textarea, .annota-root .annota-input") ?? document.querySelector(".annota-root .annota-btn, .annota-root button");
+        const focusable = document.querySelector(".communicado-root .communicado-textarea, .communicado-root .communicado-input") ?? document.querySelector(".communicado-root .communicado-btn, .communicado-root button");
         focusable?.focus();
       });
     } else if (!open && inertedRef.current.length > 0) {
@@ -916,8 +936,6 @@ function AnnotaLayer({ storyId, title, name, hotkeys, frozenView = true }) {
   useEffect(() => () => {
     if (hintTimer.current) window.clearTimeout(hintTimer.current);
   }, []);
-  const [storageError, setStorageError] = useState(null);
-  const dismissedStorageError = useRef(null);
   const draftBodyRef = useRef("");
   const discardArmedDocRef = useRef(false);
   const [tick, setTick] = useState(0);
@@ -949,7 +967,7 @@ function AnnotaLayer({ storyId, title, name, hotkeys, frozenView = true }) {
   }, []);
   const applyFrozenVeil = useCallback(() => {
     liftFrozenVeil();
-    const overlays = Array.from(document.querySelectorAll("[data-annota-overlay]"));
+    const overlays = Array.from(document.querySelectorAll("[data-communicado-overlay]"));
     const fm = frozenMountRef.current;
     const onPath = (el) => overlays.some((o) => o === el || el.contains(o)) || fm != null && (el === fm.container || el.contains(fm.container));
     const inerted = [];
@@ -972,7 +990,7 @@ function AnnotaLayer({ storyId, title, name, hotkeys, frozenView = true }) {
   const frozenCaptureRootFor = useCallback(
     (el) => {
       const fm = frozenMountRef.current;
-      if (fm && !el.closest("[data-annota-frozen-story]") && fm.container.contains(el)) return fm.container;
+      if (fm && !el.closest("[data-communicado-frozen-story]") && fm.container.contains(el)) return fm.container;
       return activeRoot();
     },
     [activeRoot]
@@ -989,7 +1007,7 @@ function AnnotaLayer({ storyId, title, name, hotkeys, frozenView = true }) {
       frozenMountRef.current = null;
       liftFrozenVeil();
       greyedGateRef.current?.invalidate();
-      document.body.classList.remove("annota-cursor");
+      document.body.classList.remove("communicado-cursor");
     };
   }, []);
   useEffect(() => {
@@ -1050,11 +1068,6 @@ function AnnotaLayer({ storyId, title, name, hotkeys, frozenView = true }) {
         (m) => {
           if (!alive) return;
           if (m === "dev") {
-            setStaticMode(false);
-            setApiOk(true);
-            setModeResolved(true);
-          } else if (m === "static") {
-            setStaticMode(true);
             setApiOk(true);
             setModeResolved(true);
           } else if (attempt < 4) {
@@ -1082,37 +1095,6 @@ function AnnotaLayer({ storyId, title, name, hotkeys, frozenView = true }) {
       alive = false;
     };
   }, []);
-  useEffect(() => {
-    if (!staticMode) return;
-    let alive = true;
-    let unsubStore;
-    let statusPoll;
-    void getGhLinkedStaticStore().then((store) => {
-      if (!alive) return;
-      dataRef.current = {
-        list: (s) => Promise.resolve(store.list(s)),
-        create: (input) => store.create(input),
-        comment: (id, body, author) => store.addComment(id, body, author),
-        patch: (t, who) => store.patch(t, { statusAuthor: who }),
-        // static builds keep snapshots OFF: 5MB localStorage quota, and the
-        // evidence URL (dev-server route) doesn't exist without the server.
-        snapshot: async () => void 0
-      };
-      unsubStore = store.subscribe(() => void refresh());
-      const readStatus = () => {
-        if (!alive) return;
-        setStorageError(store.info().lastStorageError ?? null);
-      };
-      readStatus();
-      statusPoll = window.setInterval(readStatus, 2e3);
-      void refresh();
-    });
-    return () => {
-      alive = false;
-      if (statusPoll) window.clearInterval(statusPoll);
-      unsubStore?.();
-    };
-  }, [staticMode, refresh]);
   const resolveAll = useCallback(() => {
     const fm = frozenMountRef.current;
     const primary = fm ? fm.storyClone : storyRoot();
@@ -1124,7 +1106,7 @@ function AnnotaLayer({ storyId, title, name, hotkeys, frozenView = true }) {
         continue;
       }
       let r = resolveAnchor(t.target, primary);
-      if (r.status === "orphan" && secondary) r = resolveAnchor(t.target, secondary);
+      if (r.status === "unanchored" && secondary) r = resolveAnchor(t.target, secondary);
       map.set(t.id, { el: r.element, status: r.status, strategy: r.strategy });
     }
     setAnchors(map);
@@ -1147,7 +1129,7 @@ function AnnotaLayer({ storyId, title, name, hotkeys, frozenView = true }) {
     const root = storyRoot();
     let timer;
     const obs = new MutationObserver((records) => {
-      if (records.length && records.every((r) => r.target.closest?.("[data-annota-overlay]"))) {
+      if (records.length && records.every((r) => r.target.closest?.("[data-communicado-overlay]"))) {
         return;
       }
       greyedGateRef.current?.invalidate();
@@ -1183,7 +1165,7 @@ function AnnotaLayer({ storyId, title, name, hotkeys, frozenView = true }) {
   const fixedCountMemo = threads.filter((t) => t.status === "fixed").length;
   const rejectedCountMemo = threads.filter((t) => t.status === "rejected").length;
   const anchorsResolved = anchors.size > 0 || threads.length === 0;
-  const orphanCountMemo = anchorsResolved ? threads.filter((t) => (anchors.get(t.id)?.status ?? "orphan") === "orphan").length : 0;
+  const unanchoredCountMemo = anchorsResolved ? threads.filter((t) => (anchors.get(t.id)?.status ?? "unanchored") === "unanchored").length : 0;
   useEffect(() => {
     const state = {
       apiOk,
@@ -1192,7 +1174,7 @@ function AnnotaLayer({ storyId, title, name, hotkeys, frozenView = true }) {
       open: openCountMemo,
       fixed: fixedCountMemo,
       rejected: rejectedCountMemo,
-      orphan: orphanCountMemo,
+      unanchored: unanchoredCountMemo,
       total: threads.length,
       frozen: !!frozen,
       // v0.6.10 (S6-D3d/D7): the ACTIVE hotkey map rides UI_STATE so the
@@ -1206,7 +1188,7 @@ function AnnotaLayer({ storyId, title, name, hotkeys, frozenView = true }) {
       sbChannel().emit(UI_STATE, state);
     } catch {
     }
-  }, [apiOk, visible, mode, openCountMemo, fixedCountMemo, rejectedCountMemo, orphanCountMemo, threads.length, frozen, hk, hotkeys, frozenView, anchors]);
+  }, [apiOk, visible, mode, openCountMemo, fixedCountMemo, rejectedCountMemo, unanchoredCountMemo, threads.length, frozen, hk, hotkeys, frozenView, anchors]);
   const focusThread = useCallback(
     (threadId) => {
       setActiveThread(threadId);
@@ -1214,8 +1196,8 @@ function AnnotaLayer({ storyId, title, name, hotkeys, frozenView = true }) {
       const el = pin?.el ?? null;
       if (el) {
         el.scrollIntoView({ block: "center", behavior: "smooth" });
-        el.setAttribute("data-annota-flash", "1");
-        window.setTimeout(() => el.removeAttribute("data-annota-flash"), 3400);
+        el.setAttribute("data-communicado-flash", "1");
+        window.setTimeout(() => el.removeAttribute("data-communicado-flash"), 3400);
         sbChannel().emit(THREAD_FOCUSED, threadId);
       }
     },
@@ -1225,15 +1207,15 @@ function AnnotaLayer({ storyId, title, name, hotkeys, frozenView = true }) {
     setMode(m);
     setComposer(null);
     setActiveThread(null);
-    if (m === "pin") document.body.classList.add("annota-cursor");
-    else document.body.classList.remove("annota-cursor");
+    if (m === "pin") document.body.classList.add("communicado-cursor");
+    else document.body.classList.remove("communicado-cursor");
   }, []);
   const exitMode = useCallback(() => {
     setMode("idle");
     setHoverBox(null);
     setDragRect(null);
     dragStart.current = null;
-    document.body.classList.remove("annota-cursor");
+    document.body.classList.remove("communicado-cursor");
   }, []);
   const exitFrozenView = useCallback(() => {
     frozenMountRef.current?.teardown();
@@ -1255,7 +1237,7 @@ function AnnotaLayer({ storyId, title, name, hotkeys, frozenView = true }) {
   }, [resolveAll, applyFrozenVeil, showHint, hk.pin, exitMode, hotkeys]);
   const toggleFreeze = useCallback(() => {
     if (frozenView === false) {
-      showHint("Frozen views are disabled for this story (parameters.annotakit.frozenView: false)");
+      showHint("Frozen views are disabled for this story (parameters.communicado.frozenView: false)");
       return;
     }
     if (composer) {
@@ -1267,7 +1249,7 @@ function AnnotaLayer({ storyId, title, name, hotkeys, frozenView = true }) {
       return;
     }
     if (apiOk === false) {
-      showHint("AnnotaKit has no store \u2014 run `storybook dev`, or bake the static build (see the Annotakit panel)");
+      showHint("Notes API unreachable \u2014 is `storybook dev` running?");
       return;
     }
     if (frozenMountRef.current) {
@@ -1321,7 +1303,7 @@ function AnnotaLayer({ storyId, title, name, hotkeys, frozenView = true }) {
         stale?.teardown();
         frozenMountRef.current = mountRecalledView(snap, storyRoot());
         const mount = frozenMountRef.current;
-        const scroller = mount.container.querySelector(":scope > [data-annota-frozen]") ?? mount.container;
+        const scroller = mount.container.querySelector(":scope > [data-communicado-frozen]") ?? mount.container;
         recallScrollRef.current = applyRecallScroll(snap, scroller, { x: window.scrollX, y: window.scrollY });
         applyFrozenVeil();
         mounted = true;
@@ -1350,10 +1332,10 @@ function AnnotaLayer({ storyId, title, name, hotkeys, frozenView = true }) {
     const id = frozen.threadId;
     const raf = requestAnimationFrame(() => {
       const el = anchors.get(id)?.el;
-      if (!el || !el.closest("[data-annota-frozen]")) return;
+      if (!el || !el.closest("[data-communicado-frozen]")) return;
       if (!recallScrollRef.current) el.scrollIntoView({ block: "center", behavior: "smooth" });
-      el.setAttribute("data-annota-flash", "1");
-      window.setTimeout(() => el.removeAttribute("data-annota-flash"), 3400);
+      el.setAttribute("data-communicado-flash", "1");
+      window.setTimeout(() => el.removeAttribute("data-communicado-flash"), 3400);
     });
     return () => cancelAnimationFrame(raf);
   }, [frozen, anchors]);
@@ -1370,7 +1352,7 @@ function AnnotaLayer({ storyId, title, name, hotkeys, frozenView = true }) {
       if (!cmd?.command) return;
       if (cmd.command === "pin" || cmd.command === "region") {
         if (apiOk === false) {
-          showHint("AnnotaKit has no store \u2014 run `storybook dev`, or bake the static build (see the Annotakit panel)");
+          showHint("Notes API unreachable \u2014 is `storybook dev` running?");
           return;
         }
         if (frozenRef.current?.kind === "recall") {
@@ -1442,7 +1424,7 @@ function AnnotaLayer({ storyId, title, name, hotkeys, frozenView = true }) {
       pDownRef.current = { x: e.clientX, y: e.clientY, t: Date.now(), pointerId: e.pointerId };
       if (mode !== "region") return;
       if (e.button !== 0) return;
-      if (e.target?.closest?.("[data-annota-overlay]")) return;
+      if (e.target?.closest?.("[data-communicado-overlay]")) return;
       e.preventDefault();
       if (!dragStart.current) dragStart.current = { x: e.clientX, y: e.clientY };
     };
@@ -1490,7 +1472,7 @@ function AnnotaLayer({ storyId, title, name, hotkeys, frozenView = true }) {
     };
     const onDown = (e) => {
       if (mode !== "region") return;
-      if (e.target?.closest?.("[data-annota-overlay]")) return;
+      if (e.target?.closest?.("[data-communicado-overlay]")) return;
       e.preventDefault();
       if (!dragStart.current) dragStart.current = { x: e.clientX, y: e.clientY };
     };
@@ -1575,12 +1557,12 @@ function AnnotaLayer({ storyId, title, name, hotkeys, frozenView = true }) {
         return;
       }
       if (altOf(hkPin)) {
-        if (apiOk === false) showHint("AnnotaKit has no store \u2014 run `storybook dev`, or bake the static build (see the Annotakit panel)");
+        if (apiOk === false) showHint("Notes API unreachable \u2014 is `storybook dev` running?");
         else if (frozenRef.current?.kind === "recall") showHint("This is the recalled past \u2014 Esc to return to the live view");
         else if (!composer) enterMode(mode === "pin" ? "idle" : "pin");
         else showHint("Submit or cancel the open comment first (Esc)");
       } else if (altOf(hkRegion)) {
-        if (apiOk === false) showHint("AnnotaKit has no store \u2014 run `storybook dev`, or bake the static build (see the Annotakit panel)");
+        if (apiOk === false) showHint("Notes API unreachable \u2014 is `storybook dev` running?");
         else if (frozenRef.current?.kind === "recall") showHint("This is the recalled past \u2014 Esc to return to the live view");
         else if (!composer) enterMode(mode === "region" ? "idle" : "region");
         else showHint("Submit or cancel the open comment first (Esc)");
@@ -1607,7 +1589,7 @@ function AnnotaLayer({ storyId, title, name, hotkeys, frozenView = true }) {
       try {
         const fm = frozenMountRef.current;
         const frozenPin = !!fm && frozenRef.current?.kind === "freeze";
-        const snap = staticMode ? null : frozenPin && fm ? captureFrozenSnapshot(fm, composer.target.kind === "pin" ? composer.element ?? null : null) : captureSnapshot(
+        const snap = frozenPin && fm ? captureFrozenSnapshot(fm, composer.target.kind === "pin" ? composer.element ?? null : null) : captureSnapshot(
           storyRoot(),
           composer.target.kind === "pin" ? composer.element ?? null : null
         );
@@ -1685,7 +1667,7 @@ function AnnotaLayer({ storyId, title, name, hotkeys, frozenView = true }) {
     const out = [];
     for (const t of threads) {
       if (soloId && t.id !== soloId) continue;
-      const pin = anchors.get(t.id) ?? { el: null, status: "orphan", strategy: "none" };
+      const pin = anchors.get(t.id) ?? { el: null, status: "unanchored", strategy: "none" };
       if (t.target.kind === "region") {
         const rootRect = activeRoot().getBoundingClientRect();
         const f = t.target.selector.fragment ?? t.target.bbox;
@@ -1704,7 +1686,7 @@ function AnnotaLayer({ storyId, title, name, hotkeys, frozenView = true }) {
       } else {
         const rootRect = activeRoot().getBoundingClientRect();
         const f = t.target.selector.fragment ?? t.target.bbox;
-        out.push({ thread: t, fixed: { x: rootRect.left + f.x, y: rootRect.top + f.y, w: f.w, h: f.h }, render: { x: 0, y: 0 }, status: "orphan" });
+        out.push({ thread: t, fixed: { x: rootRect.left + f.x, y: rootRect.top + f.y, w: f.w, h: f.h }, render: { x: 0, y: 0 }, status: "unanchored" });
       }
     }
     const slots = cascadeSlots(
@@ -1718,15 +1700,15 @@ function AnnotaLayer({ storyId, title, name, hotkeys, frozenView = true }) {
     return out;
   }, [threads, anchors, tick, frozen]);
   if (apiOk === false) {
-    return hint ? /* @__PURE__ */ React.createElement("div", { className: "annota-root" }, /* @__PURE__ */ React.createElement("div", { className: "annota-capture-hint", role: "status" }, hint)) : null;
+    return hint ? /* @__PURE__ */ React.createElement("div", { className: "communicado-root" }, /* @__PURE__ */ React.createElement("div", { className: "communicado-capture-hint", role: "status" }, hint)) : null;
   }
   const activeT = threads.find((t) => t.id === activeThread) ?? null;
-  return /* @__PURE__ */ React.createElement("div", { "data-annota-overlay": "1", className: "annota-root" }, visible && pinViews.map(
+  return /* @__PURE__ */ React.createElement("div", { "data-communicado-overlay": "1", className: "communicado-root" }, visible && pinViews.map(
     ({ thread, fixed, render, status }) => thread.target.kind === "region" ? /* @__PURE__ */ React.createElement(
       "div",
       {
         key: thread.id,
-        className: `annota-region${thread.status === "resolved" ? " is-resolved" : ""}${thread.status === "fixed" ? " is-fixed" : ""}${thread.status === "rejected" ? " is-rejected" : ""}${thread.id === activeThread ? " is-active" : ""}`,
+        className: `communicado-region${thread.status === "resolved" ? " is-resolved" : ""}${thread.status === "fixed" ? " is-fixed" : ""}${thread.status === "rejected" ? " is-rejected" : ""}${thread.id === activeThread ? " is-active" : ""}`,
         style: { left: clamp(fixed.x, 0, Math.max(window.innerWidth - fixed.w, 0)), top: clamp(fixed.y, 0, Math.max(window.innerHeight - fixed.h, 0)), width: fixed.w, height: fixed.h },
         onClick: () => setActiveThread(thread.id),
         onKeyDown: (e) => {
@@ -1740,17 +1722,17 @@ function AnnotaLayer({ storyId, title, name, hotkeys, frozenView = true }) {
         "aria-label": `Open region thread #${thread.number} (${thread.status})`,
         title: `#${thread.number} \u2014 Enter/Space opens`
       },
-      /* @__PURE__ */ React.createElement("span", { className: "annota-region-tag" }, "#", thread.number)
+      /* @__PURE__ */ React.createElement("span", { className: "communicado-region-tag" }, "#", thread.number)
     ) : /* @__PURE__ */ React.createElement(
       "div",
       {
         key: thread.id,
         className: [
-          "annota-pin",
+          "communicado-pin",
           thread.status === "resolved" ? "is-resolved" : "",
           thread.status === "fixed" ? "is-fixed" : "",
           thread.status === "rejected" ? "is-rejected" : "",
-          status === "orphan" ? "is-orphan" : "",
+          status === "unanchored" ? "is-unanchored" : "",
           thread.id === activeThread ? "is-active" : ""
         ].filter(Boolean).join(" "),
         style: {
@@ -1770,24 +1752,13 @@ function AnnotaLayer({ storyId, title, name, hotkeys, frozenView = true }) {
         tabIndex: 0,
         role: "button",
         "aria-label": `Open thread #${thread.number} (${thread.status})`,
-        title: `#${thread.number} \u2014 Enter/Space opens${status === "orphan" ? " (orphaned \u2014 element not found)" : ""}${thread.transient ? " \xB7 frozen capture" : ""}`
+        title: `#${thread.number} \u2014 Enter/Space opens${status === "unanchored" ? " (unanchored \u2014 element not found)" : ""}${thread.transient ? " \xB7 frozen capture" : ""}`
       },
       thread.number
     )
-  ), hint && /* @__PURE__ */ React.createElement("div", { className: "annota-capture-hint", role: "status" }, hint), staticMode && storageError && storageError !== dismissedStorageError.current && /* @__PURE__ */ React.createElement("div", { className: "annota-toast is-error", role: "alert" }, "\u26A0 ", storageError, /* @__PURE__ */ React.createElement(
-    "button",
-    {
-      className: "annota-btn is-small",
-      onClick: () => {
-        dismissedStorageError.current = storageError;
-        setStorageError(null);
-      }
-    },
-    "\u2715"
-  )), hoverBox && /* @__PURE__ */ React.createElement("div", { className: "annota-hover-box", style: { left: hoverBox.x, top: hoverBox.y, width: hoverBox.w, height: hoverBox.h } }), dragRect && /* @__PURE__ */ React.createElement("div", { className: "annota-drag-rect", style: { left: dragRect.x, top: dragRect.y, width: dragRect.w, height: dragRect.h } }), error && !composer && /* @__PURE__ */ React.createElement("div", { className: "annota-toast is-error", role: "alert" }, error, /* @__PURE__ */ React.createElement("button", { className: "annota-btn is-small", onClick: () => setError(null) }, "\u2715")), composer && /* @__PURE__ */ React.createElement(
+  ), hint && /* @__PURE__ */ React.createElement("div", { className: "communicado-capture-hint", role: "status" }, hint), hoverBox && /* @__PURE__ */ React.createElement("div", { className: "communicado-hover-box", style: { left: hoverBox.x, top: hoverBox.y, width: hoverBox.w, height: hoverBox.h } }), dragRect && /* @__PURE__ */ React.createElement("div", { className: "communicado-drag-rect", style: { left: dragRect.x, top: dragRect.y, width: dragRect.w, height: dragRect.h } }), error && !composer && /* @__PURE__ */ React.createElement("div", { className: "communicado-toast is-error", role: "alert" }, error, /* @__PURE__ */ React.createElement("button", { className: "communicado-btn is-small", onClick: () => setError(null) }, "\u2715")), composer && /* @__PURE__ */ React.createElement(
     ComposerCard,
     {
-      storageWarning: staticMode && storageError ? storageError : null,
       x: composer.x,
       y: composer.y,
       busy,
@@ -1848,10 +1819,10 @@ function ComposerCard(props) {
   const [discardArmed, setDiscardArmed] = React.useState(false);
   const { ref, style } = useClampedPosition(props.x, props.y);
   const summary = elementSummary(props.context);
-  return /* @__PURE__ */ React.createElement("div", { ref, className: "annota-card annota-composer", style }, /* @__PURE__ */ React.createElement("div", { className: "annota-card-header" }, /* @__PURE__ */ React.createElement("span", { className: "annota-grow" }, "New comment"), /* @__PURE__ */ React.createElement("span", { className: "annota-chip is-meta" }, "<", props.context.tag, ">")), /* @__PURE__ */ React.createElement("div", { className: "annota-meta-rows" }, /* @__PURE__ */ React.createElement("div", { className: "annota-element-summary", title: props.context.outerHTML }, /* @__PURE__ */ React.createElement("b", null, "element:"), " ", summary), props.component && prettyName(props.component.name) && /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("b", null, "component:"), " ", prettyName(props.component.name), props.component.key != null && /* @__PURE__ */ React.createElement("span", { className: "annota-chip is-meta" }, 'key="', props.component.key, '"')), props.component?.source && /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("b", null, "jsx:"), " ", props.component.source.file, props.component.source.line ? `:${props.component.source.line}` : ""), props.frozenView && !props.component && /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("b", null, "view:"), " \u2744 frozen capture (static \u2014 no live component data)")), props.error && /* @__PURE__ */ React.createElement("div", { className: "annota-status-banner is-error" }, props.error), props.storageWarning && /* @__PURE__ */ React.createElement("div", { className: "annota-status-banner is-error", role: "alert" }, props.storageWarning), discardArmed && body.trim() && /* @__PURE__ */ React.createElement("div", { className: "annota-status-banner is-info", role: "status" }, "Press Esc again to discard this comment."), /* @__PURE__ */ React.createElement("div", { style: { padding: "10px 12px" } }, /* @__PURE__ */ React.createElement(
+  return /* @__PURE__ */ React.createElement("div", { ref, className: "communicado-card communicado-composer", style }, /* @__PURE__ */ React.createElement("div", { className: "communicado-card-header" }, /* @__PURE__ */ React.createElement("span", { className: "communicado-grow" }, "New comment"), /* @__PURE__ */ React.createElement("span", { className: "communicado-chip is-meta" }, "<", props.context.tag, ">")), /* @__PURE__ */ React.createElement("div", { className: "communicado-meta-rows" }, /* @__PURE__ */ React.createElement("div", { className: "communicado-element-summary", title: props.context.outerHTML }, /* @__PURE__ */ React.createElement("b", null, "element:"), " ", summary), props.component && prettyName(props.component.name) && /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("b", null, "component:"), " ", prettyName(props.component.name), props.component.key != null && /* @__PURE__ */ React.createElement("span", { className: "communicado-chip is-meta" }, 'key="', props.component.key, '"')), props.component?.source && /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("b", null, "jsx:"), " ", props.component.source.file, props.component.source.line ? `:${props.component.source.line}` : ""), props.frozenView && !props.component && /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("b", null, "view:"), " \u2744 frozen capture (static \u2014 no live component data)")), props.error && /* @__PURE__ */ React.createElement("div", { className: "communicado-status-banner is-error" }, props.error), discardArmed && body.trim() && /* @__PURE__ */ React.createElement("div", { className: "communicado-status-banner is-info", role: "status" }, "Press Esc again to discard this comment."), /* @__PURE__ */ React.createElement("div", { style: { padding: "10px 12px" } }, /* @__PURE__ */ React.createElement(
     "textarea",
     {
-      className: "annota-textarea",
+      className: "communicado-textarea",
       autoFocus: true,
       placeholder: "What's wrong here? (\u2318/Ctrl+Enter to pin)",
       value: body,
@@ -1876,7 +1847,7 @@ function ComposerCard(props) {
         }
       }
     }
-  ), body.length > MAX_BODY_CHARS - 2e3 && /* @__PURE__ */ React.createElement("div", { className: "annota-status-banner is-info", style: { marginTop: 4 } }, MAX_BODY_CHARS - body.length, " characters left (bodies are capped to keep mirrors safe)")), /* @__PURE__ */ React.createElement("div", { className: "annota-reply-row" }, /* @__PURE__ */ React.createElement("span", { style: { flex: 1 } }), /* @__PURE__ */ React.createElement("button", { className: "annota-btn", onClick: props.onCancel }, "Cancel"), /* @__PURE__ */ React.createElement("button", { className: "annota-btn is-primary", disabled: !body.trim() || body.length > MAX_BODY_CHARS || props.busy, onClick: () => props.onSubmit(body) }, "Pin it")));
+  ), body.length > MAX_BODY_CHARS - 2e3 && /* @__PURE__ */ React.createElement("div", { className: "communicado-status-banner is-info", style: { marginTop: 4 } }, MAX_BODY_CHARS - body.length, " characters left")), /* @__PURE__ */ React.createElement("div", { className: "communicado-reply-row" }, /* @__PURE__ */ React.createElement("span", { style: { flex: 1 } }), /* @__PURE__ */ React.createElement("button", { className: "communicado-btn", onClick: props.onCancel }, "Cancel"), /* @__PURE__ */ React.createElement("button", { className: "communicado-btn is-primary", disabled: !body.trim() || body.length > MAX_BODY_CHARS || props.busy, onClick: () => props.onSubmit(body) }, "Pin it")));
 }
 function ThreadCard(props) {
   const [replyBody, setReplyBody] = React.useState("");
@@ -1907,36 +1878,25 @@ function ThreadCard(props) {
     prevCountRef.current = t.comments.length;
     if (grew && newestFirst && ref.current) ref.current.scrollTop = 0;
   }, [t.comments.length, newestFirst, ref]);
-  return /* @__PURE__ */ React.createElement("div", { ref, className: "annota-card", style }, /* @__PURE__ */ React.createElement("div", { className: "annota-card-header" }, /* @__PURE__ */ React.createElement("span", { className: "annota-grow" }, "#", t.number, " ", t.status === "open" ? "" : t.status === "fixed" ? "(fixed \u2014 awaiting your review)" : t.status === "rejected" ? "(rejected \u2014 re-work expected)" : "(resolved)"), t.gh?.url && /* @__PURE__ */ React.createElement(
-    "a",
-    {
-      className: "annota-chip is-gh",
-      href: t.gh.url,
-      target: "_blank",
-      rel: "noreferrer",
-      title: `GitHub issue #${t.gh.issue} \u2014 lifecycle + replies mirror both ways`
-    },
-    "\u2934 #",
-    t.gh.issue
-  ), comp?.name && prettyName(comp.name) && /* @__PURE__ */ React.createElement("span", { className: "annota-chip is-component" }, prettyName(comp.name)), t.transient && /* @__PURE__ */ React.createElement(
+  return /* @__PURE__ */ React.createElement("div", { ref, className: "communicado-card", style }, /* @__PURE__ */ React.createElement("div", { className: "communicado-card-header" }, /* @__PURE__ */ React.createElement("span", { className: "communicado-grow" }, "#", t.number, " ", t.status === "open" ? "" : t.status === "fixed" ? "(fixed \u2014 awaiting your review)" : t.status === "rejected" ? "(rejected \u2014 re-work expected)" : "(resolved)"), comp?.name && prettyName(comp.name) && /* @__PURE__ */ React.createElement("span", { className: "communicado-chip is-component" }, prettyName(comp.name)), t.transient && /* @__PURE__ */ React.createElement(
     "span",
     {
-      className: "annota-chip is-meta",
+      className: "communicado-chip is-meta",
       title: "Pinned inside a frozen view \u2014 the stored snapshot is the exact state; use the panel's view action to recall it"
     },
     "\u2744 frozen"
   ), /* @__PURE__ */ React.createElement(
     "button",
     {
-      className: "annota-btn is-small",
+      className: "communicado-btn is-small",
       onClick: toggleCommentOrder,
       title: newestFirst ? "Comments: newest first (latest reply on top) \u2014 click for oldest first (chat order)" : "Comments: oldest first (chat order) \u2014 click for newest first (latest reply on top)"
     },
     newestFirst ? "\u21C5 latest" : "\u21C5 oldest"
-  ), /* @__PURE__ */ React.createElement("button", { className: "annota-btn is-small", onClick: props.onClose }, "\u2715")), /* @__PURE__ */ React.createElement("div", { className: "annota-meta-rows" }, t.story.importPath && /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("b", null, "story:"), " ", t.story.title, "/", t.story.name, " \u2014 ", t.story.importPath), comp?.source && /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("b", null, "jsx:"), " ", comp.source.file, comp.source.line ? `:${comp.source.line}` : ""), comp && comp.chain?.length > 1 && /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("b", null, "chain:"), " ", comp.chain.slice(0, 5).filter((n) => Boolean(prettyName(n))).join(" > ")), t.target.selector.cssSelector && /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("b", null, "selector:"), " ", t.target.selector.cssSelector)), (newestFirst ? [...t.comments].reverse() : t.comments).map((c) => /* @__PURE__ */ React.createElement("div", { key: c.id, className: "annota-comment" }, /* @__PURE__ */ React.createElement("div", { className: "annota-comment-head" }, /* @__PURE__ */ React.createElement("b", null, c.author, c.source === "github" ? " \xB7 from GitHub" : ""), /* @__PURE__ */ React.createElement("span", null, c.createdAt.slice(0, 16).replace("T", " "))), /* @__PURE__ */ React.createElement("p", null, c.body))), props.error && /* @__PURE__ */ React.createElement("div", { className: "annota-status-banner is-error" }, props.error), /* @__PURE__ */ React.createElement("div", { className: "annota-reply-row" }, /* @__PURE__ */ React.createElement(
+  ), /* @__PURE__ */ React.createElement("button", { className: "communicado-btn is-small", onClick: props.onClose }, "\u2715")), /* @__PURE__ */ React.createElement("div", { className: "communicado-meta-rows" }, t.story.importPath && /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("b", null, "story:"), " ", t.story.title, "/", t.story.name, " \u2014 ", t.story.importPath), comp?.source && /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("b", null, "jsx:"), " ", comp.source.file, comp.source.line ? `:${comp.source.line}` : ""), comp && comp.chain?.length > 1 && /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("b", null, "chain:"), " ", comp.chain.slice(0, 5).filter((n) => Boolean(prettyName(n))).join(" > ")), t.target.selector.cssSelector && /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("b", null, "selector:"), " ", t.target.selector.cssSelector)), (newestFirst ? [...t.comments].reverse() : t.comments).map((c) => /* @__PURE__ */ React.createElement("div", { key: c.id, className: "communicado-comment" }, /* @__PURE__ */ React.createElement("div", { className: "communicado-comment-head" }, /* @__PURE__ */ React.createElement("b", null, c.author), /* @__PURE__ */ React.createElement("span", null, c.createdAt.slice(0, 16).replace("T", " "))), /* @__PURE__ */ React.createElement("p", null, c.body))), props.error && /* @__PURE__ */ React.createElement("div", { className: "communicado-status-banner is-error" }, props.error), /* @__PURE__ */ React.createElement("div", { className: "communicado-reply-row" }, /* @__PURE__ */ React.createElement(
     "input",
     {
-      className: "annota-input",
+      className: "communicado-input",
       placeholder: "Reply\u2026",
       value: replyBody,
       maxLength: MAX_BODY_CHARS,
@@ -1949,25 +1909,25 @@ function ThreadCard(props) {
         }
       }
     }
-  ), t.status === "open" && /* @__PURE__ */ React.createElement("button", { className: "annota-btn is-ok", disabled: props.busy, onClick: () => props.onSetStatus(t, "resolved"), title: "Resolve (reviewer-confirmed)" }, "Resolve"), t.status === "fixed" && /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("button", { className: "annota-btn is-ok", disabled: props.busy, onClick: () => props.onSetStatus(t, "resolved"), title: "Confirm the fix \u2014 the agent addressed this, you verified it" }, "\u2713 Confirm"), /* @__PURE__ */ React.createElement("button", { className: "annota-btn is-danger", disabled: props.busy, onClick: () => props.onSetStatus(t, "rejected"), title: "Reject \u2014 the fix is not accepted (reply with why); the thread stays marked rejected until re-addressed" }, "Reject")), t.status === "rejected" && /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("button", { className: "annota-btn is-ok", disabled: props.busy, onClick: () => props.onSetStatus(t, "resolved"), title: "Confirm after all \u2014 you re-verified and accept the fix" }, "\u2713 Confirm"), /* @__PURE__ */ React.createElement("button", { className: "annota-btn is-danger", disabled: props.busy, onClick: () => props.onSetStatus(t, "open"), title: "Clear the rejection \u2014 back to plain open (the verdict is erased)" }, "\u21A9 Clear")), t.status === "resolved" && /* @__PURE__ */ React.createElement("button", { className: "annota-btn is-danger", disabled: props.busy, onClick: () => props.onSetStatus(t, "open") }, "Reopen")));
+  ), t.status === "open" && /* @__PURE__ */ React.createElement("button", { className: "communicado-btn is-ok", disabled: props.busy, onClick: () => props.onSetStatus(t, "resolved"), title: "Resolve (reviewer-confirmed)" }, "Resolve"), t.status === "fixed" && /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("button", { className: "communicado-btn is-ok", disabled: props.busy, onClick: () => props.onSetStatus(t, "resolved"), title: "Confirm the fix \u2014 the agent addressed this, you verified it" }, "\u2713 Confirm"), /* @__PURE__ */ React.createElement("button", { className: "communicado-btn is-danger", disabled: props.busy, onClick: () => props.onSetStatus(t, "rejected"), title: "Reject \u2014 the fix is not accepted (reply with why); the thread stays marked rejected until re-addressed" }, "Reject")), t.status === "rejected" && /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("button", { className: "communicado-btn is-ok", disabled: props.busy, onClick: () => props.onSetStatus(t, "resolved"), title: "Confirm after all \u2014 you re-verified and accept the fix" }, "\u2713 Confirm"), /* @__PURE__ */ React.createElement("button", { className: "communicado-btn is-danger", disabled: props.busy, onClick: () => props.onSetStatus(t, "open"), title: "Clear the rejection \u2014 back to plain open (the verdict is erased)" }, "\u21A9 Clear")), t.status === "resolved" && /* @__PURE__ */ React.createElement("button", { className: "communicado-btn is-danger", disabled: props.busy, onClick: () => props.onSetStatus(t, "open") }, "Reopen")));
 }
 function HelpCard(props) {
   const k = (spec, fallback) => hotkeyLabel(spec, fallback);
-  return /* @__PURE__ */ React.createElement("div", { className: "annota-card annota-help" }, /* @__PURE__ */ React.createElement("div", { className: "annota-card-header" }, /* @__PURE__ */ React.createElement("span", { className: "annota-grow" }, "Annotakit shortcuts"), /* @__PURE__ */ React.createElement("button", { className: "annota-btn is-small", onClick: props.onClose }, "\u2715")), /* @__PURE__ */ React.createElement("table", null, /* @__PURE__ */ React.createElement("tbody", null, /* @__PURE__ */ React.createElement("tr", null, /* @__PURE__ */ React.createElement("td", null, /* @__PURE__ */ React.createElement("span", { className: "annota-kbd" }, k(props.hotkeys.pin, DEFAULT_HOTKEYS.pin))), /* @__PURE__ */ React.createElement("td", null, "pin an element (click it)")), /* @__PURE__ */ React.createElement("tr", null, /* @__PURE__ */ React.createElement("td", null, /* @__PURE__ */ React.createElement("span", { className: "annota-kbd" }, k(props.hotkeys.region, DEFAULT_HOTKEYS.region))), /* @__PURE__ */ React.createElement("td", null, "mark a region (drag)")), props.frozenView !== false && /* @__PURE__ */ React.createElement("tr", null, /* @__PURE__ */ React.createElement("td", null, /* @__PURE__ */ React.createElement("span", { className: "annota-kbd" }, k(props.hotkeys.freeze, DEFAULT_HOTKEYS.freeze))), /* @__PURE__ */ React.createElement("td", null, "freeze / thaw the current view \u2014 works without moving the mouse (catches hover-driven UI)")), /* @__PURE__ */ React.createElement("tr", null, /* @__PURE__ */ React.createElement("td", null, /* @__PURE__ */ React.createElement("span", { className: "annota-kbd" }, k(props.hotkeys.layer, DEFAULT_HOTKEYS.layer))), /* @__PURE__ */ React.createElement("td", null, "show / hide pins")), /* @__PURE__ */ React.createElement("tr", null, /* @__PURE__ */ React.createElement("td", null, /* @__PURE__ */ React.createElement("span", { className: "annota-kbd" }, k(props.hotkeys.drawer, DEFAULT_HOTKEYS.drawer))), /* @__PURE__ */ React.createElement("td", null, "open the threads panel (bottom dock \u2014 SB docks it left/right too)")), /* @__PURE__ */ React.createElement("tr", null, /* @__PURE__ */ React.createElement("td", null, /* @__PURE__ */ React.createElement("span", { className: "annota-kbd" }, "Esc")), /* @__PURE__ */ React.createElement("td", null, "cancel / close")), /* @__PURE__ */ React.createElement("tr", null, /* @__PURE__ */ React.createElement("td", null, /* @__PURE__ */ React.createElement("span", { className: "annota-kbd" }, "\u2318/Ctrl+\u21B5")), /* @__PURE__ */ React.createElement("td", null, "submit comment")))), /* @__PURE__ */ React.createElement("div", { style: { padding: "0 12px 10px", fontSize: 11, color: "#64748b" } }, "Shortcuts are ", /* @__PURE__ */ React.createElement("b", null, "Alt/\u2325-prefixed"), " (SB convention \u2014 plain single letters belong to story key handlers). Legacy plain-key configs still respond with \u2325 held. Customize via ", /* @__PURE__ */ React.createElement("code", null, "parameters.annotakit.hotkeys"), " in the story file. Toolbar buttons (native SB toolbar) trigger the same actions. Threads persist in the Storybook dev server's embedded store \u2014 export from the Annotakit panel (bottom dock)."));
+  return /* @__PURE__ */ React.createElement("div", { className: "communicado-card communicado-help" }, /* @__PURE__ */ React.createElement("div", { className: "communicado-card-header" }, /* @__PURE__ */ React.createElement("span", { className: "communicado-grow" }, "Notes shortcuts"), /* @__PURE__ */ React.createElement("button", { className: "communicado-btn is-small", onClick: props.onClose }, "\u2715")), /* @__PURE__ */ React.createElement("table", null, /* @__PURE__ */ React.createElement("tbody", null, /* @__PURE__ */ React.createElement("tr", null, /* @__PURE__ */ React.createElement("td", null, /* @__PURE__ */ React.createElement("span", { className: "communicado-kbd" }, k(props.hotkeys.pin, DEFAULT_HOTKEYS.pin))), /* @__PURE__ */ React.createElement("td", null, "pin an element (click it)")), /* @__PURE__ */ React.createElement("tr", null, /* @__PURE__ */ React.createElement("td", null, /* @__PURE__ */ React.createElement("span", { className: "communicado-kbd" }, k(props.hotkeys.region, DEFAULT_HOTKEYS.region))), /* @__PURE__ */ React.createElement("td", null, "mark a region (drag)")), props.frozenView !== false && /* @__PURE__ */ React.createElement("tr", null, /* @__PURE__ */ React.createElement("td", null, /* @__PURE__ */ React.createElement("span", { className: "communicado-kbd" }, k(props.hotkeys.freeze, DEFAULT_HOTKEYS.freeze))), /* @__PURE__ */ React.createElement("td", null, "freeze / thaw the current view \u2014 works without moving the mouse (catches hover-driven UI)")), /* @__PURE__ */ React.createElement("tr", null, /* @__PURE__ */ React.createElement("td", null, /* @__PURE__ */ React.createElement("span", { className: "communicado-kbd" }, k(props.hotkeys.layer, DEFAULT_HOTKEYS.layer))), /* @__PURE__ */ React.createElement("td", null, "show / hide pins")), /* @__PURE__ */ React.createElement("tr", null, /* @__PURE__ */ React.createElement("td", null, /* @__PURE__ */ React.createElement("span", { className: "communicado-kbd" }, k(props.hotkeys.drawer, DEFAULT_HOTKEYS.drawer))), /* @__PURE__ */ React.createElement("td", null, "open the threads panel (bottom dock \u2014 SB docks it left/right too)")), /* @__PURE__ */ React.createElement("tr", null, /* @__PURE__ */ React.createElement("td", null, /* @__PURE__ */ React.createElement("span", { className: "communicado-kbd" }, "Esc")), /* @__PURE__ */ React.createElement("td", null, "cancel / close")), /* @__PURE__ */ React.createElement("tr", null, /* @__PURE__ */ React.createElement("td", null, /* @__PURE__ */ React.createElement("span", { className: "communicado-kbd" }, "\u2318/Ctrl+\u21B5")), /* @__PURE__ */ React.createElement("td", null, "submit comment")))), /* @__PURE__ */ React.createElement("div", { style: { padding: "0 12px 10px", fontSize: 11, color: "#64748b" } }, "Shortcuts are ", /* @__PURE__ */ React.createElement("b", null, "Alt/\u2325-prefixed"), " (SB convention \u2014 plain single letters belong to story key handlers). Legacy plain-key configs still respond with \u2325 held. Customize via ", /* @__PURE__ */ React.createElement("code", null, "parameters.communicado.hotkeys"), " in the story file. Toolbar buttons (native SB toolbar) trigger the same actions. Threads persist in the Storybook dev server's embedded store \u2014 export from the Notes panel (bottom dock)."));
 }
 
 // src/preview/index.ts
 var decorators = [
   (StoryFn, context) => {
     if (context?.viewMode === "docs") return React2.createElement(StoryFn);
-    const params = context?.parameters?.annotakit;
+    const params = context?.parameters?.communicado;
     if (params?.disabled) return React2.createElement(StoryFn);
     const storyId = context?.id ?? "";
     return React2.createElement(
       React2.Fragment,
       null,
       React2.createElement(StoryFn),
-      React2.createElement(AnnotaLayer, {
+      React2.createElement(CommunicadoLayer, {
         storyId,
         title: context?.title,
         name: context?.name,

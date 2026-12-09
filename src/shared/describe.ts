@@ -1,5 +1,5 @@
 /**
- * storybook-annotakit — one-line element summary.
+ * storybook-communicado — one-line element summary.
  *
  * Shared by the digest renderer (server, CJS) and the preview composer (ESM):
  * both surfaces show THE SAME compact element description so a reviewer

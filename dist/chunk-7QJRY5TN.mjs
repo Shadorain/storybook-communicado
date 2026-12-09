@@ -1,6 +1,6 @@
 // src/preview/snapshot.ts
 var CAP = 32768;
-var MARK = "data-annota-snap";
+var MARK = "data-communicado-snap";
 function perfMark(name, fn) {
   const start = `${name}:start`;
   const end = `${name}:end`;
@@ -79,7 +79,7 @@ function stripDangerousAttrs(el) {
   }
 }
 function cleanCloneTree(root) {
-  root.querySelectorAll("[data-annota-overlay]").forEach((n) => n.remove());
+  root.querySelectorAll("[data-communicado-overlay]").forEach((n) => n.remove());
   root.querySelectorAll("[inert]").forEach((n) => n.removeAttribute("inert"));
   if (root.hasAttribute("inert")) root.removeAttribute("inert");
   root.querySelectorAll("*").forEach(stripDangerousAttrs);
@@ -93,7 +93,7 @@ function unsqueezeContainer(container, mustFit) {
 }
 function buildFrozenContainer(liveRoot) {
   const container = document.createElement("div");
-  container.setAttribute("data-annota-frozen", "1");
+  container.setAttribute("data-communicado-frozen", "1");
   container.style.cssText = `position:fixed;inset:0;z-index:2147482000;pointer-events:auto;overflow:auto;background:${frozenBackground(liveRoot)};`;
   const stopDefault = (e) => {
     e.preventDefault();
@@ -113,7 +113,7 @@ function buildFrozenContainer(liveRoot) {
 }
 function captureFrozenView(liveRoot) {
   let mount;
-  perfMark("annotakit:freeze", () => {
+  perfMark("communicado:freeze", () => {
     mount = captureFrozenViewInner(liveRoot);
   });
   return mount;
@@ -122,7 +122,7 @@ function captureFrozenViewInner(liveRoot) {
   const rect = liveRoot.getBoundingClientRect();
   const storyClone = liveRoot.cloneNode(true);
   cleanCloneTree(storyClone);
-  storyClone.setAttribute("data-annota-frozen-story", "1");
+  storyClone.setAttribute("data-communicado-frozen-story", "1");
   storyClone.style.position = "absolute";
   storyClone.style.left = `${rect.left}px`;
   storyClone.style.top = `${rect.top}px`;
@@ -135,8 +135,8 @@ function captureFrozenViewInner(liveRoot) {
     if (!(child instanceof HTMLElement)) continue;
     if (child === liveRoot) continue;
     if (PORTAL_SKIP_TAGS.has(child.tagName)) continue;
-    if (child.closest("[data-annota-overlay]")) continue;
-    if (child.closest("[data-annota-frozen]")) continue;
+    if (child.closest("[data-communicado-overlay]")) continue;
+    if (child.closest("[data-communicado-frozen]")) continue;
     if (child.hasAttribute("aria-live") || child.hasAttribute("data-sb-error")) continue;
     if (child.id === "storybook-docs" || child.id === "storybook-highlights-root") continue;
     if ([...child.classList].some((c) => c.startsWith("sb-"))) continue;
@@ -160,7 +160,7 @@ function captureFrozenViewInner(liveRoot) {
 function copyScroll(liveRoot, cloneRoot) {
   try {
     const filter = {
-      acceptNode: (n) => n.closest?.("[data-annota-overlay]") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT
+      acceptNode: (n) => n.closest?.("[data-communicado-overlay]") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT
     };
     const liveWalker = document.createTreeWalker(liveRoot, NodeFilter.SHOW_ELEMENT, filter);
     const cloneWalker = document.createTreeWalker(cloneRoot, NodeFilter.SHOW_ELEMENT);
@@ -218,7 +218,7 @@ function copyFormState(live, clone) {
 }
 function copyCanvasBitmap(live, clone) {
   if (!(live instanceof HTMLCanvasElement && clone instanceof HTMLCanvasElement)) return;
-  clone.setAttribute("data-annota-canvas", `${live.width}x${live.height}`);
+  clone.setAttribute("data-communicado-canvas", `${live.width}x${live.height}`);
   try {
     const ctx = clone.getContext("2d");
     if (ctx) ctx.drawImage(live, 0, 0);
@@ -241,7 +241,7 @@ function copyShadowRoot(live, clone) {
 function copyDynamicState(liveRoot, cloneRoot) {
   const walk = (liveParent, cloneParent) => {
     const liveKids = Array.from(liveParent.childNodes).filter(
-      (n2) => !(n2 instanceof Element && n2.closest("[data-annota-overlay]"))
+      (n2) => !(n2 instanceof Element && n2.closest("[data-communicado-overlay]"))
     );
     const cloneKids = Array.from(cloneParent.childNodes);
     const n = Math.min(liveKids.length, cloneKids.length);
@@ -265,7 +265,7 @@ function copyDynamicState(liveRoot, cloneRoot) {
 }
 function captureFrozenSnapshot(mount, pinned) {
   let snap;
-  perfMark("annotakit:frozen-snapshot", () => {
+  perfMark("communicado:frozen-snapshot", () => {
     snap = captureFrozenSnapshotInner(mount, pinned);
   });
   return snap;
@@ -289,7 +289,7 @@ function captureFrozenSnapshotInner(mount, pinned) {
   }
   let html = temp.outerHTML;
   if (byteLen(html) > FROZEN_BUDGET) {
-    temp.querySelectorAll("[data-annota-frozen-story] *").forEach((n) => {
+    temp.querySelectorAll("[data-communicado-frozen-story] *").forEach((n) => {
       if (n instanceof HTMLElement) n.removeAttribute("style");
     });
     html = temp.outerHTML;
@@ -329,34 +329,282 @@ function captureFrozenSnapshotInner(mount, pinned) {
     scroll: { x: Math.max(0, Math.round(mount.container.scrollLeft || 0)), y: Math.max(0, Math.round(mount.container.scrollTop || 0)) }
   };
 }
-function sanitizeMountedView(el) {
-  el.querySelectorAll("[data-annota-overlay]").forEach((n) => n.remove());
-  el.querySelectorAll("script").forEach((n) => n.remove());
-  el.querySelectorAll("iframe").forEach((n) => n.setAttribute("sandbox", ""));
-  el.querySelectorAll("embed, object").forEach((n) => {
-    const doc = n.ownerDocument;
-    const parent = n.parentElement;
-    if (doc && typeof doc.createComment === "function" && parent) {
-      try {
-        parent.replaceChild(
-          doc.createComment(` annotakit: <${n.tagName.toLowerCase()}> removed at recall \u2014 un-sandboxable frame, content neutralized `),
-          n
-        );
-        return;
-      } catch {
-      }
+var DROP_TAGS = /* @__PURE__ */ new Set([
+  "script",
+  "style",
+  "link",
+  "base",
+  "meta",
+  "title",
+  "noscript",
+  "template",
+  "iframe",
+  "frame",
+  "frameset",
+  "object",
+  "embed",
+  "applet",
+  "portal",
+  "audio",
+  "video",
+  "source",
+  "track",
+  "math",
+  "foreignobject",
+  "animate",
+  "animatemotion",
+  "animatetransform",
+  "set",
+  "image",
+  "feimage"
+]);
+var ALLOWED_TAGS = /* @__PURE__ */ new Set([
+  "a",
+  "abbr",
+  "address",
+  "article",
+  "aside",
+  "b",
+  "bdi",
+  "bdo",
+  "blockquote",
+  "br",
+  "button",
+  "canvas",
+  "caption",
+  "cite",
+  "code",
+  "col",
+  "colgroup",
+  "data",
+  "dd",
+  "del",
+  "details",
+  "dfn",
+  "dialog",
+  "div",
+  "dl",
+  "dt",
+  "em",
+  "fieldset",
+  "figcaption",
+  "figure",
+  "footer",
+  "h1",
+  "h2",
+  "h3",
+  "h4",
+  "h5",
+  "h6",
+  "header",
+  "hgroup",
+  "hr",
+  "i",
+  "img",
+  "input",
+  "ins",
+  "kbd",
+  "label",
+  "legend",
+  "li",
+  "main",
+  "mark",
+  "menu",
+  "meter",
+  "nav",
+  "ol",
+  "optgroup",
+  "option",
+  "output",
+  "p",
+  "pre",
+  "progress",
+  "q",
+  "rp",
+  "rt",
+  "ruby",
+  "s",
+  "samp",
+  "section",
+  "select",
+  "small",
+  "span",
+  "strong",
+  "sub",
+  "summary",
+  "sup",
+  "table",
+  "tbody",
+  "td",
+  "textarea",
+  "tfoot",
+  "th",
+  "thead",
+  "time",
+  "tr",
+  "u",
+  "ul",
+  "var",
+  "wbr",
+  "svg",
+  "g",
+  "path",
+  "circle",
+  "ellipse",
+  "line",
+  "polyline",
+  "polygon",
+  "rect",
+  "text",
+  "tspan",
+  "defs",
+  "lineargradient",
+  "radialgradient",
+  "stop",
+  "clippath",
+  "mask",
+  "pattern",
+  "symbol",
+  "use",
+  "desc"
+]);
+var ALLOWED_ATTRS = /* @__PURE__ */ new Set([
+  "class",
+  "id",
+  "style",
+  "title",
+  "role",
+  "dir",
+  "lang",
+  "hidden",
+  "alt",
+  "width",
+  "height",
+  "type",
+  "value",
+  "placeholder",
+  "checked",
+  "disabled",
+  "selected",
+  "readonly",
+  "multiple",
+  "min",
+  "max",
+  "step",
+  "rows",
+  "cols",
+  "name",
+  "for",
+  "open",
+  "colspan",
+  "rowspan",
+  "span",
+  "scope",
+  "headers",
+  "datetime",
+  "label",
+  "start",
+  "reversed",
+  "high",
+  "low",
+  "optimum",
+  "viewbox",
+  "xmlns",
+  "d",
+  "fill",
+  "fill-rule",
+  "fill-opacity",
+  "clip-rule",
+  "clip-path",
+  "mask",
+  "stroke",
+  "stroke-width",
+  "stroke-linecap",
+  "stroke-linejoin",
+  "stroke-dasharray",
+  "stroke-dashoffset",
+  "stroke-opacity",
+  "stroke-miterlimit",
+  "opacity",
+  "transform",
+  "cx",
+  "cy",
+  "r",
+  "rx",
+  "ry",
+  "x",
+  "y",
+  "x1",
+  "y1",
+  "x2",
+  "y2",
+  "points",
+  "offset",
+  "stop-color",
+  "stop-opacity",
+  "gradientunits",
+  "gradienttransform",
+  "patternunits",
+  "preserveaspectratio",
+  "text-anchor",
+  "dominant-baseline",
+  "font-size",
+  "font-family",
+  "font-weight",
+  "vector-effect",
+  "shape-rendering"
+]);
+var UNSAFE_STYLE = /url\s*\(\s*(?!['"]?\s*(?:data:image\/|#))|expression\s*\(|@import|-moz-binding|behavior\s*:/i;
+var URL_VALUED = /url\s*\(\s*(?!['"]?\s*#)/i;
+function sameOriginImage(value) {
+  if (/^\s*data:image\//i.test(value)) return true;
+  if (typeof location === "undefined") return false;
+  try {
+    return new URL(value, location.href).origin === location.origin;
+  } catch {
+    return false;
+  }
+}
+function attrAllowed(tag, name, value) {
+  if (name.startsWith("aria-") || name.startsWith("data-") && name !== "data-communicado-overlay") return true;
+  if (name === "src") return tag === "img" && sameOriginImage(value);
+  if (name === "href" || name === "xlink:href") return tag === "use" && value.trim().startsWith("#");
+  if (!ALLOWED_ATTRS.has(name)) return false;
+  if (name === "style") return !UNSAFE_STYLE.test(value);
+  if (name === "fill" || name === "stroke" || name === "clip-path" || name === "mask") return !URL_VALUED.test(value);
+  return true;
+}
+function sanitizeRecalledTree(root) {
+  for (const el of Array.from(root.querySelectorAll("*"))) {
+    if (!root.contains(el)) continue;
+    const tag = el.tagName.toLowerCase();
+    if (DROP_TAGS.has(tag) || el.hasAttribute("data-communicado-overlay")) {
+      el.remove();
+      continue;
     }
-    n.remove();
-  });
-  el.querySelectorAll("[inert]").forEach((n) => n.removeAttribute("inert"));
-  if (el.hasAttribute("inert")) el.removeAttribute("inert");
-  el.querySelectorAll("*").forEach(stripDangerousAttrs);
-  stripDangerousAttrs(el);
-  stripSecretValueAttrs(el);
+    let node = el;
+    if (!ALLOWED_TAGS.has(tag)) {
+      node = el.ownerDocument.createElement("div");
+      while (el.firstChild) node.appendChild(el.firstChild);
+      for (const attr of Array.from(el.attributes)) node.setAttribute(attr.name, attr.value);
+      el.parentNode?.replaceChild(node, el);
+    }
+    const nodeTag = node.tagName.toLowerCase();
+    for (const attr of Array.from(node.attributes)) {
+      if (!attrAllowed(nodeTag, attr.name.toLowerCase(), attr.value)) node.removeAttribute(attr.name);
+    }
+  }
+  root.querySelectorAll("input[type=password], input[type=hidden]").forEach((n) => n.removeAttribute("value"));
+}
+function parseRecalled(html) {
+  const tpl = document.createElement("template");
+  tpl.innerHTML = html;
+  sanitizeRecalledTree(tpl.content);
+  return tpl.content;
 }
 function mountRecalledView(snap, liveRoot) {
   let mount;
-  perfMark("annotakit:recall", () => {
+  perfMark("communicado:recall", () => {
     mount = mountRecalledViewInner(snap, liveRoot);
   });
   return mount;
@@ -364,19 +612,19 @@ function mountRecalledView(snap, liveRoot) {
 function mountRecalledViewInner(snap, liveRoot) {
   const rect = liveRoot.getBoundingClientRect();
   const container = buildFrozenContainer(liveRoot);
+  const content = parseRecalled(snap.html);
   if (snap.surface === "frozen") {
-    container.innerHTML = snap.html;
+    container.appendChild(content);
   } else {
     const holder = document.createElement("div");
     holder.style.cssText = `position:absolute;left:${rect.left}px;top:${rect.top}px;width:${Math.max(1, Math.round(snap.width || rect.width))}px;`;
-    holder.innerHTML = snap.html;
+    holder.appendChild(content);
     container.appendChild(holder);
   }
-  sanitizeMountedView(container);
   document.body.appendChild(container);
-  const storyClone = container.querySelector("[data-annota-frozen-story]") ?? container.querySelector("#storybook-root") ?? container.firstElementChild ?? container;
+  const storyClone = container.querySelector("[data-communicado-frozen-story]") ?? container.querySelector("#storybook-root") ?? container.firstElementChild ?? container;
   const portalClones = Array.from(container.children).filter(
-    (c) => c instanceof HTMLElement && c !== storyClone && !c.hasAttribute("data-annota-frozen")
+    (c) => c instanceof HTMLElement && c !== storyClone && !c.hasAttribute("data-communicado-frozen")
   );
   unsqueezeContainer(container, storyClone);
   return { container, storyClone, portalClones, teardown: () => container.remove() };
@@ -386,6 +634,6 @@ export {
   captureSnapshot,
   captureFrozenView,
   captureFrozenSnapshot,
-  sanitizeMountedView,
+  sanitizeRecalledTree,
   mountRecalledView
 };

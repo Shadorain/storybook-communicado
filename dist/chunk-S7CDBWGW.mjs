@@ -8,7 +8,7 @@ function warnLegacyHotkey(userSpec, raw, withAlt) {
   if (warnedLegacyKeys.has(raw)) return;
   warnedLegacyKeys.add(raw);
   console.info(
-    `[storybook-annotakit] hotkey "${userSpec}" is a plain-key spec: since v0.5 plain keys collide with story interactions, so it fires with \u2325/Alt held \u2014 "${raw}" now means \u2325${raw.toUpperCase()}. Set parameters.annotakit.hotkeys to "alt+${raw}" to make the intent explicit (this fires on the physical key via e.code, so macOS Option composition is fine).`
+    `[storybook-communicado] hotkey "${userSpec}" is a plain-key spec: since v0.5 plain keys collide with story interactions, so it fires with \u2325/Alt held \u2014 "${raw}" now means \u2325${raw.toUpperCase()}. Set parameters.communicado.hotkeys to "alt+${raw}" to make the intent explicit (this fires on the physical key via e.code, so macOS Option composition is fine).`
   );
 }
 var warnedDegenerateKeys = /* @__PURE__ */ new Set();
@@ -18,7 +18,7 @@ function noteDegenerateHotkey(userSpec, raw, fbKey, fbAlt) {
   warnedDegenerateKeys.add(raw);
   const chord = `${fbAlt ? "\u2325" : ""}${fbKey.length === 1 ? fbKey.toUpperCase() : fbKey}`;
   console.info(
-    `[storybook-annotakit] hotkey "${userSpec}" is degenerate (no key after the alt prefix / nothing but whitespace) \u2014 it now binds the DEFAULT ${chord}. Set parameters.annotakit.hotkeys to a full spec like "${fbAlt ? "alt+" : ""}${fbKey}" to make the binding explicit.`
+    `[storybook-communicado] hotkey "${userSpec}" is degenerate (no key after the alt prefix / nothing but whitespace) \u2014 it now binds the DEFAULT ${chord}. Set parameters.communicado.hotkeys to a full spec like "${fbAlt ? "alt+" : ""}${fbKey}" to make the binding explicit.`
   );
 }
 function parseHotkey(spec, fallback) {

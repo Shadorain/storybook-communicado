@@ -280,7 +280,7 @@ function* optimize(path, input, config, rootDocument, startTime) {
 }
 
 // src/preview/anchor.ts
-var OVERLAY_ATTR = "data-annota-overlay";
+var OVERLAY_ATTR = "data-communicado-overlay";
 var FINGERPRINT_ATTRS = [
   "aria-label",
   "title",
@@ -610,7 +610,7 @@ function resolveAnchor(ann, root) {
   }
   const byAttr = findByFingerprint(ann, root);
   if (byAttr) return { element: byAttr, status: "approx", strategy: "attr" };
-  return { element: null, status: "orphan", strategy: "none" };
+  return { element: null, status: "unanchored", strategy: "none" };
 }
 
 export {

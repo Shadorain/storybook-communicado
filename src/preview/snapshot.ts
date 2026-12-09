@@ -1,11 +1,11 @@
 /**
- * storybook-annotakit — plan-b DOM snapshot capture (v0.5.0).
+ * storybook-communicado — plan-b DOM snapshot capture (v0.5.0).
  *
  * WHY a DOM snapshot and NOT a pixel screenshot: pixel capture needs a heavy
  * rasterization dep (html2canvas) that still breaks on webfonts/shadow DOM/
  * canvas, and reading the result requires a MULTIMODAL model. A serialized DOM
  * is zero-dep text any model can grep — and the pinned element is MARKED with
- * data-annota-snap="1", so an agent can pinpoint it inside the tree even when
+ * data-communicado-snap="1", so an agent can pinpoint it inside the tree even when
  * identity fields were ambiguous. The server can wrap the same string in an
  * SVG foreignObject so humans still get a viewable "screenshot".
  *
@@ -18,10 +18,10 @@
 import type { DomSnapshot } from '../shared/types';
 
 const CAP = 32_768;
-const MARK = 'data-annota-snap';
+const MARK = 'data-communicado-snap';
 
 /** v0.6.10 (S6-D6): perf observability — measure pairs queryable via
- *  performance.getEntriesByName('annotakit:<name>'). Best-effort: jsdom and
+ *  performance.getEntriesByName('communicado:<name>'). Best-effort: jsdom and
  *  stripped environments have no perf timeline. A failed op simply throws
  *  (v0.6.13/S9-DD-17c dropped the `:failed` mark variant — grep-verified no
  *  consumer anywhere; a failed capture rethrows to its caller as before). */
@@ -45,7 +45,7 @@ function perfMark(name: string, fn: () => void): void {
 /** v0.6.10 (S6-F2, audit): password/hidden inputs NEVER serialize their
  *  value attribute — React renders defaultValue as a real `value` attribute
  *  on the LIVE DOM, so both the plain-pin path (captureSnapshot) and old
- *  stored snapshots (sanitizeMountedView on recall) carried cleartext
+ *  stored snapshots (the recall sanitizer) carried cleartext
  *  defaults into the 96KB upload, the ?format=html evidence page, and agent
  *  digests. The input element itself stays (agents see it exists + its name). */
 function stripSecretValueAttrs(el: Element): void {
@@ -106,12 +106,12 @@ export function captureSnapshot(root: HTMLElement, pinned: HTMLElement | null): 
 
 /* ------------------------- frozen view (S3/S5, v0.6.9) ------------------------ */
 
-/** A mounted frozen surface: a body-level container (div[data-annota-frozen])
+/** A mounted frozen surface: a body-level container (div[data-communicado-frozen])
  *  holding the story clone at its captured rect + body-portal clones. Body
- *  level at z 2147482000: above the live story, below .annota-root
+ *  level at z 2147482000: above the live story, below .communicado-root
  *  (2147483000) so pins/cards/hover-box keep painting above it, OUTSIDE
- *  [data-annota-overlay] so anchor.ts/layer.tsx overlay guards treat its
- *  elements as story content with zero changes, and clear of .annota-root's
+ *  [data-communicado-overlay] so anchor.ts/layer.tsx overlay guards treat its
+ *  elements as story content with zero changes, and clear of .communicado-root's
  *  CSS (no border-box/font drift — the "exact current state" contract). */
 export interface FrozenMount {
   container: HTMLElement;
@@ -165,7 +165,7 @@ function stripDangerousAttrs(el: Element): void {
 }
 
 function cleanCloneTree(root: HTMLElement): void {
-  root.querySelectorAll('[data-annota-overlay]').forEach((n) => n.remove());
+  root.querySelectorAll('[data-communicado-overlay]').forEach((n) => n.remove());
   root.querySelectorAll('[inert]').forEach((n) => n.removeAttribute('inert'));
   if (root.hasAttribute('inert')) root.removeAttribute('inert');
   root.querySelectorAll('*').forEach(stripDangerousAttrs);
@@ -194,7 +194,7 @@ function unsqueezeContainer(container: HTMLElement, mustFit: HTMLElement): void 
 
 function buildFrozenContainer(liveRoot: HTMLElement): HTMLElement {
   const container = document.createElement('div');
-  container.setAttribute('data-annota-frozen', '1');
+  container.setAttribute('data-communicado-frozen', '1');
   // v0.6.10 (S6): overflow:AUTO — a story taller than the viewport must stay
   // explorable in the frozen/recall view (the clone is positioned at the
   // live root's captured rect; container scroll reveals the clipped parts
@@ -234,7 +234,7 @@ function buildFrozenContainer(liveRoot: HTMLElement): HTMLElement {
  *  attribute writes — focus-driven UI must survive exactly as-is). */
 export function captureFrozenView(liveRoot: HTMLElement): FrozenMount {
   let mount: FrozenMount;
-  perfMark('annotakit:freeze', () => {
+  perfMark('communicado:freeze', () => {
     mount = captureFrozenViewInner(liveRoot);
   });
   return mount!;
@@ -246,7 +246,7 @@ function captureFrozenViewInner(liveRoot: HTMLElement): FrozenMount {
   // 1. story clone, cleaned, positioned exactly where the live root sat
   const storyClone = liveRoot.cloneNode(true) as HTMLElement;
   cleanCloneTree(storyClone);
-  storyClone.setAttribute('data-annota-frozen-story', '1');
+  storyClone.setAttribute('data-communicado-frozen-story', '1');
   storyClone.style.position = 'absolute';
   storyClone.style.left = `${rect.left}px`;
   storyClone.style.top = `${rect.top}px`;
@@ -273,8 +273,8 @@ function captureFrozenViewInner(liveRoot: HTMLElement): FrozenMount {
     if (!(child instanceof HTMLElement)) continue;
     if (child === liveRoot) continue;
     if (PORTAL_SKIP_TAGS.has(child.tagName)) continue;
-    if (child.closest('[data-annota-overlay]')) continue; // ours (defensive)
-    if (child.closest('[data-annota-frozen]')) continue; // stale mount (defensive)
+    if (child.closest('[data-communicado-overlay]')) continue; // ours (defensive)
+    if (child.closest('[data-communicado-frozen]')) continue; // stale mount (defensive)
     if (child.hasAttribute('aria-live') || child.hasAttribute('data-sb-error')) continue; // SB chrome / a11y announcements
     if (child.id === 'storybook-docs' || child.id === 'storybook-highlights-root') continue; // SB's own body-level roots
     if ([...child.classList].some((c) => c.startsWith('sb-'))) continue; // the SB namespace (wrappers, errordisplay)
@@ -318,7 +318,7 @@ function captureFrozenViewInner(liveRoot: HTMLElement): FrozenMount {
 function copyScroll(liveRoot: HTMLElement, cloneRoot: HTMLElement): void {
   try {
     const filter = {
-      acceptNode: (n: Node) => ((n as Element).closest?.('[data-annota-overlay]') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
+      acceptNode: (n: Node) => ((n as Element).closest?.('[data-communicado-overlay]') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
     } as NodeFilter;
     const liveWalker = document.createTreeWalker(liveRoot, NodeFilter.SHOW_ELEMENT, filter);
     const cloneWalker = document.createTreeWalker(cloneRoot, NodeFilter.SHOW_ELEMENT);
@@ -399,12 +399,12 @@ function copyFormState(live: Element, clone: Element): void {
 /** Canvas bitmaps are not cloned (charts froze BLANK before v0.6.10).
  *  drawImage from the live canvas repaints the clone — works for 2D sources
  *  directly and best-effort for webgl. Serialization cannot carry a bitmap:
- *  the clone gets `data-annota-canvas="WxH"` so agents see that a chart
+ *  the clone gets `data-communicado-canvas="WxH"` so agents see that a chart
  *  lived there (no base64 embed — it would eat the 90 KB text budget with
  *  bytes text models cannot read). */
 function copyCanvasBitmap(live: Element, clone: Element): void {
   if (!(live instanceof HTMLCanvasElement && clone instanceof HTMLCanvasElement)) return;
-  clone.setAttribute('data-annota-canvas', `${live.width}x${live.height}`);
+  clone.setAttribute('data-communicado-canvas', `${live.width}x${live.height}`);
   try {
     const ctx = clone.getContext('2d');
     if (ctx) ctx.drawImage(live, 0, 0);
@@ -442,7 +442,7 @@ function copyShadowRoot(live: Element, clone: Element): void {
 function copyDynamicState(liveRoot: HTMLElement, cloneRoot: HTMLElement): void {
   const walk = (liveParent: ParentNode, cloneParent: ParentNode): void => {
     const liveKids = Array.from(liveParent.childNodes).filter(
-      (n) => !(n instanceof Element && n.closest('[data-annota-overlay]')),
+      (n) => !(n instanceof Element && n.closest('[data-communicado-overlay]')),
     );
     const cloneKids = Array.from(cloneParent.childNodes);
     const n = Math.min(liveKids.length, cloneKids.length);
@@ -478,7 +478,7 @@ function copyDynamicState(liveRoot: HTMLElement, cloneRoot: HTMLElement): void {
  *  positioning) → drop portal clones from the tail → hard-clip. */
 export function captureFrozenSnapshot(mount: FrozenMount, pinned: HTMLElement | null): DomSnapshot {
   let snap: DomSnapshot;
-  perfMark('annotakit:frozen-snapshot', () => {
+  perfMark('communicado:frozen-snapshot', () => {
     snap = captureFrozenSnapshotInner(mount, pinned);
   });
   return snap!;
@@ -508,7 +508,7 @@ function captureFrozenSnapshotInner(mount: FrozenMount, pinned: HTMLElement | nu
   if (byteLen(html) > FROZEN_BUDGET) {
     // rung 1: style attrs in the STORY-CLONE subtree only (descendants — the
     // clone root keeps its positioning inline styles)
-    temp.querySelectorAll('[data-annota-frozen-story] *').forEach((n) => {
+    temp.querySelectorAll('[data-communicado-frozen-story] *').forEach((n) => {
       if (n instanceof HTMLElement) n.removeAttribute('style');
     });
     html = temp.outerHTML;
@@ -516,7 +516,7 @@ function captureFrozenSnapshotInner(mount: FrozenMount, pinned: HTMLElement | nu
   if (byteLen(html) > FROZEN_BUDGET) {
     // rung 2: drop portal clones from the tail (last in document order).
     // v0.6.14 (audit 54-c P2): NEVER drop a portal carrying the PINNED
-    // element (data-annota-snap) — the pinned context menu is typically the
+    // element (data-communicado-snap) — the pinned context menu is typically the
     // LAST body portal, and the tail-drop used to remove exactly the
     // flagship evidence while clipped stayed false (an honest-looking
     // snapshot missing its subject).
@@ -572,68 +572,105 @@ function captureFrozenSnapshotInner(mount: FrozenMount, pinned: HTMLElement | nu
   };
 }
 
-/** v0.6.9 (S5): DOM-level sanitize of a RECALLED view — post-innerHTML,
- *  pre-append (no paint of unsanitized content). Old snapshots were captured
- *  while the composer was open: they contain our live overlay (composer
- *  card, pins, toasts) which must not resurrect as a ghost that steals the
- *  S2 refocus. innerHTML-inserted scripts never execute; stripped anyway.
- *  The recall view is a read-only display. v0.6.10 (F2): password/hidden
- *  value attrs strip HERE too — pre-0.6.10 stored snapshots stop re-mounting
- *  their cleartext defaults; v0.6.10 (B-F10): the handler-attr and
- *  javascript:-URL loop is the shared stripDangerousAttrs (one canonical
- *  implementation). v0.6.13 (S9/DD-3, 34-b amendment 3c): every iframe is
- *  forced sandbox="" (srcdoc KEPT — see the block comment inside) and
- *  embed/object are replaced by placeholder comments. */
-export function sanitizeMountedView(el: HTMLElement): void {
-  el.querySelectorAll('[data-annota-overlay]').forEach((n) => n.remove());
-  el.querySelectorAll('script').forEach((n) => n.remove());
-  // v0.6.13 (S9/DD-3, 34-b amendment 3c): frames neutralized — RECALL PATH
-  // ONLY (freeze clones the story's own live iframes by design).
-  // - sandbox="" on EVERY iframe: the frame gets a unique opaque origin, so
-  //   its scripts NEVER run (the P1 was a srcdoc iframe WITHOUT sandbox
-  //   inheriting the parent origin and executing when the container is
-  //   appended). srcdoc STAYS: a sandboxed srcdoc still RENDERS (styles,
-  //   text, images) with scripts dead — stripping it would blank every
-  //   srcdoc-rendering story while sandbox alone already secures it
-  //   (visual parity with freeze).
-  // - embed/object have no sandbox attribute — replaced by an honest
-  //   placeholder comment (un-sandboxable frame types; nothing loads).
-  // Residuals (documented): JS-driven embeds (maps, players — src or srcdoc)
-  // render dead/blank in recall while freeze still shows the live render; a
-  // CSP answer is a doc-level question, not a sanitizer one.
-  el.querySelectorAll('iframe').forEach((n) => n.setAttribute('sandbox', ''));
-  el.querySelectorAll('embed, object').forEach((n) => {
-    const doc = n.ownerDocument;
-    const parent = n.parentElement;
-    if (doc && typeof doc.createComment === 'function' && parent) {
-      try {
-        parent.replaceChild(
-          doc.createComment(` annotakit: <${n.tagName.toLowerCase()}> removed at recall — un-sandboxable frame, content neutralized `),
-          n,
-        );
-        return;
-      } catch {
-        /* fall through — plain removal */
-      }
+/* Recall sanitizer. Stored snapshots are untrusted (any API caller can PUT
+ * one), so a recalled view keeps only allowlisted elements and attributes.
+ * Elements in DROP go with their subtree; any other unknown element (custom
+ * elements included, which would otherwise upgrade and run story code)
+ * becomes a plain <div> keeping its children. */
+const DROP_TAGS = new Set([
+  'script', 'style', 'link', 'base', 'meta', 'title', 'noscript', 'template', 'iframe', 'frame', 'frameset',
+  'object', 'embed', 'applet', 'portal', 'audio', 'video', 'source', 'track', 'math', 'foreignobject', 'animate',
+  'animatemotion', 'animatetransform', 'set', 'image', 'feimage',
+]);
+const ALLOWED_TAGS = new Set([
+  'a', 'abbr', 'address', 'article', 'aside', 'b', 'bdi', 'bdo', 'blockquote', 'br', 'button', 'canvas', 'caption',
+  'cite', 'code', 'col', 'colgroup', 'data', 'dd', 'del', 'details', 'dfn', 'dialog', 'div', 'dl', 'dt', 'em',
+  'fieldset', 'figcaption', 'figure', 'footer', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'header', 'hgroup', 'hr', 'i',
+  'img', 'input', 'ins', 'kbd', 'label', 'legend', 'li', 'main', 'mark', 'menu', 'meter', 'nav', 'ol', 'optgroup',
+  'option', 'output', 'p', 'pre', 'progress', 'q', 'rp', 'rt', 'ruby', 's', 'samp', 'section', 'select', 'small',
+  'span', 'strong', 'sub', 'summary', 'sup', 'table', 'tbody', 'td', 'textarea', 'tfoot', 'th', 'thead', 'time',
+  'tr', 'u', 'ul', 'var', 'wbr',
+  'svg', 'g', 'path', 'circle', 'ellipse', 'line', 'polyline', 'polygon', 'rect', 'text', 'tspan', 'defs',
+  'lineargradient', 'radialgradient', 'stop', 'clippath', 'mask', 'pattern', 'symbol', 'use', 'desc',
+]);
+const ALLOWED_ATTRS = new Set([
+  'class', 'id', 'style', 'title', 'role', 'dir', 'lang', 'hidden', 'alt', 'width', 'height', 'type', 'value',
+  'placeholder', 'checked', 'disabled', 'selected', 'readonly', 'multiple', 'min', 'max', 'step', 'rows', 'cols',
+  'name', 'for', 'open', 'colspan', 'rowspan', 'span', 'scope', 'headers', 'datetime', 'label', 'start', 'reversed',
+  'high', 'low', 'optimum',
+  'viewbox', 'xmlns', 'd', 'fill', 'fill-rule', 'fill-opacity', 'clip-rule', 'clip-path', 'mask', 'stroke',
+  'stroke-width', 'stroke-linecap', 'stroke-linejoin', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-opacity',
+  'stroke-miterlimit', 'opacity', 'transform', 'cx', 'cy', 'r', 'rx', 'ry', 'x', 'y', 'x1', 'y1', 'x2', 'y2',
+  'points', 'offset', 'stop-color', 'stop-opacity', 'gradientunits', 'gradienttransform', 'patternunits',
+  'preserveaspectratio', 'text-anchor', 'dominant-baseline', 'font-size', 'font-family', 'font-weight',
+  'vector-effect', 'shape-rendering',
+]);
+const UNSAFE_STYLE = /url\s*\(\s*(?!['"]?\s*(?:data:image\/|#))|expression\s*\(|@import|-moz-binding|behavior\s*:/i;
+/** SVG paint/clip references may point at in-document ids only. */
+const URL_VALUED = /url\s*\(\s*(?!['"]?\s*#)/i;
+
+function sameOriginImage(value: string): boolean {
+  if (/^\s*data:image\//i.test(value)) return true;
+  if (typeof location === 'undefined') return false;
+  try {
+    return new URL(value, location.href).origin === location.origin;
+  } catch {
+    return false;
+  }
+}
+
+function attrAllowed(tag: string, name: string, value: string): boolean {
+  if (name.startsWith('aria-') || (name.startsWith('data-') && name !== 'data-communicado-overlay')) return true;
+  if (name === 'src') return tag === 'img' && sameOriginImage(value);
+  if (name === 'href' || name === 'xlink:href') return tag === 'use' && value.trim().startsWith('#');
+  if (!ALLOWED_ATTRS.has(name)) return false;
+  if (name === 'style') return !UNSAFE_STYLE.test(value);
+  if (name === 'fill' || name === 'stroke' || name === 'clip-path' || name === 'mask') return !URL_VALUED.test(value);
+  return true;
+}
+
+/** Allowlist-sanitize a parsed (inert) snapshot tree in place. */
+export function sanitizeRecalledTree(root: DocumentFragment | Element): void {
+  for (const el of Array.from(root.querySelectorAll('*'))) {
+    if (!root.contains(el)) continue; // inside a subtree already dropped
+    const tag = el.tagName.toLowerCase();
+    if (DROP_TAGS.has(tag) || el.hasAttribute('data-communicado-overlay')) {
+      el.remove();
+      continue;
     }
-    n.remove();
-  });
-  el.querySelectorAll('[inert]').forEach((n) => n.removeAttribute('inert'));
-  if (el.hasAttribute('inert')) el.removeAttribute('inert');
-  el.querySelectorAll('*').forEach(stripDangerousAttrs);
-  stripDangerousAttrs(el);
-  stripSecretValueAttrs(el);
+    let node: Element = el;
+    if (!ALLOWED_TAGS.has(tag)) {
+      node = el.ownerDocument.createElement('div');
+      while (el.firstChild) node.appendChild(el.firstChild);
+      for (const attr of Array.from(el.attributes)) node.setAttribute(attr.name, attr.value);
+      el.parentNode?.replaceChild(node, el);
+    }
+    const nodeTag = node.tagName.toLowerCase();
+    for (const attr of Array.from(node.attributes)) {
+      if (!attrAllowed(nodeTag, attr.name.toLowerCase(), attr.value)) node.removeAttribute(attr.name);
+    }
+  }
+  root.querySelectorAll('input[type=password], input[type=hidden]').forEach((n) => n.removeAttribute('value'));
+}
+
+/** Parse snapshot HTML inertly (template content: no scripts, no loads). */
+function parseRecalled(html: string): DocumentFragment {
+  const tpl = document.createElement('template');
+  tpl.innerHTML = html;
+  sanitizeRecalledTree(tpl.content);
+  return tpl.content;
 }
 
 /** v0.6.9 (S5): mount a stored snapshot as the frozen surface. Two shapes:
  *  'frozen' = the container's own html (children carry positioning inline —
- *  mounted verbatim); the LEGACY story-root shape (no positioning) is placed
+ *  mounted as-is); the LEGACY story-root shape (no positioning) is placed
  *  at the LIVE root's rect with the stored width — the live root's box is
  *  the best proxy for the historical one (the SB-body-padding shift is a
- *  documented v1 approximation). Sanitized BEFORE append — no ghost paint. */
+ *  documented v1 approximation). Parsed inertly and allowlist-sanitized
+ *  before append. */
 export function mountRecalledView(snap: DomSnapshot, liveRoot: HTMLElement): FrozenMount {
   let mount: FrozenMount;
-  perfMark('annotakit:recall', () => {
+  perfMark('communicado:recall', () => {
     mount = mountRecalledViewInner(snap, liveRoot);
   });
   return mount!;
@@ -642,15 +679,15 @@ export function mountRecalledView(snap: DomSnapshot, liveRoot: HTMLElement): Fro
 function mountRecalledViewInner(snap: DomSnapshot, liveRoot: HTMLElement): FrozenMount {
   const rect = liveRoot.getBoundingClientRect();
   const container = buildFrozenContainer(liveRoot);
+  const content = parseRecalled(snap.html);
   if (snap.surface === 'frozen') {
-    container.innerHTML = snap.html;
+    container.appendChild(content);
   } else {
     const holder = document.createElement('div');
     holder.style.cssText = `position:absolute;left:${rect.left}px;top:${rect.top}px;width:${Math.max(1, Math.round(snap.width || rect.width))}px;`;
-    holder.innerHTML = snap.html;
+    holder.appendChild(content);
     container.appendChild(holder);
   }
-  sanitizeMountedView(container);
   document.body.appendChild(container);
   // v0.6.13 (S9/DD-17b): same compensation as the freeze mount — the recalled
   // holder (legacy shape) sits in-flow in the fresh container and is squeezed
@@ -658,17 +695,17 @@ function mountRecalledViewInner(snap: DomSnapshot, liveRoot: HTMLElement): Froze
   // (the frozen shape's clone / the legacy shape's holder — see the chain).
 
   const storyClone =
-    container.querySelector<HTMLElement>('[data-annota-frozen-story]') ??
+    container.querySelector<HTMLElement>('[data-communicado-frozen-story]') ??
     container.querySelector<HTMLElement>('#storybook-root') ??
     (container.firstElementChild as HTMLElement | null) ??
     container;
   // v0.6.10 (audit B-F6): v0.6.9-stored frozen snapshots serialize the
-  // CONTAINER itself — re-mounting yields a nested [data-annota-frozen] div.
+  // CONTAINER itself — re-mounting yields a nested [data-communicado-frozen] div.
   // It works (the inner div is the scroller; the D4a listeners cover
   // descendants), but it must not masquerade as a portal clone downstream.
   const portalClones = Array.from(container.children).filter(
     (c): c is HTMLElement =>
-      c instanceof HTMLElement && c !== storyClone && !c.hasAttribute('data-annota-frozen'),
+      c instanceof HTMLElement && c !== storyClone && !c.hasAttribute('data-communicado-frozen'),
   );
   unsqueezeContainer(container, storyClone);
   return { container, storyClone, portalClones, teardown: () => container.remove() };

@@ -1,5 +1,5 @@
 /**
- * storybook-annotakit — pin-mode hit-testing (v0.6.10, S6-D2).
+ * storybook-communicado — pin-mode hit-testing (v0.6.10, S6-D2).
  *
  * WHY this exists: "greyed-out" elements are invisible to naive hit-testing.
  * (a) `pointer-events: none` subtrees ("locked" sections, pe:none tooltips)
@@ -19,7 +19,7 @@
  * walk refines to our hover-box and every pin dead-ends).
  */
 
-const OVERLAY_SEL = '[data-annota-overlay]';
+const OVERLAY_SEL = '[data-communicado-overlay]';
 
 export interface HitTestDeps {
   /** Injectable for jsdom (no layout there). Defaults to the real one. */

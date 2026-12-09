@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * storybook-annotakit — S6 unit tests (hotkey kernel + pin-mode hit-tester).
+ * storybook-communicado — S6 unit tests (hotkey kernel + pin-mode hit-tester).
  *
  * The hittest module takes INJECTABLE elementsFromPoint/rect/pe getters (jsdom
  * has no layout; node has no DOM at all) — the tests build a minimal fake-DOM
@@ -15,7 +15,7 @@
  *
  * v0.6.13 (S9, Batch U1): the harness's querySelectorAll became selector-aware
  * (the sanitizer cases drive real selectors through it) and gained the
- * attribute/mutation surface sanitizeMountedView touches. New sections: the
+ * attribute/mutation surface the recall sanitizer touches. New sections: the
  * recall in-flight guard (DD-3a), the recall sanitizer's frame neutralization
  * (DD-3b/3c), the panel light's position-scoped rule (DD-14), the pin
  * containment rule (DD-18b / 33-e P2-2), and the textQuote gate
@@ -31,17 +31,7 @@ import assert from 'node:assert';
 
 /* ------------------------------ fake DOM ------------------------------ */
 
-/** v0.6.13 (S9): comment nodes for the sanitizer's embed/object placeholder
- *  path — real querySelectorAll never returns them; the walk skips them. */
-class FakeComment {
-  constructor(text) {
-    this.isComment = true;
-    this.text = text;
-    this.parent = null;
-  }
-}
-
-const fakeDoc = { createComment: (text) => new FakeComment(text) };
+const fakeDoc = { createElement: (tag) => new FakeElement({ tagName: tag.toUpperCase() }) };
 
 /** v0.6.13 (S9): the selector subset the sanitizer uses — comma lists of
  *  [tag] with [attr] / [attr=value] / [attr="value"] predicates, plus '*'.
@@ -77,7 +67,15 @@ class FakeElement {
   }
   get id() { return this.attrs.id ?? ''; }
   get parentElement() { return this.parent; } // audit D-P2-1: hittest's depthOf walks parentElement — without this every candidate collapsed to depth 1 and the depth assertions passed VACUOUSLY
-  get ownerDocument() { return fakeDoc; } // S9: the sanitizer's placeholder path
+  get ownerDocument() { return fakeDoc; } // the sanitizer's custom-element → div path
+  get parentNode() { return this.parent; }
+  get firstChild() { return this.children[0] ?? null; }
+  appendChild(node) {
+    node.remove?.();
+    this.children.push(node);
+    node.parent = this;
+    return node;
+  }
   /** Real-DOM shape: an iterable of {name, value} (stripDangerousAttrs). */
   get attributes() { return Object.entries(this.attrs).map(([name, value]) => ({ name, value })); }
   hasAttribute(name) { return name in this.attrs; }
@@ -91,6 +89,7 @@ class FakeElement {
   replaceChild(newNode, oldNode) {
     this.children = this.children.map((c) => (c === oldNode ? newNode : c));
     newNode.parent = this;
+    oldNode.parent = null;
   }
   /** Real-DOM surface used by hittest: the overlay-ancestry walk. */
   closest(sel) {
@@ -111,13 +110,11 @@ class FakeElement {
     return false;
   }
   /** The gate scan + rect-walk enumerate descendants in document order.
-   *  S9: selector-aware (the sanitizer cases); '*' keeps the hittest
-   *  semantics — every ELEMENT descendant, comment nodes skipped. */
+   *  Selector-aware (the sanitizer cases); '*' matches every descendant. */
   querySelectorAll(selector = '*') {
     const out = [];
     const walk = (n) => {
       for (const c of n.children) {
-        if (c.isComment) continue;
         if (selMatches(c, selector)) out.push(c);
         walk(c);
       }
@@ -303,10 +300,10 @@ const depsFor = (stack) => ({
 const gateWith = () => new GreyedGate({ getPointerEvents: (el) => el.pe });
 
 check('S6-CRIT P0 regression: our pe:none overlay chrome never wins the refinement', () => {
-  // story root > card (stack top) + .annota-root[overlay] > hoverBox(pe:none,
+  // story root > card (stack top) + .communicado-root[overlay] > hoverBox(pe:none,
   // contains the point, deeper than card) — the walk must skip overlay subtrees.
-  const hoverBox = new FakeElement({ pe: 'none', rect: { x: 10, y: 10, w: 20, h: 10 }, attrs: { class: 'annota-hover-box' } });
-  const overlay = new FakeElement({ pe: 'none', attrs: { 'data-annota-overlay': '1' }, children: [hoverBox] });
+  const hoverBox = new FakeElement({ pe: 'none', rect: { x: 10, y: 10, w: 20, h: 10 }, attrs: { class: 'communicado-hover-box' } });
+  const overlay = new FakeElement({ pe: 'none', attrs: { 'data-communicado-overlay': '1' }, children: [hoverBox] });
   const card = new FakeElement({ rect: { x: 0, y: 0, w: 200, h: 100 } });
   const root = withRoot([card, overlay]);
   const stack = [card, root];
@@ -387,7 +384,7 @@ check('deepestGreyedAt: DOM depth beats area on ties within depth', () => {
 
 check('inOverlay walks the fake ancestry', () => {
   const inner = new FakeElement({});
-  const ov = new FakeElement({ attrs: { 'data-annota-overlay': '1' }, children: [inner] });
+  const ov = new FakeElement({ attrs: { 'data-communicado-overlay': '1' }, children: [inner] });
   assert.ok(inOverlay(ov));
   assert.ok(inOverlay(inner));
   assert.ok(!inOverlay(new FakeElement({})));
@@ -408,12 +405,12 @@ const rec = (selected, shown, opts = {}) => {
     togglePanel: (t) => calls.push(`toggle:${t}`),
   };
 };
-const OURS = 'annotakit/panel';
+const OURS = 'communicado/panel';
 
 check('panelToggle: other panel selected+shown → selects OURS + opens (never closes theirs)', () => {
   const a = rec('controls/panel', true);
   panelToggle.toggleThreadsPanel(a, OURS);
-  assert.deepStrictEqual(a.calls, ['select:annotakit/panel', 'toggle:true'], 'select-ours + open');
+  assert.deepStrictEqual(a.calls, ['select:communicado/panel', 'toggle:true'], 'select-ours + open');
 });
 
 check('panelToggle: ours selected+shown → closes (true toggle)', () => {
@@ -425,25 +422,25 @@ check('panelToggle: ours selected+shown → closes (true toggle)', () => {
 check('panelToggle: ours selected but HIDDEN → opens (not a dead toggle-off)', () => {
   const a = rec(OURS, false);
   panelToggle.toggleThreadsPanel(a, OURS);
-  assert.deepStrictEqual(a.calls, ['select:annotakit/panel', 'toggle:true'], 're-select (idempotent) + open');
+  assert.deepStrictEqual(a.calls, ['select:communicado/panel', 'toggle:true'], 're-select (idempotent) + open');
 });
 
 check('panelToggle: nothing selected, shown → selects OURS + opens', () => {
   const a = rec(undefined, true);
   panelToggle.toggleThreadsPanel(a, OURS);
-  assert.deepStrictEqual(a.calls, ['select:annotakit/panel', 'toggle:true'], 'select + open');
+  assert.deepStrictEqual(a.calls, ['select:communicado/panel', 'toggle:true'], 'select + open');
 });
 
 check('panelToggle degrade: no getIsPanelShown API + ours selected → OPENS (never a dead button)', () => {
   const a = rec(OURS, true, { noGetShown: true });
   panelToggle.toggleThreadsPanel(a, OURS);
-  assert.deepStrictEqual(a.calls, ['select:annotakit/panel', 'toggle:true'], 'S7-AUDIT-C3: shown defaults false → open path');
+  assert.deepStrictEqual(a.calls, ['select:communicado/panel', 'toggle:true'], 'S7-AUDIT-C3: shown defaults false → open path');
 });
 
 check('panelToggle degrade: no getSelectedPanel API → selects OURS + opens', () => {
   const a = rec(OURS, true, { noGetSelected: true });
   panelToggle.toggleThreadsPanel(a, OURS);
-  assert.deepStrictEqual(a.calls, ['select:annotakit/panel', 'toggle:true'], 'mine defaults false → open path');
+  assert.deepStrictEqual(a.calls, ['select:communicado/panel', 'toggle:true'], 'mine defaults false → open path');
 });
 
 /* ------- v0.6.13 (S9/DD-14, 34-b 14a/14c): the panel LIGHT's shown term ------- */
@@ -527,63 +524,70 @@ check('applyRecallScroll (S9/DD-17a): frozen surface verbatim, legacy translated
   assert.deepStrictEqual(c4, { scrollLeft: 0, scrollTop: 0 }, 'untouched on every refusal path');
 });
 
-/* ------- v0.6.13 (S9/DD-3b/3c): the recall sanitizer's frame neutralization ------- */
+/* ------- the recall sanitizer: allowlist over untrusted snapshot HTML ------- */
 
 const snapshotMod = await import('../dist/snapshot.mjs');
+const { sanitizeRecalledTree } = snapshotMod;
 
-check('sanitizer: every iframe gets sandbox="" FORCED, srcdoc KEPT (DD-3b/3c)', () => {
-  const srcdocFrame = new FakeElement({ tagName: 'IFRAME', attrs: { srcdoc: '<p>embedded story</p><script>alert(1)</' + 'script>' } });
-  const srcFrame = new FakeElement({ tagName: 'IFRAME', attrs: { src: 'https://example.test/frame' } });
-  // a pre-existing sandbox value must be forced EMPTY — allow-same-origin
-  // would defeat the whole point (the frame re-joins the parent origin).
-  const alreadySandboxed = new FakeElement({ tagName: 'IFRAME', attrs: { srcdoc: '<b>x</b>', sandbox: 'allow-same-origin' } });
-  const btn = new FakeElement({ tagName: 'BUTTON', attrs: { type: 'button' } });
-  const container = new FakeElement({ children: [srcdocFrame, srcFrame, alreadySandboxed, btn] });
-  snapshotMod.sanitizeMountedView(container);
-  assert.strictEqual(srcdocFrame.getAttribute('sandbox'), '', 'srcdoc iframe sandboxed');
-  assert.strictEqual(srcdocFrame.getAttribute('srcdoc'), '<p>embedded story</p><script>alert(1)</' + 'script>', 'srcdoc survives (visual parity — a sandboxed srcdoc still renders, scripts dead)');
-  assert.strictEqual(srcFrame.getAttribute('sandbox'), '', 'plain-src iframe sandboxed');
-  assert.strictEqual(srcFrame.getAttribute('src'), 'https://example.test/frame', 'src untouched (loads still fetch — the documented no-CSP residual)');
-  assert.strictEqual(alreadySandboxed.getAttribute('sandbox'), '', 'a pre-existing sandbox value is forced empty');
-  // siblings untouched by the frame pass
-  assert.ok(container.children.includes(btn));
+check('sanitizer: frames, scripts, styles, links and base are dropped with their subtree', () => {
+  const tags = ['IFRAME', 'FRAME', 'OBJECT', 'EMBED', 'SCRIPT', 'STYLE', 'LINK', 'BASE', 'META', 'TEMPLATE', 'NOSCRIPT'];
+  const doomed = tags.map((tagName) => new FakeElement({ tagName, children: [new FakeElement({ tagName: 'P' })] }));
+  const keep = new FakeElement({ tagName: 'P' });
+  const root = withRoot([...doomed, keep]);
+  sanitizeRecalledTree(root);
+  assert.deepStrictEqual(root.children, [keep]);
 });
 
-check('sanitizer: embed/object → placeholder comments, nothing left live (DD-3b)', () => {
-  const embed = new FakeElement({ tagName: 'EMBED', attrs: { src: 'https://example.test/e.swf' } });
-  const object = new FakeElement({ tagName: 'OBJECT', attrs: { data: 'https://example.test/o.pdf' } });
-  const container = new FakeElement({ children: [embed, object] });
-  snapshotMod.sanitizeMountedView(container);
-  assert.ok(!container.children.includes(embed), 'embed gone');
-  assert.ok(!container.children.includes(object), 'object gone');
-  const comments = container.children.filter((c) => c.isComment);
-  assert.strictEqual(comments.length, 2, 'both replaced by comment placeholders');
-  assert.ok(comments.every((c) => /annotakit: <(embed|object)> removed at recall/.test(c.text)), 'honest placeholder text');
-  // comment nodes are invisible to later element walks (querySelectorAll)
-  assert.strictEqual(container.querySelectorAll('embed, object').length, 0);
+check('sanitizer: forms and custom elements become plain divs that keep their children', () => {
+  const inner = new FakeElement({ tagName: 'INPUT', attrs: { type: 'text', formaction: 'https://evil.test' } });
+  const form = new FakeElement({ tagName: 'FORM', attrs: { action: 'https://evil.test', class: 'f' }, children: [inner] });
+  const custom = new FakeElement({ tagName: 'MY-WIDGET', attrs: { id: 'w' }, children: [new FakeElement({ tagName: 'SPAN' })] });
+  const root = withRoot([form, custom]);
+  sanitizeRecalledTree(root);
+  const [a, b] = root.children;
+  assert.strictEqual(a.tagName, 'DIV');
+  assert.deepStrictEqual(a.attrs, { class: 'f' }, 'action dropped, class kept');
+  assert.strictEqual(a.children[0], inner, 'children move into the replacement');
+  assert.deepStrictEqual(inner.attrs, { type: 'text' }, 'formaction dropped');
+  assert.strictEqual(b.tagName, 'DIV');
+  assert.strictEqual(b.attrs.id, 'w');
+  assert.strictEqual(b.children[0].tagName, 'SPAN');
 });
 
-check('sanitizer: the pre-existing neutralization passes stay intact (overlay/script/on*/javascript:/secrets/inert)', () => {
-  const ghost = new FakeElement({ attrs: { 'data-annota-overlay': '1' }, children: [new FakeElement({})] });
-  const script = new FakeElement({ tagName: 'SCRIPT' });
-  const link = new FakeElement({ tagName: 'A', attrs: { href: 'javascript:alert(1)' } });
-  const safeLink = new FakeElement({ tagName: 'A', attrs: { href: 'https://example.test/ok' } });
-  const pw = new FakeElement({ tagName: 'INPUT', attrs: { type: 'password', value: 'hunter2-super-secret' } });
-  const hidden = new FakeElement({ tagName: 'INPUT', attrs: { type: 'hidden', value: 'csrf-secret' } });
-  const inerted = new FakeElement({ attrs: { inert: '' } });
-  const onBtn = new FakeElement({ tagName: 'BUTTON', attrs: { onclick: 'alert(1)', id: 'keep-me' } });
-  const container = new FakeElement({ children: [ghost, script, link, safeLink, pw, hidden, inerted, onBtn] });
-  snapshotMod.sanitizeMountedView(container);
-  assert.ok(!container.children.includes(ghost), 'ghost overlay removed');
-  assert.ok(!container.children.includes(script), 'script removed');
-  assert.strictEqual(link.getAttribute('href'), '#', 'javascript: href neutralized');
-  assert.strictEqual(safeLink.getAttribute('href'), 'https://example.test/ok', 'a normal href is untouched');
-  assert.strictEqual(pw.getAttribute('value'), null, 'password value attr stripped (the input itself stays)');
-  assert.strictEqual(pw.getAttribute('type'), 'password');
-  assert.strictEqual(hidden.getAttribute('value'), null, 'hidden value attr stripped');
-  assert.strictEqual(inerted.hasAttribute('inert'), false, 'inert lifted');
-  assert.strictEqual(onBtn.getAttribute('onclick'), null, 'on* handler attr stripped');
-  assert.strictEqual(onBtn.getAttribute('id'), 'keep-me', 'benign attrs untouched');
+check('sanitizer: attributes are allowlisted (handlers, hrefs, url() styles, srcset gone)', () => {
+  const a = new FakeElement({ tagName: 'A', attrs: { href: 'https://evil.test', class: 'link', 'aria-label': 'x', 'data-k': '1' } });
+  const btn = new FakeElement({ tagName: 'BUTTON', attrs: { onclick: 'alert(1)', formaction: 'https://evil.test', id: 'keep-me' } });
+  const img = new FakeElement({ tagName: 'IMG', attrs: { src: 'https://evil.test/p.png', srcset: 'https://evil.test/p.png 1x', alt: 'p' } });
+  const dataImg = new FakeElement({ tagName: 'IMG', attrs: { src: 'data:image/png;base64,AAAA' } });
+  const styled = new FakeElement({ attrs: { style: 'background:url(https://evil.test/leak)' } });
+  const okStyle = new FakeElement({ attrs: { style: 'color:red;background:url("data:image/png;base64,AA")' } });
+  const use = new FakeElement({ tagName: 'USE', attrs: { href: '#icon', 'xlink:href': 'https://evil.test/s.svg#x' } });
+  const path = new FakeElement({ tagName: 'PATH', attrs: { d: 'M0 0', fill: 'url(https://evil.test/#g)', stroke: 'url(#grad)' } });
+  const root = withRoot([a, btn, img, dataImg, styled, okStyle, use, path]);
+  sanitizeRecalledTree(root);
+  assert.deepStrictEqual(a.attrs, { class: 'link', 'aria-label': 'x', 'data-k': '1' });
+  assert.deepStrictEqual(btn.attrs, { id: 'keep-me' });
+  assert.deepStrictEqual(img.attrs, { alt: 'p' }, 'cross-origin src and srcset dropped');
+  assert.strictEqual(dataImg.attrs.src, 'data:image/png;base64,AAAA');
+  assert.strictEqual(styled.attrs.style, undefined);
+  assert.ok(okStyle.attrs.style.includes('color:red'));
+  assert.deepStrictEqual(use.attrs, { href: '#icon' });
+  assert.deepStrictEqual(path.attrs, { d: 'M0 0', stroke: 'url(#grad)' });
+});
+
+check('sanitizer: our overlay ghost is dropped and secret values stripped', () => {
+  const ghost = new FakeElement({ attrs: { 'data-communicado-overlay': '1' }, children: [new FakeElement({})] });
+  const pw = new FakeElement({ tagName: 'INPUT', attrs: { type: 'password', value: 'hunter2' } });
+  const hidden = new FakeElement({ tagName: 'INPUT', attrs: { type: 'hidden', value: 'csrf' } });
+  const text = new FakeElement({ tagName: 'INPUT', attrs: { type: 'text', value: 'visible' } });
+  const marked = new FakeElement({ attrs: { 'data-communicado-snap': '1' } });
+  const root = withRoot([ghost, pw, hidden, text, marked]);
+  sanitizeRecalledTree(root);
+  assert.ok(!root.children.includes(ghost));
+  assert.strictEqual(pw.getAttribute('value'), null);
+  assert.strictEqual(hidden.getAttribute('value'), null);
+  assert.strictEqual(text.getAttribute('value'), 'visible');
+  assert.strictEqual(marked.getAttribute('data-communicado-snap'), '1', 'the pin marker survives');
 });
 
 /* ------- v0.6.13 (S9/DD-18b, 33-e P2-2): the pin containment rule ------- */

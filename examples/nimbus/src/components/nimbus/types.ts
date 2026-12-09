@@ -3,7 +3,7 @@ import type { LucideIcon } from 'lucide-react'
 /**
  * Nimbus Analytics — shared types for the demo mock UI.
  *
- * This mock is demo content rendered inside the AnnotaKit review canvas.
+ * This mock is demo content rendered inside the Communicado review canvas.
  * It must stay fully static and server-renderable: no hooks, no state,
  * no browser APIs, deterministic data only (fixed ISO date strings).
  */

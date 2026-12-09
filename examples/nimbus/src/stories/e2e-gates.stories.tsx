@@ -1,7 +1,7 @@
 /**
  * Nimbus E2E fixtures — the v0.6.13 usability-round gate rows
  * (.agents/reference/e2e-gates.md rows 4/5/7/9/11/12/13/16). Demo-only
- * surface: the gate rows need stories with EXPLICIT annotakit parameters
+ * surface: the gate rows need stories with EXPLICIT communicado parameters
  * (frame neutralization, hotkeys:false, remapped + degenerate specs), a
  * portal-collision shape (the P2-3 steal candidate), and a tall no-overflow
  * shape (the DD-17a/b scroll + squeeze rows). No kit code depends on these
@@ -162,7 +162,7 @@ function RemapKit() {
   );
 }
 
-const REMAP_PARAMS = { annotakit: { hotkeys: { pin: 'alt + k', region: 'alt+g', freeze: 'alt+u' } } };
+const REMAP_PARAMS = { communicado: { hotkeys: { pin: 'alt + k', region: 'alt+g', freeze: 'alt+u' } } };
 
 export const RemapStory: Story = {
   name: 'Remapped Hotkeys',
@@ -193,7 +193,7 @@ export const DegenerateStory: Story = {
       </p>
     </div>
   ),
-  parameters: { annotakit: { hotkeys: { pin: 'alt+', region: '   ' } } },
+  parameters: { communicado: { hotkeys: { pin: 'alt+', region: '   ' } } },
 };
 
 /** Rows 9/11 (DD-17a/b): a story taller than the viewport with NO horizontal
@@ -243,7 +243,7 @@ export const NoHotkeysStory: Story = {
       </p>
     </div>
   ),
-  parameters: { annotakit: { hotkeys: false } },
+  parameters: { communicado: { hotkeys: false } },
 };
 
 const meta = {

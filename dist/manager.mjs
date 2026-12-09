@@ -1,6 +1,7 @@
 import {
   API_BASE,
   FOCUS_THREAD,
+  MAX_BODY_CHARS,
   RECALL_THREAD,
   THREADS_CHANGED,
   THREAD_FOCUSED,
@@ -9,23 +10,14 @@ import {
   UI_COMMAND,
   UI_STATE,
   probeMode
-} from "./chunk-JPCSIDTT.mjs";
-import {
-  getGhLinkedStaticStore,
-  ghClientStatus,
-  ghMappingRepo
-} from "./chunk-3MAABR6H.mjs";
-import {
-  MAX_BODY_CHARS,
-  renderStaticDigest
-} from "./chunk-56EMSXTR.mjs";
+} from "./chunk-QOSUZIFN.mjs";
 import {
   DEFAULT_HOTKEYS,
   hotkeyLabel,
   hotkeyMatches,
   isTypingTarget,
   parseHotkey
-} from "./chunk-RIIVYBJP.mjs";
+} from "./chunk-S7CDBWGW.mjs";
 import {
   panelShownNow,
   toggleThreadsPanel
@@ -35,12 +27,12 @@ import {
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { addons, types, useStorybookApi, useStorybookState } from "storybook/manager-api";
 import { useTheme } from "storybook/theming";
-import { BoxIcon, CameraIcon, CheckIcon, CommentIcon, CommentsIcon, EyeIcon, EyeCloseIcon, LinkIcon, PinIcon, SyncIcon } from "@storybook/icons";
-var ADDON_ID = "annotakit";
+import { BoxIcon, CameraIcon, CheckIcon, CommentIcon, CommentsIcon, EyeIcon, EyeCloseIcon, PinIcon } from "@storybook/icons";
+var ADDON_ID = "communicado";
 var PANEL_ID = `${ADDON_ID}/panel`;
 var TOOL_ID = `${ADDON_ID}/tool`;
-var AUTHOR_KEY = "annotakit:author";
-var SORT_KEY = "annotakit:sort";
+var AUTHOR_KEY = "communicado:author";
+var SORT_KEY = "communicado:sort";
 var toggleThreadsPanel2 = (api) => {
   toggleThreadsPanel(api, PANEL_ID);
 };
@@ -64,7 +56,6 @@ var getThreadsAndSnapshots = (storyId) => jfetch(`${API_BASE}/threads${storyId ?
   const o = b;
   return { threads: o.threads ?? [], snapshots: new Set(o.snapshots ?? []) };
 });
-var getHealth = () => fetch(`${API_BASE}/health`, { cache: "no-store" }).then((r) => r.ok ? r.json() : null).catch(() => null);
 var getExport = (format, storyId) => fetch(
   `${API_BASE}/export?format=${format}${format === "md" ? "&mode=full" : ""}${storyId ? `&storyId=${encodeURIComponent(storyId)}` : ""}`,
   { cache: "no-store" }
@@ -72,8 +63,6 @@ var getExport = (format, storyId) => fetch(
   if (!r.ok) throw new Error(`export failed: HTTP ${r.status}`);
   return r.text();
 });
-var getSyncStatus = () => fetch(`${API_BASE}/sync`, { cache: "no-store" }).then((r) => r.ok ? r.json() : null).catch(() => null);
-var postSync = () => jfetch(`${API_BASE}/sync`, { method: "POST" });
 function stableSort(threads) {
   return [...threads].sort((a, b) => {
     const sa = a.story?.title ?? a.storyId;
@@ -113,7 +102,7 @@ function ReviewPanel() {
   const storybookApi = useStorybookApi();
   const state = useStorybookState();
   const storyId = state.storyId;
-  const { hk: hkMap, hotkeysOn: hotkeysOnMap, ui: uiState } = useAnnotaHotkeys();
+  const { hk: hkMap, hotkeysOn: hotkeysOnMap, ui: uiState } = useCommunicadoHotkeys();
   const [scope, setScope] = useState("story");
   const [filter, setFilter] = useState("all");
   const [sortMode, setSortMode] = useState(
@@ -138,16 +127,7 @@ function ReviewPanel() {
   const [busy, setBusy] = useState(false);
   const [author, setAuthor] = useState("reviewer");
   const [activeThread, setActiveThread] = useState(null);
-  const [ghOpen, setGhOpen] = useState(false);
-  const [sync, setSync] = useState(null);
-  const [syncing, setSyncing] = useState(false);
-  const [health, setHealth] = useState(null);
   const [snapshotIds, setSnapshotIds] = useState(/* @__PURE__ */ new Set());
-  const [staticMode, setStaticMode] = useState(false);
-  const [ghStat, setGhStat] = useState(null);
-  const [ghSettingsOpen, setGhSettingsOpen] = useState(false);
-  const [ghForm, setGhForm] = useState({});
-  const [ghBusy, setGhBusy] = useState(false);
   useEffect(() => {
     try {
       const a = localStorage.getItem(AUTHOR_KEY);
@@ -161,7 +141,6 @@ function ReviewPanel() {
     let alive = true;
     void probeMode().then((m) => {
       if (!alive) return;
-      if (m === "static") setStaticMode(true);
       setProbeResult(m);
       setModeResolved(true);
     });
@@ -169,68 +148,20 @@ function ReviewPanel() {
       alive = false;
     };
   }, []);
-  useEffect(() => {
-    if (!modeResolved || staticMode) return;
-    let alive = true;
-    void getHealth().then((h) => {
-      if (!alive || !h) return;
-      setHealth(h);
-    });
-    void getSyncStatus().then((s) => {
-      if (alive && s) setSync(s);
-    });
-    return () => {
-      alive = false;
-    };
-  }, [modeResolved, staticMode]);
-  useEffect(() => {
-    if (!staticMode) return;
-    let alive = true;
-    let poll;
-    void getGhLinkedStaticStore().then((store) => {
-      if (!alive) return;
-      void ghClientStatus().then((s) => {
-        if (alive) setGhStat(s);
-      });
-      poll = window.setInterval(() => {
-        if (!alive) return;
-        setGhStat(store.gh?.status() ?? null);
-      }, 2e3);
-    });
-    return () => {
-      alive = false;
-      if (poll) window.clearInterval(poll);
-    };
-  }, [staticMode]);
   const fetchSeqRef = useRef(0);
   const refresh = useCallback(async () => {
     const seq = ++fetchSeqRef.current;
     try {
-      if (staticMode) {
-        const store = await getGhLinkedStaticStore();
-        if (seq !== fetchSeqRef.current) return;
-        setThreads(store.list(scope === "story" ? storyId : void 0));
-        setSnapshotIds(/* @__PURE__ */ new Set());
-        setError(null);
-      } else {
-        const { threads: list, snapshots } = await getThreadsAndSnapshots(scope === "story" ? storyId : void 0);
-        if (seq !== fetchSeqRef.current) return;
-        setThreads(list);
-        setSnapshotIds(snapshots);
-        setError(null);
-      }
+      const { threads: list, snapshots } = await getThreadsAndSnapshots(scope === "story" ? storyId : void 0);
+      if (seq !== fetchSeqRef.current) return;
+      setThreads(list);
+      setSnapshotIds(snapshots);
+      setError(null);
     } catch (e) {
       if (seq !== fetchSeqRef.current) return;
       setError(e instanceof Error ? e.message : String(e));
     }
-    if (staticMode) return;
-    void getSyncStatus().then((s) => {
-      if (s) setSync(s);
-    });
-    void getHealth().then((h) => {
-      if (h) setHealth(h);
-    });
-  }, [scope, storyId, staticMode]);
+  }, [scope, storyId]);
   useEffect(() => {
     if (!modeResolved) return;
     void refresh();
@@ -245,19 +176,6 @@ function ReviewPanel() {
       ch.removeListener(THREADS_CHANGED, onChange);
     };
   }, [scope, storyId, refresh]);
-  useEffect(() => {
-    if (!staticMode) return;
-    let unsub;
-    let alive = true;
-    void getGhLinkedStaticStore().then((store) => {
-      if (!alive) return;
-      unsub = store.subscribe(() => void refresh());
-    });
-    return () => {
-      alive = false;
-      unsub?.();
-    };
-  }, [staticMode, refresh]);
   const saveAuthor = (value) => {
     setAuthor(value);
     try {
@@ -325,12 +243,6 @@ function ReviewPanel() {
     if (!body.trim()) return false;
     setBusy(true);
     try {
-      if (staticMode) {
-        const store = await getGhLinkedStaticStore();
-        await store.addComment(t.id, body, author);
-        await refresh();
-        return true;
-      }
       await jfetch(`${API_BASE}/threads/${encodeURIComponent(t.id)}/comments`, {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -348,15 +260,6 @@ function ReviewPanel() {
   const setStatus = async (t, status) => {
     setBusy(true);
     try {
-      if (staticMode) {
-        const store = await getGhLinkedStaticStore();
-        await store.patch(
-          { ...t, status, resolvedAt: status === "resolved" ? t.resolvedAt ?? (/* @__PURE__ */ new Date()).toISOString() : void 0 },
-          { statusAuthor: author }
-        );
-        await refresh();
-        return;
-      }
       await jfetch(`${API_BASE}/threads/${encodeURIComponent(t.id)}`, {
         method: "PATCH",
         headers: { "content-type": "application/json" },
@@ -372,14 +275,9 @@ function ReviewPanel() {
   const del = async (t) => {
     setBusy(true);
     try {
-      if (staticMode) {
-        const store = await getGhLinkedStaticStore();
-        await store.deleteThread(t.id);
-      } else {
-        await jfetch(`${API_BASE}/threads/${encodeURIComponent(t.id)}`, { method: "DELETE" });
-      }
+      await jfetch(`${API_BASE}/threads/${encodeURIComponent(t.id)}`, { method: "DELETE" });
       await refresh();
-      setNotice(`thread #${t.number} deleted${t.gh?.issue ? ` \u2014 mirror issue #${t.gh.issue} closes (tombstone)` : ""}`);
+      setNotice(`thread #${t.number} deleted`);
       window.setTimeout(() => setNotice(null), 4e3);
       return true;
     } catch (e) {
@@ -398,15 +296,9 @@ function ReviewPanel() {
       setError("clipboard blocked \u2014 use Download instead");
     }
   };
-  const exportAny = async (format) => {
-    const list = staticMode ? (await getGhLinkedStaticStore()).list(scope === "story" ? storyId : void 0) : null;
-    if (list !== null) {
-      return format === "md" ? renderStaticDigest(list, { storageNote: ghStat?.configured && !ghStat?.suppressed ? `mirrored to GitHub (${ghStat.repo}) by this browser` : void 0, full: true }) : JSON.stringify({ generatedAt: (/* @__PURE__ */ new Date()).toISOString(), mode: "static", threads: list }, null, 2);
-    }
-    return getExport(format, scope === "story" ? storyId : void 0);
-  };
+  const exportAny = (format) => getExport(format, scope === "story" ? storyId : void 0);
   const doExport = (format, sink) => {
-    void exportAny(format).then((text) => sink === "copy" ? copy(text, format === "md" ? "markdown digest" : "JSON bundle") : download(text, format === "md" ? "annotakit-review.md" : "annotakit-review.json")).catch((e) => setError(e instanceof Error ? e.message : String(e)));
+    void exportAny(format).then((text) => sink === "copy" ? copy(text, format === "md" ? "markdown digest" : "JSON bundle") : download(text, format === "md" ? "communicado-review.md" : "communicado-review.json")).catch((e) => setError(e instanceof Error ? e.message : String(e)));
   };
   const download = (text, filename) => {
     const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
@@ -416,151 +308,6 @@ function ReviewPanel() {
     a.download = filename;
     a.click();
     URL.revokeObjectURL(url);
-  };
-  const syncNow = async () => {
-    setSyncing(true);
-    try {
-      if (staticMode) {
-        const store = await getGhLinkedStaticStore();
-        if (!store.gh) return;
-        await store.gh.syncNow();
-        const s = store.gh.status();
-        setGhStat(s);
-        setNotice(
-          s.configured ? `client sync: queue ${s.queue}${s.lastError ? ` \xB7 error: ${s.lastError.slice(0, 200)}` : ""}${s.lastPullCount !== void 0 ? ` \xB7 pulled ${s.lastPullCount} from GitHub` : ""}${s.lastHealedCount ? ` \xB7 ${s.lastHealedCount} mirror${s.lastHealedCount === 1 ? "" : "s"} healed (re-pushed verbatim)` : ""}` : "client GitHub publishing not configured \u2014 open GitHub settings below"
-        );
-        window.setTimeout(() => setNotice(null), 6e3);
-        await refresh();
-        return;
-      }
-      const summary = await postSync();
-      if (summary.noop) {
-        setNotice(`GitHub mirror not configured \u2014 local mode. ${summary.reason ?? ""}`.slice(0, 400));
-      } else {
-        setNotice(
-          `synced: ${summary.created} issue${summary.created === 1 ? "" : "s"} created \xB7 ${summary.pushed} pushed \xB7 ${summary.pulled} pulled from GitHub${summary.healed ? ` \xB7 ${summary.healed} mirror${summary.healed === 1 ? "" : "s"} healed (re-pushed verbatim)` : ""}${summary.stalled ? ` \xB7 ${summary.stalled} stalled (will retry)` : ""}`
-        );
-      }
-      window.setTimeout(() => setNotice(null), 6e3);
-      await refresh();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setSyncing(false);
-    }
-  };
-  const openGhSettings = () => {
-    setGhSettingsOpen((v) => !v);
-    if (!ghSettingsOpen) {
-      setGhForm({
-        // v0.6.13 (S9/U2, 33-d P3): per-field preservation like the token —
-        // an unsaved edit made before collapsing the section used to be
-        // silently DISCARDED on reopen (only the token survived; the old
-        // ghStat-first seeding only kept an edit when ghStat's own value was
-        // null/empty).
-        repo: ghForm.repo ?? ghStat?.repo ?? "",
-        labels: Array.isArray(ghForm.labels) ? ghForm.labels : ghStat?.labels?.length ? ghStat.labels : ["annotakit"],
-        token: ghForm.token ?? "",
-        pollMs: ghForm.pollMs ?? ghStat?.pollMs ?? 6e4,
-        // the RAW poll string does NOT survive the re-seed (a stale
-        // half-typed value must not masquerade as the effective setting);
-        // a VALID unsaved poll edit survives via pollMs (kept fresh on
-        // change) and re-displays as its parsed seconds.
-        pollRaw: void 0,
-        // the disable-publishing checkbox is an edit like the rest (the
-        // audit named repo/labels/poll; the checkbox is the same drop class
-        // — a toggled-but-unsaved local-only switch must not flip back).
-        disabled: ghForm.disabled ?? ghStat?.suppressed
-      });
-    }
-  };
-  const pollSeconds = (raw) => {
-    const t = raw.trim();
-    if (!t) return void 0;
-    const n = Number(t);
-    return Number.isFinite(n) && n >= 0 ? Math.round(n * 1e3) : void 0;
-  };
-  const saveGhSettings = async () => {
-    const store = await getGhLinkedStaticStore();
-    if (!store.gh) return;
-    setGhBusy(true);
-    try {
-      const freshStat = await ghClientStatus();
-      const labels = String(ghForm.labels ?? "").split(/[,\s]+/).map((l) => l.trim()).filter(Boolean);
-      const patch = {};
-      const repo = (ghForm.repo ?? "").trim();
-      if (repo && repo !== freshStat.repo) patch.repo = repo;
-      let detaching = 0;
-      if (patch.repo) {
-        const threads2 = store.list?.() ?? [];
-        for (const t of threads2) {
-          if (!t.gh) continue;
-          const r = ghMappingRepo(t.gh);
-          if (r && r !== patch.repo) detaching++;
-        }
-      }
-      const tok = (ghForm.token ?? "").trim();
-      if (tok) patch.token = tok;
-      if (labels.length && labels.join(",") !== (freshStat.labels ?? []).join(",")) patch.labels = labels;
-      const pollRaw = (ghForm.pollRaw ?? "").trim();
-      const pollMs = pollRaw !== "" ? pollSeconds(pollRaw) : ghForm.pollMs ?? freshStat.pollMs;
-      const pollInvalid = pollRaw !== "" && pollMs === void 0;
-      if (pollMs !== void 0 && pollMs !== freshStat.pollMs) patch.pollMs = pollMs;
-      patch.disabled = ghForm.disabled ? true : void 0;
-      const tokIgnored = Boolean(ghForm.token) && !tok;
-      store.gh.saveSettings(patch);
-      const s = await ghClientStatus();
-      setGhStat(s);
-      if (String(s.lastError ?? "").startsWith("settings NOT saved")) {
-        setError(String(s.lastError));
-      } else if (!s.configured && !patch.disabled) {
-        setNotice("saved \u2014 but NOT publishing yet: repo must be owner/name and a token must be present (check GitHub settings below)");
-      } else if (pollInvalid) {
-        setNotice("saved \u2014 but the poll interval was NOT: enter seconds (a number \u2265 0; 0 disables polling) \u2014 it keeps the previous value");
-      } else if (tokIgnored) {
-        setNotice('saved \u2014 token unchanged (whitespace-only input ignored; use "use baked" to drop a saved override)');
-      } else if (detaching > 0) {
-        setNotice(`saved \u2014 publishing \u2192 ${patch.repo} \xB7 \u26A0 ${detaching} mirrored thread${detaching === 1 ? "" : "s"} DETACHED (issue${detaching === 1 ? "" : "s"} live on the old repo; frozen, not synced \u2014 restore the repo or unlink to re-mirror)`);
-      } else {
-        setNotice(`saved \u2014 publishing${patch.disabled ? " disabled" : ` \u2192 ${patch.repo ?? freshStat.repo ?? "(baked repo)"}`}${labels.length ? ` \xB7 labels: ${labels.join(", ")}` : ""}`);
-      }
-      window.setTimeout(() => setNotice(null), 5e3);
-      await store.gh.syncNow();
-      setGhStat(store.gh.status());
-      await refresh();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setGhBusy(false);
-    }
-  };
-  const useBakedToken = async () => {
-    const store = await getGhLinkedStaticStore();
-    store.gh?.clearTokenOverride();
-    setGhForm((f) => ({ ...f, token: "" }));
-    const s = await ghClientStatus();
-    setGhStat(s);
-    if (s.tokenOverridden) {
-      setError("token override NOT removed \u2014 localStorage is full or blocked; free space or check browser storage settings");
-      return;
-    }
-    setNotice(
-      s.configured ? "token override removed \u2014 the baked annotakit-gh.json token applies again (repo/labels/poll overrides survive)" : "token override removed \u2014 but NO baked config exists for this deployment: paste a token above (or in GitHub settings) to publish"
-    );
-    window.setTimeout(() => setNotice(null), 5e3);
-  };
-  const clearGhSettings = async () => {
-    const store = await getGhLinkedStaticStore();
-    try {
-      store.gh?.clearSettings();
-    } catch (e) {
-      setError(`overrides NOT cleared \u2014 ${e instanceof Error ? e.message : String(e)}`);
-      return;
-    }
-    setGhForm({});
-    setGhStat(await ghClientStatus());
-    setNotice("local overrides cleared \u2014 baked config (if any) applies again");
-    window.setTimeout(() => setNotice(null), 5e3);
   };
   const ordered = useMemo(
     () => sortMode === "recent" ? [...threads].sort((a, b) => (
@@ -581,7 +328,7 @@ function ReviewPanel() {
   const openCount = ordered.filter((t) => t.status !== "fixed" && t.status !== "rejected" && t.status !== "resolved").length;
   const fixedCount = ordered.filter((t) => t.status === "fixed").length;
   const rejectedCount = ordered.filter((t) => t.status === "rejected").length;
-  const uiOrphan = scope === "story" ? uiState?.orphan ?? 0 : 0;
+  const uiUnanchored = scope === "story" ? uiState?.unanchored ?? 0 : 0;
   const chip = (bg, color) => ({
     background: bg,
     color,
@@ -601,7 +348,7 @@ function ReviewPanel() {
     background: active ? bg : "transparent",
     color: active ? "#fff" : theme.textColor
   });
-  return /* @__PURE__ */ React.createElement("div", { style: { fontFamily: theme.fontBase, fontSize: 13, padding: "8px 10px", height: "100%", overflow: "auto", color: theme.textColor } }, /* @__PURE__ */ React.createElement("div", { style: { display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap", paddingBottom: 6, borderBottom: `1px solid ${theme.appBorderColor}` } }, /* @__PURE__ */ React.createElement("div", { style: { display: "flex", gap: 0, border: `1px solid ${theme.appBorderColor}`, borderRadius: 7, overflow: "hidden" } }, /* @__PURE__ */ React.createElement("button", { style: miniBtn(theme.colorSecondary, scope === "story"), "aria-pressed": scope === "story", onClick: () => setScope("story") }, "This story"), /* @__PURE__ */ React.createElement("button", { style: miniBtn(theme.colorSecondary, scope === "all"), "aria-pressed": scope === "all", onClick: () => setScope("all") }, "All stories")), /* @__PURE__ */ React.createElement("div", { style: { display: "flex", gap: 0, border: `1px solid ${theme.appBorderColor}`, borderRadius: 7, overflow: "hidden" } }, /* @__PURE__ */ React.createElement("button", { style: miniBtn(theme.colorSecondary, filter === "all"), "aria-pressed": filter === "all", onClick: () => setFilter("all"), title: "Show everything" }, "all"), /* @__PURE__ */ React.createElement("button", { style: miniBtn(theme.colorSecondary, filter === "open"), "aria-pressed": filter === "open", onClick: () => setFilter("open"), title: "Show only open (agent work queue)" }, "open"), /* @__PURE__ */ React.createElement("button", { style: miniBtn(theme.colorSecondary, filter === "active"), "aria-pressed": filter === "active", onClick: () => setFilter("active"), title: "Everything unresolved \u2014 open + to review + rejected (resolved excluded): the full outstanding-work view" }, "active"), /* @__PURE__ */ React.createElement("button", { style: miniBtn(theme.colorSecondary, filter === "review"), "aria-pressed": filter === "review", onClick: () => setFilter("review"), title: "Threads the agent marked fixed \u2014 awaiting your verification (the check-latest-batch view)" }, "to review"), /* @__PURE__ */ React.createElement("button", { style: miniBtn(theme.colorSecondary, filter === "rejected"), "aria-pressed": filter === "rejected", onClick: () => setFilter("rejected"), title: "Fixes you rejected \u2014 awaiting the agent's re-work (the verdict is durable)" }, "rejected")), /* @__PURE__ */ React.createElement("div", { style: { display: "flex", gap: 0, border: `1px solid ${theme.appBorderColor}`, borderRadius: 7, overflow: "hidden" } }, /* @__PURE__ */ React.createElement("button", { style: miniBtn(theme.colorSecondary, sortMode === "story"), "aria-pressed": sortMode === "story", onClick: () => changeSort("story"), title: "Stable order: story title, then thread number \u2014 resolving never reorders the list" }, "by story"), /* @__PURE__ */ React.createElement("button", { style: miniBtn(theme.colorSecondary, sortMode === "recent"), "aria-pressed": sortMode === "recent", onClick: () => changeSort("recent"), title: "Latest first: most recently touched (replies, status flips, new pins) on top \u2014 the default (persisted; the 'by story' switch is remembered too)" }, "latest")), /* @__PURE__ */ React.createElement("span", { style: { fontSize: 11, color: theme.textMutedColor } }, threads.length ? `${openCount} open${fixedCount > 0 ? ` \xB7 ${fixedCount} to review` : ""}${rejectedCount > 0 ? ` \xB7 ${rejectedCount} rejected` : ""}${uiOrphan > 0 ? ` \xB7 ${uiOrphan} orphan` : ""} / ${threads.length} threads` : "no threads"), /* @__PURE__ */ React.createElement("span", { style: { flex: 1 } }), /* @__PURE__ */ React.createElement(
+  return /* @__PURE__ */ React.createElement("div", { style: { fontFamily: theme.fontBase, fontSize: 13, padding: "8px 10px", height: "100%", overflow: "auto", color: theme.textColor } }, /* @__PURE__ */ React.createElement("div", { style: { display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap", paddingBottom: 6, borderBottom: `1px solid ${theme.appBorderColor}` } }, /* @__PURE__ */ React.createElement("div", { style: { display: "flex", gap: 0, border: `1px solid ${theme.appBorderColor}`, borderRadius: 7, overflow: "hidden" } }, /* @__PURE__ */ React.createElement("button", { style: miniBtn(theme.colorSecondary, scope === "story"), "aria-pressed": scope === "story", onClick: () => setScope("story") }, "This story"), /* @__PURE__ */ React.createElement("button", { style: miniBtn(theme.colorSecondary, scope === "all"), "aria-pressed": scope === "all", onClick: () => setScope("all") }, "All stories")), /* @__PURE__ */ React.createElement("div", { style: { display: "flex", gap: 0, border: `1px solid ${theme.appBorderColor}`, borderRadius: 7, overflow: "hidden" } }, /* @__PURE__ */ React.createElement("button", { style: miniBtn(theme.colorSecondary, filter === "all"), "aria-pressed": filter === "all", onClick: () => setFilter("all"), title: "Show everything" }, "all"), /* @__PURE__ */ React.createElement("button", { style: miniBtn(theme.colorSecondary, filter === "open"), "aria-pressed": filter === "open", onClick: () => setFilter("open"), title: "Show only open (agent work queue)" }, "open"), /* @__PURE__ */ React.createElement("button", { style: miniBtn(theme.colorSecondary, filter === "active"), "aria-pressed": filter === "active", onClick: () => setFilter("active"), title: "Everything unresolved \u2014 open + to review + rejected (resolved excluded): the full outstanding-work view" }, "active"), /* @__PURE__ */ React.createElement("button", { style: miniBtn(theme.colorSecondary, filter === "review"), "aria-pressed": filter === "review", onClick: () => setFilter("review"), title: "Threads the agent marked fixed \u2014 awaiting your verification (the check-latest-batch view)" }, "to review"), /* @__PURE__ */ React.createElement("button", { style: miniBtn(theme.colorSecondary, filter === "rejected"), "aria-pressed": filter === "rejected", onClick: () => setFilter("rejected"), title: "Fixes you rejected \u2014 awaiting the agent's re-work (the verdict is durable)" }, "rejected")), /* @__PURE__ */ React.createElement("div", { style: { display: "flex", gap: 0, border: `1px solid ${theme.appBorderColor}`, borderRadius: 7, overflow: "hidden" } }, /* @__PURE__ */ React.createElement("button", { style: miniBtn(theme.colorSecondary, sortMode === "story"), "aria-pressed": sortMode === "story", onClick: () => changeSort("story"), title: "Stable order: story title, then thread number \u2014 resolving never reorders the list" }, "by story"), /* @__PURE__ */ React.createElement("button", { style: miniBtn(theme.colorSecondary, sortMode === "recent"), "aria-pressed": sortMode === "recent", onClick: () => changeSort("recent"), title: "Latest first: most recently touched (replies, status flips, new pins) on top \u2014 the default (persisted; the 'by story' switch is remembered too)" }, "latest")), /* @__PURE__ */ React.createElement("span", { style: { fontSize: 11, color: theme.textMutedColor } }, threads.length ? `${openCount} open${fixedCount > 0 ? ` \xB7 ${fixedCount} to review` : ""}${rejectedCount > 0 ? ` \xB7 ${rejectedCount} rejected` : ""}${uiUnanchored > 0 ? ` \xB7 ${uiUnanchored} unanchored` : ""} / ${threads.length} threads` : "no threads"), /* @__PURE__ */ React.createElement("span", { style: { flex: 1 } }), /* @__PURE__ */ React.createElement(
     "input",
     {
       style: { padding: "3px 8px", fontSize: 11, borderRadius: 6, border: `1px solid ${theme.inputBorder || theme.appBorderColor}`, background: theme.inputBackground || "transparent", color: theme.textColor, width: 110 },
@@ -610,108 +357,7 @@ function ReviewPanel() {
       placeholder: "your name",
       title: "Author name (shared with the preview composer)"
     }
-  ), /* @__PURE__ */ React.createElement("button", { style: { padding: "3px 9px", fontSize: 11, fontWeight: 600, cursor: "pointer", borderRadius: 6, border: `1px solid ${theme.appBorderColor}`, background: "transparent", color: theme.textColor }, onClick: () => setGhOpen((v) => !v), title: "GitHub lifecycle sync", hidden: staticMode }, /* @__PURE__ */ React.createElement("span", { style: { display: "inline-flex", gap: 4, alignItems: "center" } }, /* @__PURE__ */ React.createElement(SyncIcon, { width: 12, height: 12 }), " GitHub", sync && sync.mode === "auto" && !sync.lastError && /* @__PURE__ */ React.createElement("span", { style: { width: 6, height: 6, borderRadius: 999, background: positiveColor, display: "inline-block" } }), sync?.lastError && /* @__PURE__ */ React.createElement("span", { style: { width: 6, height: 6, borderRadius: 999, background: negativeColor, display: "inline-block" }, title: "sync error \u2014 open for details" }), sync && sync.mode !== "auto" && !sync.lastError && /* @__PURE__ */ React.createElement("span", { style: { width: 6, height: 6, borderRadius: 999, background: "#f59e0b", display: "inline-block" }, title: sync.mode === "unconfigured" ? "local mode \u2014 GitHub mirror not configured" : "mirror disabled" }))), staticMode && ghStat?.configured && !ghStat.suppressed && /* @__PURE__ */ React.createElement(
-    "button",
-    {
-      style: { padding: "3px 9px", fontSize: 11, fontWeight: 600, cursor: "pointer", borderRadius: 6, border: `1px solid ${theme.appBorderColor}`, background: "transparent", color: theme.textColor, display: "inline-flex", gap: 4, alignItems: "center" },
-      onClick: () => void syncNow(),
-      disabled: syncing,
-      title: "Flush the client queue + pull remote changes now"
-    },
-    /* @__PURE__ */ React.createElement(SyncIcon, { width: 12, height: 12 }),
-    " sync",
-    ghStat.queue > 0 ? ` \xB7 ${ghStat.queue}` : ""
-  ), staticMode && /* @__PURE__ */ React.createElement(
-    "button",
-    {
-      style: { padding: "3px 9px", fontSize: 11, fontWeight: 600, cursor: "pointer", borderRadius: 6, border: `1px solid ${theme.appBorderColor}`, background: "transparent", color: theme.textColor, display: "inline-flex", gap: 4, alignItems: "center" },
-      onClick: openGhSettings,
-      title: [
-        "Client-side GitHub publishing (static builds): issue repo, labels, token",
-        ghStat?.configured ? ghStat.suppressed ? `DISABLED by local settings${ghStat.queue > 0 ? ` \u2014 ${ghStat.queue} queued feedback holds until re-enabled` : ""}` : `\u2192 ${ghStat.repo ?? "(not set)"} \xB7 labels: ${(ghStat.labels ?? []).join(", ") || "annotakit"} \xB7 queue: ${ghStat.queue}${ghStat.flushing ? " (flushing)" : ""}${ghStat.parked ? ` \xB7 parked: ${ghStat.parked}` : ""}` : "unconfigured \u2014 threads stay in this browser (local-only) until a repo + token are set",
-        ghStat?.lastError ? `error: ${ghStat.lastError}` : null,
-        ghStat?.lastPushAt && !ghStat.suppressed ? `pushed ${ago(ghStat.lastPushAt)}` : null,
-        ghStat?.lastPullAt && !ghStat.suppressed ? `pulled ${ago(ghStat.lastPullAt)}` : null
-      ].filter(Boolean).join("\n")
-    },
-    /* @__PURE__ */ React.createElement(SyncIcon, { width: 12, height: 12 }),
-    " GitHub",
-    ghStat?.lastError && /* @__PURE__ */ React.createElement("span", { style: { width: 6, height: 6, borderRadius: 999, background: negativeColor, display: "inline-block" }, title: "publishing error \u2014 open for details" }),
-    !ghStat?.lastError && ghStat?.configured && !ghStat.suppressed && /* @__PURE__ */ React.createElement("span", { style: { width: 6, height: 6, borderRadius: 999, background: positiveColor, display: "inline-block" }, title: "client publishing live \u2014 feedback lands on GitHub from this browser" }),
-    !ghStat?.lastError && ghStat?.configured && ghStat.suppressed && /* @__PURE__ */ React.createElement("span", { style: { width: 6, height: 6, borderRadius: 999, background: "#f59e0b", display: "inline-block" }, title: ghStat.queue > 0 ? `client GH off \u2014 ${ghStat.queue} queued (holds until re-enabled)` : "client GH off (local-only)" })
-  )), ghOpen && !staticMode && /* @__PURE__ */ React.createElement("div", { style: { padding: "8px 0", borderBottom: `1px solid ${theme.appBorderColor}`, fontSize: 11, display: "flex", flexDirection: "column", gap: 4 } }, /* @__PURE__ */ React.createElement("div", { style: { display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" } }, sync ? /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("span", { style: { ...chip(sync.mode === "auto" ? `${positiveColor}22` : "#f59e0b22", sync.mode === "auto" ? positiveColor : "#b45309") } }, sync.mode === "auto" ? "auto-sync" : sync.mode === "unconfigured" ? "local mode" : "mirror off"), /* @__PURE__ */ React.createElement("span", { style: { color: theme.textMutedColor } }, sync.mode === "auto" && /* @__PURE__ */ React.createElement(React.Fragment, null, sync.mapped, "/", sync.threads, " threads mirrored", sync.detached > 0 ? ` \xB7 ${sync.detached} detached` : "", sync.pending > 0 ? ` \xB7 ${sync.pending} queued` : "", sync.stalled > 0 ? ` \xB7 ${sync.stalled} stalled` : "", sync.lastPushAt ? ` \xB7 pushed ${ago(sync.lastPushAt)}` : "", sync.lastPullAt ? ` \xB7 pulled ${ago(sync.lastPullAt)}` : "", sync.pollSec > 0 ? ` \xB7 polls every ${sync.pollSec}s` : "", sync.labels && sync.labels.length ? ` \xB7 labels: ${sync.labels.join(", ")}` : ""), sync.backoffUntil && /* @__PURE__ */ React.createElement(React.Fragment, null, sync.lastError ? " \xB7 " : "", "backoff until ", new Date(sync.backoffUntil).toLocaleTimeString()))) : /* @__PURE__ */ React.createElement("span", { style: { color: theme.textMutedColor } }, "sync status unavailable (dev server offline?)"), /* @__PURE__ */ React.createElement("span", { style: { flex: 1 } }), /* @__PURE__ */ React.createElement(
-    "button",
-    {
-      style: { padding: "3px 10px", fontSize: 11, fontWeight: 700, cursor: syncing ? "default" : "pointer", borderRadius: 6, border: "none", background: theme.colorSecondary, color: "#fff", display: "inline-flex", gap: 4, alignItems: "center" },
-      disabled: syncing,
-      onClick: () => void syncNow(),
-      title: "Force reconcile both directions \u2014 idempotent, never duplicates issues"
-    },
-    /* @__PURE__ */ React.createElement(SyncIcon, { width: 11, height: 11 }),
-    " ",
-    syncing ? "syncing\u2026" : "Sync now"
-  )), sync?.lastError && /* @__PURE__ */ React.createElement("div", { style: { padding: "4px 8px", borderRadius: 6, background: `${negativeColor}18`, color: negativeColor, whiteSpace: "pre-wrap" } }, "last sync error: ", sync.lastError), sync?.note && /* @__PURE__ */ React.createElement("span", { style: { fontSize: 10, color: theme.textMutedColor, whiteSpace: "pre-wrap" } }, sync.note), /* @__PURE__ */ React.createElement("span", { style: { fontSize: 10, color: theme.textMutedColor } }, health?.agentSurfaces?.github ? /* @__PURE__ */ React.createElement(React.Fragment, null, "repo: ", /* @__PURE__ */ React.createElement("b", null, health.gh?.repo), " \xB7 durability: ", health.agentSurfaces.durability, " \xB7 store: ", health.gh?.autoSync) : health?.agentSurfaces ? /* @__PURE__ */ React.createElement(React.Fragment, null, "local mode \u2014 reviews live here (REST + digests); GitHub mirror: ", health.agentSurfaces.githubReason ?? "off", health.agentSurfaces.durability ? ` \xB7 durability: ${health.agentSurfaces.durability}` : "") : "set ANNOTAKIT_GH_TOKEN in .env (auto-loaded) \xB7 repo auto-detected from git remote"), /* @__PURE__ */ React.createElement("span", { style: { fontSize: 10, color: theme.textMutedColor } }, "Every thread mirrors to exactly ONE issue \u2014 status (open/resolved), replies and fix evidence sync both ways automatically. \u201CSync now\u201D only reconciles; it never creates a duplicate issue.")), ghSettingsOpen && staticMode && /* @__PURE__ */ React.createElement("div", { style: { padding: "8px 0", borderBottom: `1px solid ${theme.appBorderColor}`, fontSize: 11, display: "flex", flexDirection: "column", gap: 6 } }, /* @__PURE__ */ React.createElement("div", { style: { display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" } }, /* @__PURE__ */ React.createElement("span", { style: { ...chip(ghStat?.configured && !ghStat.suppressed ? "#16a34a22" : "#f59e0b22", ghStat?.configured && !ghStat.suppressed ? "#15803d" : "#b45309") } }, ghStat?.configured ? ghStat.suppressed ? "client GH disabled" : `client publish \u2192 ${ghStat.repo ?? "(not set)"}` : "client GH unconfigured"), ghStat?.configured && !ghStat.suppressed && /* @__PURE__ */ React.createElement("span", { style: { color: theme.textMutedColor } }, "queue ", ghStat.queue, ghStat.flushing ? " (flushing)" : "", ghStat.parked ? ` \xB7 parked ${ghStat.parked}` : "", ghStat.lastPushAt ? ` \xB7 pushed ${ago(ghStat.lastPushAt)}` : "", ghStat.lastPullAt ? ` \xB7 pulled ${ago(ghStat.lastPullAt)}` : "", ghStat.pollMs > 0 ? ` \xB7 polls every ${Math.round(ghStat.pollMs / 1e3)}s` : " \xB7 polling off", !ghStat.leader ? " \xB7 follower tab \u2014 another tab holds the sync lease" : "")), ghStat?.lastError && /* @__PURE__ */ React.createElement("div", { style: { padding: "4px 8px", borderRadius: 6, background: `${negativeColor}18`, color: negativeColor, whiteSpace: "pre-wrap" } }, ghStat.lastError), /* @__PURE__ */ React.createElement("label", { style: { display: "flex", gap: 6, alignItems: "center" } }, /* @__PURE__ */ React.createElement("span", { style: { width: 88, color: theme.textMutedColor } }, "issue repo"), /* @__PURE__ */ React.createElement(
-    "input",
-    {
-      style: { flex: 1, padding: "3px 8px", fontSize: 11, borderRadius: 6, border: `1px solid ${theme.inputBorder || theme.appBorderColor}`, background: theme.inputBackground || "transparent", color: theme.textColor },
-      value: String(ghForm.repo ?? ""),
-      onChange: (e) => setGhForm((f) => ({ ...f, repo: e.target.value })),
-      placeholder: "owner/name \u2014 the repo where issues land (can differ from the site's repo)",
-      spellCheck: false
-    }
-  )), /* @__PURE__ */ React.createElement("label", { style: { display: "flex", gap: 6, alignItems: "center" } }, /* @__PURE__ */ React.createElement("span", { style: { width: 88, color: theme.textMutedColor } }, "labels"), /* @__PURE__ */ React.createElement(
-    "input",
-    {
-      style: { flex: 1, padding: "3px 8px", fontSize: 11, borderRadius: 6, border: `1px solid ${theme.inputBorder || theme.appBorderColor}`, background: theme.inputBackground || "transparent", color: theme.textColor },
-      value: Array.isArray(ghForm.labels) ? ghForm.labels.join(", ") : String(ghForm.labels ?? ""),
-      onChange: (e) => setGhForm((f) => ({ ...f, labels: e.target.value.split(/[, ]+/).filter(Boolean) })),
-      placeholder: "annotakit, workstream:payments \u2014 ALL applied on create, filter uses them all",
-      spellCheck: false
-    }
-  )), /* @__PURE__ */ React.createElement("label", { style: { display: "flex", gap: 6, alignItems: "center" } }, /* @__PURE__ */ React.createElement("span", { style: { width: 88, color: theme.textMutedColor } }, "token (PAT)"), /* @__PURE__ */ React.createElement(
-    "input",
-    {
-      type: "password",
-      style: { flex: 1, padding: "3px 8px", fontSize: 11, borderRadius: 6, border: `1px solid ${theme.inputBorder || theme.appBorderColor}`, background: theme.inputBackground || "transparent", color: theme.textColor },
-      value: String(ghForm.token ?? ""),
-      onChange: (e) => setGhForm((f) => ({ ...f, token: e.target.value })),
-      placeholder: ghStat?.tokenOverridden ? "a token saved in THIS browser OVERRIDES the baked one \u2014 empty keeps the OVERRIDE" : "classic PAT with repo scope \u2014 empty keeps the baked token",
-      spellCheck: false,
-      autoComplete: "off"
-    }
-  ), ghStat?.tokenOverridden && /* @__PURE__ */ React.createElement(
-    "button",
-    {
-      style: { padding: "3px 8px", fontSize: 10, fontWeight: 600, cursor: "pointer", borderRadius: 6, border: `1px solid ${theme.appBorderColor}`, background: "transparent", color: theme.textColor, whiteSpace: "nowrap" },
-      onClick: () => void useBakedToken(),
-      title: "Remove ONLY the saved token override \u2014 the baked annotakit-gh.json token applies again (repo/labels/poll overrides survive). Recovery path for an old PAT that shadows every re-bake."
-    },
-    "use baked"
-  )), ghStat?.tokenOverridden && /* @__PURE__ */ React.createElement("div", { style: { padding: "3px 8px", borderRadius: 6, background: "#f59e0b18", color: "#b45309", fontSize: 10 } }, '\u26A0 a token override is saved in this browser \u2014 it overrides the baked annotakit-gh.json on every deploy. If syncing fails with 401, paste a fresh PAT or click "use baked".'), ghStat?.tokenDroppedAt && !ghStat?.tokenOverridden && !ghForm.token && /* @__PURE__ */ React.createElement("div", { style: { fontSize: 10, color: theme.textMutedColor } }, "the previously saved token was rejected (401) \u2014 publishing with this deployment's built-in token; paste a fresh PAT to override again"), /* @__PURE__ */ React.createElement("div", { style: { display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" } }, /* @__PURE__ */ React.createElement("label", { style: { display: "flex", gap: 6, alignItems: "center" } }, /* @__PURE__ */ React.createElement("span", { style: { color: theme.textMutedColor } }, "poll (s)"), /* @__PURE__ */ React.createElement(
-    "input",
-    {
-      style: { width: 60, padding: "3px 8px", fontSize: 11, borderRadius: 6, border: `1px solid ${theme.inputBorder || theme.appBorderColor}`, background: theme.inputBackground || "transparent", color: theme.textColor },
-      value: ghForm.pollRaw ?? String(Math.round((ghForm.pollMs ?? 6e4) / 1e3)),
-      onChange: (e) => setGhForm((f) => ({ ...f, pollRaw: e.target.value, pollMs: pollSeconds(e.target.value) ?? f.pollMs })),
-      title: "How often to pull remote replies/state \u2014 0 disables polling (manual sync only)"
-    }
-  )), /* @__PURE__ */ React.createElement("label", { style: { display: "flex", gap: 4, alignItems: "center", color: theme.textMutedColor } }, /* @__PURE__ */ React.createElement("input", { type: "checkbox", checked: Boolean(ghForm.disabled), onChange: (e) => setGhForm((f) => ({ ...f, disabled: e.target.checked })) }), "disable client publishing (local-only)"), /* @__PURE__ */ React.createElement("span", { style: { flex: 1 } }), /* @__PURE__ */ React.createElement(
-    "button",
-    {
-      style: { padding: "4px 12px", fontSize: 11, fontWeight: 700, cursor: ghBusy ? "default" : "pointer", borderRadius: 6, border: "none", background: theme.colorSecondary, color: "#fff" },
-      disabled: ghBusy,
-      onClick: () => void saveGhSettings()
-    },
-    ghBusy ? "saving\u2026" : "Save & sync"
-  ), /* @__PURE__ */ React.createElement(
-    "button",
-    {
-      style: { padding: "4px 12px", fontSize: 11, fontWeight: 600, cursor: "pointer", borderRadius: 6, border: `1px solid ${theme.appBorderColor}`, background: "transparent", color: theme.textColor },
-      onClick: () => void clearGhSettings(),
-      title: "Remove localStorage overrides \u2014 the baked annotakit-gh.json applies again"
-    },
-    "Reset"
-  )), /* @__PURE__ */ React.createElement("span", { style: { fontSize: 10, color: theme.textMutedColor } }, "Saved overrides live in THIS browser for THIS deployment (localStorage). Every thread mirrors to exactly ONE issue; queued feedback flushes on the next page load even after crashes. Multiple workstreams on one repo: give each a distinct label set here.")), error && /* @__PURE__ */ React.createElement("div", { style: { margin: "6px 0", padding: "5px 8px", fontSize: 11, borderRadius: 6, background: `${negativeColor}22`, color: negativeColor, whiteSpace: "pre-wrap" } }, error), probeResult === "down" && /* @__PURE__ */ React.createElement("div", { style: { margin: "6px 0", padding: "6px 8px", fontSize: 11, borderRadius: 6, background: `${negativeColor}22`, color: negativeColor, whiteSpace: "pre-wrap" } }, "No AnnotaKit store reachable \u2014 pinning is paused. Fixes: run the review surface under ", /* @__PURE__ */ React.createElement("b", null, "storybook dev"), " (the API lives on the dev server), or bake the static build (", /* @__PURE__ */ React.createElement("code", null, "node node_modules/storybook-annotakit/scripts/bake-static-threads.mjs <sb-output-dir>"), "). The canvas stays overlay-free either way."), notice && /* @__PURE__ */ React.createElement("div", { style: { margin: "6px 0", padding: "5px 8px", fontSize: 11, borderRadius: 6, background: `${positiveColor}22`, color: positiveColor } }, notice), shown.length === 0 && /* @__PURE__ */ React.createElement("div", { style: { padding: "12px 4px", fontSize: 12, color: theme.textMutedColor } }, threads.length === 0 ? scope === "story" ? hotkeysOnMap ? /* @__PURE__ */ React.createElement(React.Fragment, null, "No threads for this story. Press ", /* @__PURE__ */ React.createElement("b", null, hotkeyLabel(hkMap.pin, DEFAULT_HOTKEYS.pin)), " in the canvas and click an element \u2014 or ", /* @__PURE__ */ React.createElement("b", null, hotkeyLabel(hkMap.region, DEFAULT_HOTKEYS.region)), " to drag a region. Everything saves automatically to the dev-server store.") : /* @__PURE__ */ React.createElement(React.Fragment, null, "No threads for this story. Click an element with the toolbar Pin button \u2014 or drag a region with the toolbar Box button. Everything saves automatically to the dev-server store.") : hotkeysOnMap ? /* @__PURE__ */ React.createElement(React.Fragment, null, "No threads yet. Press ", /* @__PURE__ */ React.createElement("b", null, hotkeyLabel(hkMap.pin, DEFAULT_HOTKEYS.pin)), " in the canvas and click an element.") : /* @__PURE__ */ React.createElement(React.Fragment, null, "No threads yet. Use the toolbar Pin button, then click an element in the canvas.") : filter === "open" ? /* @__PURE__ */ React.createElement(React.Fragment, null, "Nothing open \u2014 everything is fixed (awaiting review), rejected (awaiting re-work) or resolved. Switch the filter to \u201Cto review\u201D, \u201Crejected\u201D or \u201Call\u201D.") : filter === "active" ? /* @__PURE__ */ React.createElement(React.Fragment, null, "Nothing outstanding \u2014 every thread is resolved. New pins and agent replies land back here automatically.") : filter === "review" ? /* @__PURE__ */ React.createElement(React.Fragment, null, "Nothing awaiting review \u2014 no agent fixes pending.") : filter === "rejected" ? /* @__PURE__ */ React.createElement(React.Fragment, null, "Nothing rejected \u2014 no fixes awaiting re-work.") : (
+  )), error && /* @__PURE__ */ React.createElement("div", { style: { margin: "6px 0", padding: "5px 8px", fontSize: 11, borderRadius: 6, background: `${negativeColor}22`, color: negativeColor, whiteSpace: "pre-wrap" } }, error), probeResult === "down" && /* @__PURE__ */ React.createElement("div", { style: { margin: "6px 0", padding: "6px 8px", fontSize: 11, borderRadius: 6, background: `${negativeColor}22`, color: negativeColor, whiteSpace: "pre-wrap" } }, "Notes API unreachable \u2014 pinning is paused. Notes need ", /* @__PURE__ */ React.createElement("b", null, "storybook dev"), " (the API lives on the dev server)."), notice && /* @__PURE__ */ React.createElement("div", { style: { margin: "6px 0", padding: "5px 8px", fontSize: 11, borderRadius: 6, background: `${positiveColor}22`, color: positiveColor } }, notice), shown.length === 0 && /* @__PURE__ */ React.createElement("div", { style: { padding: "12px 4px", fontSize: 12, color: theme.textMutedColor } }, threads.length === 0 ? scope === "story" ? hotkeysOnMap ? /* @__PURE__ */ React.createElement(React.Fragment, null, "No threads for this story. Press ", /* @__PURE__ */ React.createElement("b", null, hotkeyLabel(hkMap.pin, DEFAULT_HOTKEYS.pin)), " in the canvas and click an element \u2014 or ", /* @__PURE__ */ React.createElement("b", null, hotkeyLabel(hkMap.region, DEFAULT_HOTKEYS.region)), " to drag a region. Everything saves automatically to the dev-server store.") : /* @__PURE__ */ React.createElement(React.Fragment, null, "No threads for this story. Click an element with the toolbar Pin button \u2014 or drag a region with the toolbar Box button. Everything saves automatically to the dev-server store.") : hotkeysOnMap ? /* @__PURE__ */ React.createElement(React.Fragment, null, "No threads yet. Press ", /* @__PURE__ */ React.createElement("b", null, hotkeyLabel(hkMap.pin, DEFAULT_HOTKEYS.pin)), " in the canvas and click an element.") : /* @__PURE__ */ React.createElement(React.Fragment, null, "No threads yet. Use the toolbar Pin button, then click an element in the canvas.") : filter === "open" ? /* @__PURE__ */ React.createElement(React.Fragment, null, "Nothing open \u2014 everything is fixed (awaiting review), rejected (awaiting re-work) or resolved. Switch the filter to \u201Cto review\u201D, \u201Crejected\u201D or \u201Call\u201D.") : filter === "active" ? /* @__PURE__ */ React.createElement(React.Fragment, null, "Nothing outstanding \u2014 every thread is resolved. New pins and agent replies land back here automatically.") : filter === "review" ? /* @__PURE__ */ React.createElement(React.Fragment, null, "Nothing awaiting review \u2014 no agent fixes pending.") : filter === "rejected" ? /* @__PURE__ */ React.createElement(React.Fragment, null, "Nothing rejected \u2014 no fixes awaiting re-work.") : (
     /* v0.6.13 (S9/U2, 33-d P3): the “All threads resolved 🎉”
      * branch lived here — UNREACHABLE dead code: under
      * filter === 'all' the predicate is `true` for every
@@ -748,31 +394,7 @@ function ReviewPanel() {
         t.number,
         " ",
         t.status === "open" ? "open" : t.status === "fixed" ? "fixed" : t.status === "rejected" ? "rejected" : "resolved"
-      ), t.gh?.url && /^(https?:)?\/\//i.test(t.gh.url) && /* @__PURE__ */ React.createElement(
-        "a",
-        {
-          href: t.gh.url,
-          target: "_blank",
-          rel: "noreferrer",
-          title: `GitHub issue #${t.gh.issue} \u2014 mirrors this thread's lifecycle (open/closed + replies)`,
-          style: { ...chip(`${theme.colorSecondary}18`, theme.colorSecondary), textDecoration: "none", display: "inline-flex", gap: 3, alignItems: "center", cursor: "pointer" },
-          onClick: (e) => e.stopPropagation()
-        },
-        /* @__PURE__ */ React.createElement(LinkIcon, { width: 10, height: 10 }),
-        " ",
-        t.gh.issue
-      ), (() => {
-        const activeRepo = ghStat?.repo ?? health?.gh?.repo;
-        return t.gh && activeRepo && ghMappingRepo(t.gh) !== null && ghMappingRepo(t.gh) !== activeRepo ? /* @__PURE__ */ React.createElement(
-          "span",
-          {
-            title: `mirror DETACHED \u2014 issue #${t.gh.issue} lives on ${ghMappingRepo(t.gh)}, the active repo is ${activeRepo}. This thread is frozen (no push, no pull, no close). Restore the repo setting or unlink the thread to re-mirror.`,
-            style: chip("#7c2d1233", "#fb7185"),
-            onClick: (e) => e.stopPropagation()
-          },
-          "detached"
-        ) : null;
-      })(), t.component?.name && /* @__PURE__ */ React.createElement("span", { style: chip(`${theme.colorSecondary}18`, theme.colorSecondary) }, t.component.name), t.transient && /* @__PURE__ */ React.createElement(
+      ), t.component?.name && /* @__PURE__ */ React.createElement("span", { style: chip(`${theme.colorSecondary}18`, theme.colorSecondary) }, t.component.name), t.transient && /* @__PURE__ */ React.createElement(
         "span",
         {
           style: chip("#0c4a6e18", "#0369a1"),
@@ -822,7 +444,7 @@ function ReviewPanel() {
     /* @__PURE__ */ React.createElement(MiniButton, { theme, onClick: () => doExport("md", "download") }, "download md"),
     /* @__PURE__ */ React.createElement(MiniButton, { theme, onClick: () => doExport("json", "download") }, "download json"),
     /* @__PURE__ */ React.createElement("span", { style: { flex: 1 } }),
-    /* @__PURE__ */ React.createElement("span", { style: { fontSize: 10, color: theme.textMutedColor, fontFamily: theme.fontMonospace } }, staticMode ? "static build \xB7 digest generated locally from this browser's store" : `curl ${API_BASE}/export?format=md`)
+    /* @__PURE__ */ React.createElement("span", { style: { fontSize: 10, color: theme.textMutedColor, fontFamily: theme.fontMonospace } }, `curl ${API_BASE}/export?format=md`)
   ));
 }
 function ThreadActions(props) {
@@ -912,7 +534,7 @@ function ThreadActions(props) {
     {
       style: { padding: "3px 9px", fontSize: 10, fontWeight: 600, cursor: props.busy ? "default" : "pointer", borderRadius: 6, border: `1px solid ${confirmingDelete ? "#b91c1c" : theme.appBorderColor}`, background: "transparent", color: confirmingDelete ? "#b91c1c" : theme.textMutedColor, display: "inline-flex", gap: 4, alignItems: "center" },
       disabled: props.busy,
-      title: confirmingDelete ? "Click again to DELETE this thread permanently (its mirror issue closes with a tombstone)" : "Delete this thread (two-click confirm). On GitHub the mirror issue closes with a tombstone comment \u2014 nothing is deleted remotely.",
+      title: confirmingDelete ? "Click again to DELETE this thread permanently" : "Delete this thread (two-click confirm)",
       onClick: () => {
         if (!confirmingDelete) {
           setConfirmingDelete(true);
@@ -936,7 +558,7 @@ function MiniButton(props) {
   );
 }
 var lastUiState = null;
-function useAnnotaHotkeys() {
+function useCommunicadoHotkeys() {
   const [ui, setUi] = useState(lastUiState);
   useEffect(() => {
     const ch = addons.getChannel();
@@ -959,9 +581,9 @@ function useAnnotaHotkeys() {
     ui
   };
 }
-function AnnotaKitTool() {
+function CommunicadoTool() {
   const theme = useTheme();
-  const { hk, hotkeysOn, frozenViewEnabled, ui } = useAnnotaHotkeys();
+  const { hk, hotkeysOn, frozenViewEnabled, ui } = useCommunicadoHotkeys();
   const storybookApi = useStorybookApi();
   const sbState = useStorybookState();
   const emit = useCallback((command) => {
@@ -1002,7 +624,7 @@ function AnnotaKitTool() {
     "button",
     {
       key: label,
-      title: apiDown ? "Annotakit: dev server API down \u2014 run `storybook dev`" : label,
+      title: apiDown ? "Notes: dev server API down \u2014 run `storybook dev`" : label,
       "aria-label": label,
       disabled: apiDown,
       style: {
@@ -1030,7 +652,7 @@ function AnnotaKitTool() {
   const kLayer = hotkeysOn ? ` (${hotkeyLabel(hk.layer, DEFAULT_HOTKEYS.layer)})` : "";
   const kDrawer = hotkeysOn ? ` (${hotkeyLabel(hk.drawer, DEFAULT_HOTKEYS.drawer)})` : "";
   const kFreeze = hotkeysOn ? hotkeyLabel(hk.freeze, DEFAULT_HOTKEYS.freeze) : "";
-  return /* @__PURE__ */ React.createElement("div", { key: "annotakit-tool", style: { display: "inline-flex", alignItems: "center", gap: 2 } }, btn(`Pin a comment to an element${kPin}`, /* @__PURE__ */ React.createElement(PinIcon, { width: 14, height: 14 }), ui?.mode === "pin", () => emit("pin")), btn(`Mark a region${kRegion}`, /* @__PURE__ */ React.createElement(BoxIcon, { width: 14, height: 14 }), ui?.mode === "region", () => emit("region")), frozenViewEnabled && btn(
+  return /* @__PURE__ */ React.createElement("div", { key: "communicado-tool", style: { display: "inline-flex", alignItems: "center", gap: 2 } }, btn(`Pin a comment to an element${kPin}`, /* @__PURE__ */ React.createElement(PinIcon, { width: 14, height: 14 }), ui?.mode === "pin", () => emit("pin")), btn(`Mark a region${kRegion}`, /* @__PURE__ */ React.createElement(BoxIcon, { width: 14, height: 14 }), ui?.mode === "region", () => emit("region")), frozenViewEnabled && btn(
     ui?.frozen === true ? "Thaw the frozen view (Esc) \u2014 pin what you see while it lasts" : kFreeze ? `Freeze the current view (${kFreeze} \u2014 best-effort from the toolbar; the hotkey is the reliable path: no mouse movement, so hover-driven UI cannot close)` : "Freeze the current view (best-effort from the toolbar)",
     /* @__PURE__ */ React.createElement("span", { style: { fontSize: 14, lineHeight: "14px" }, "aria-hidden": true }, "\u2744"),
     ui?.frozen === true,
@@ -1038,9 +660,9 @@ function AnnotaKitTool() {
   ), /* @__PURE__ */ React.createElement(
     "button",
     {
-      key: "annotakit-threads",
-      title: apiDown ? "Open the Annotakit threads panel (dev server API down \u2014 the panel explains the state)" : `Open the Annotakit threads panel${kDrawer} \u2014 the bottom dock; SB docks it left/right too`,
-      "aria-label": "Annotakit threads panel",
+      key: "communicado-threads",
+      title: apiDown ? "Open the Notes panel (dev server API down \u2014 the panel explains the state)" : `Open the Notes panel${kDrawer} \u2014 the bottom dock; SB docks it left/right too`,
+      "aria-label": "Notes panel",
       style: {
         background: "transparent",
         border: "none",
@@ -1078,8 +700,8 @@ function AnnotaKitTool() {
       },
       open > 0 ? open : fixed > 0 ? fixed : rejected > 0 ? rejected : total
     )
-  ), /* @__PURE__ */ React.createElement("span", { key: "annotakit-sep", style: { width: 1, height: 16, background: theme.appBorderColor, margin: "0 4px" } }), btn(
-    ui?.visible === false ? `Show Annotakit pins${kLayer}` : `Hide Annotakit pins${kLayer}`,
+  ), /* @__PURE__ */ React.createElement("span", { key: "communicado-sep", style: { width: 1, height: 16, background: theme.appBorderColor, margin: "0 4px" } }), btn(
+    ui?.visible === false ? `Show note pins${kLayer}` : `Hide note pins${kLayer}`,
     ui?.visible === false ? /* @__PURE__ */ React.createElement(EyeCloseIcon, { width: 14, height: 14 }) : /* @__PURE__ */ React.createElement(EyeIcon, { width: 14, height: 14 }),
     ui?.visible !== false,
     () => emit("layer")
@@ -1091,14 +713,14 @@ addons.register(ADDON_ID, (api) => {
   });
   addons.add(PANEL_ID, {
     type: types.PANEL,
-    title: "Annotakit",
+    title: "Notes",
     match: ({ viewMode }) => viewMode === "story",
     render: ({ active }) => active ? /* @__PURE__ */ React.createElement(ReviewPanel, null) : null
   });
   addons.add(TOOL_ID, {
     type: types.TOOL,
-    title: "Annotakit",
+    title: "Notes",
     match: ({ viewMode }) => viewMode === "story",
-    render: () => /* @__PURE__ */ React.createElement(AnnotaKitTool, null)
+    render: () => /* @__PURE__ */ React.createElement(CommunicadoTool, null)
   });
 });

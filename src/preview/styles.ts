@@ -1,11 +1,11 @@
 /**
- * storybook-annotakit — overlay CSS (injected at runtime, fully scoped under
- * .annota-root / [data-annota-*] attributes; no dependence on the host
+ * storybook-communicado — overlay CSS (injected at runtime, fully scoped under
+ * .communicado-root / [data-communicado-*] attributes; no dependence on the host
  * project's Tailwind or CSS setup).
  */
 
 export const OVERLAY_CSS = `
-.annota-root {
+.communicado-root {
   position: fixed;
   inset: 0;
   z-index: 2147483000;
@@ -14,19 +14,19 @@ export const OVERLAY_CSS = `
   font-size: 13px;
   line-height: 1.45;
   color: #1f2430;
-  --annota-accent: #4f46e5;
-  --annota-danger: #dc2626;
-  --annota-ok: #16a34a;
-  --annota-warn: #d97706;
+  --communicado-accent: #4f46e5;
+  --communicado-danger: #dc2626;
+  --communicado-ok: #16a34a;
+  --communicado-warn: #d97706;
 }
-.annota-root * { box-sizing: border-box; }
-.annota-root button, .annota-root textarea, .annota-root input {
+.communicado-root * { box-sizing: border-box; }
+.communicado-root button, .communicado-root textarea, .communicado-root input {
   font: inherit;
   color: inherit;
 }
 
 /* ---------- z-stack (v0.6.3): pins NEVER lose to overlays ----------
- * Inside .annota-root's stacking context the rule is explicit:
+ * Inside .communicado-root's stacking context the rule is explicit:
  *   10 = transient passive overlays (capture hint, toast) — pointer-events
  *        none (toast: none on the container, auto on its dismiss button),
  *        so they can neither hide nor swallow a pin
@@ -36,7 +36,7 @@ export const OVERLAY_CSS = `
  *        while open (v0.6.14: the frozen PILL is gone — hints are transient) */
 
 /* ---------- pin markers ---------- */
-.annota-pin {
+.communicado-pin {
   position: fixed;
   z-index: 20;
   pointer-events: auto;
@@ -44,7 +44,7 @@ export const OVERLAY_CSS = `
   height: 22px;
   padding: 0 5px;
   border-radius: 999px;
-  background: var(--annota-accent);
+  background: var(--communicado-accent);
   color: #fff;
   font-size: 11px;
   font-weight: 700;
@@ -56,45 +56,45 @@ export const OVERLAY_CSS = `
   user-select: none;
   transition: transform .1s ease;
 }
-.annota-pin:hover { transform: scale(1.15); }
-.annota-pin.is-resolved { background: #94a3b8; }
-.annota-pin.is-fixed { background: #2563eb; box-shadow: 0 0 0 3px rgba(37,99,235,.25); }
+.communicado-pin:hover { transform: scale(1.15); }
+.communicado-pin.is-resolved { background: #94a3b8; }
+.communicado-pin.is-fixed { background: #2563eb; box-shadow: 0 0 0 3px rgba(37,99,235,.25); }
 /* v0.6.11 (S7-A): rejected = the fix was NOT accepted — red, distinct from
  * open (amber default) and fixed (blue). */
-.annota-pin.is-rejected { background: #dc2626; box-shadow: 0 0 0 3px rgba(220,38,38,.25); }
-.annota-pin.is-orphan { background: #fff; color: #94a3b8; border-style: dashed; }
-.annota-pin.is-active { outline: 2px solid var(--annota-accent); outline-offset: 2px; }
+.communicado-pin.is-rejected { background: #dc2626; box-shadow: 0 0 0 3px rgba(220,38,38,.25); }
+.communicado-pin.is-unanchored { background: #fff; color: #94a3b8; border-style: dashed; }
+.communicado-pin.is-active { outline: 2px solid var(--communicado-accent); outline-offset: 2px; }
 
 /* ---------- region outlines ---------- */
-.annota-region {
+.communicado-region {
   position: fixed;
   z-index: 20;
   pointer-events: auto;
-  border: 2px dashed var(--annota-accent);
+  border: 2px dashed var(--communicado-accent);
   background: rgba(79, 70, 229, .06);
   border-radius: 4px;
   cursor: pointer;
 }
-.annota-region.is-resolved { border-color: #94a3b8; background: rgba(148,163,184,.06); }
-.annota-region.is-fixed { border-color: #2563eb; background: rgba(37,99,235,.08); }
-.annota-region.is-rejected { border-color: #dc2626; background: rgba(220,38,38,.08); }
-.annota-region .annota-region-tag {
+.communicado-region.is-resolved { border-color: #94a3b8; background: rgba(148,163,184,.06); }
+.communicado-region.is-fixed { border-color: #2563eb; background: rgba(37,99,235,.08); }
+.communicado-region.is-rejected { border-color: #dc2626; background: rgba(220,38,38,.08); }
+.communicado-region .communicado-region-tag {
   position: absolute;
   top: -20px;
   left: -2px;
-  background: var(--annota-accent);
+  background: var(--communicado-accent);
   color: #fff;
   font-size: 11px;
   font-weight: 700;
   padding: 1px 7px;
   border-radius: 999px;
 }
-.annota-region.is-resolved .annota-region-tag { background: #94a3b8; }
-.annota-region.is-fixed .annota-region-tag { background: #2563eb; }
-.annota-region.is-rejected .annota-region-tag { background: #dc2626; }
+.communicado-region.is-resolved .communicado-region-tag { background: #94a3b8; }
+.communicado-region.is-fixed .communicado-region-tag { background: #2563eb; }
+.communicado-region.is-rejected .communicado-region-tag { background: #dc2626; }
 
 /* ---------- capture mode ---------- */
-.annota-capture-hint {
+.communicado-capture-hint {
   position: fixed;
   z-index: 10;
   top: 10px;
@@ -111,32 +111,32 @@ export const OVERLAY_CSS = `
 }
 
 /* v0.6.14 (user directive "no sticky elements on the DOM surface",
-   2026-10-19): .annota-frozen-pill DELETED — the persistent frozen/recall
+   2026-10-19): .communicado-frozen-pill DELETED — the persistent frozen/recall
    pill annoyed in live use (same class as the earlier "dev only" badge).
    Freeze/recall entry announces via the transient capture-hint above; the
    steady-state canvas carries only pins/regions/cards. */
-.annota-hover-box {
+.communicado-hover-box {
   position: fixed;
   z-index: 10;
-  border: 2px solid var(--annota-accent);
+  border: 2px solid var(--communicado-accent);
   background: rgba(79, 70, 229, .12);
   border-radius: 3px;
   pointer-events: none;
 }
-body.annota-cursor * { cursor: crosshair !important; }
+body.communicado-cursor * { cursor: crosshair !important; }
 
 /* drag region */
-.annota-drag-rect {
+.communicado-drag-rect {
   position: fixed;
   z-index: 10;
-  border: 2px solid var(--annota-accent);
+  border: 2px solid var(--communicado-accent);
   background: rgba(79, 70, 229, .12);
   pointer-events: none;
   border-radius: 3px;
 }
 
 /* ---------- cards (composer / popover / thread card / help) ---------- */
-.annota-card {
+.communicado-card {
   position: fixed;
   z-index: 30;
   pointer-events: auto;
@@ -148,7 +148,7 @@ body.annota-cursor * { cursor: crosshair !important; }
   max-height: 60vh;
   overflow: auto;
 }
-.annota-card-header {
+.communicado-card-header {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -157,8 +157,8 @@ body.annota-cursor * { cursor: crosshair !important; }
   font-weight: 700;
   font-size: 12px;
 }
-.annota-card-header .annota-grow { flex: 1; }
-.annota-chip {
+.communicado-card-header .communicado-grow { flex: 1; }
+.communicado-chip {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -174,33 +174,32 @@ body.annota-cursor * { cursor: crosshair !important; }
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.annota-chip.is-component { background: #eef2ff; border-color: #c7d2fe; color: #3730a3; }
-.annota-chip.is-meta { background: #f8fafc; color: #64748b; }
-.annota-chip.is-gh { background: #ecfdf5; border-color: #a7f3d0; color: #047857; text-decoration: none; cursor: pointer; }
+.communicado-chip.is-component { background: #eef2ff; border-color: #c7d2fe; color: #3730a3; }
+.communicado-chip.is-meta { background: #f8fafc; color: #64748b; }
 
-.annota-meta-rows { padding: 8px 12px; border-bottom: 1px solid #eef0f4; }
-.annota-meta-rows div {
+.communicado-meta-rows { padding: 8px 12px; border-bottom: 1px solid #eef0f4; }
+.communicado-meta-rows div {
   font-size: 11px;
   color: #64748b;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.annota-meta-rows b { color: #334155; font-weight: 600; }
+.communicado-meta-rows b { color: #334155; font-weight: 600; }
 
-.annota-comment { padding: 8px 12px; border-bottom: 1px solid #f1f3f7; }
-.annota-comment .annota-comment-head {
+.communicado-comment { padding: 8px 12px; border-bottom: 1px solid #f1f3f7; }
+.communicado-comment .communicado-comment-head {
   font-size: 11px;
   color: #64748b;
   display: flex;
   gap: 6px;
   margin-bottom: 2px;
 }
-.annota-comment .annota-comment-head b { color: #1f2430; }
-.annota-comment p { margin: 0; white-space: pre-wrap; }
+.communicado-comment .communicado-comment-head b { color: #1f2430; }
+.communicado-comment p { margin: 0; white-space: pre-wrap; }
 
-.annota-reply-row { display: flex; gap: 6px; padding: 8px 12px; border-top: 1px solid #eef0f4; position: sticky; bottom: 0; background: #fff; border-radius: 0 0 10px 10px; }
-.annota-input, .annota-textarea {
+.communicado-reply-row { display: flex; gap: 6px; padding: 8px 12px; border-top: 1px solid #eef0f4; position: sticky; bottom: 0; background: #fff; border-radius: 0 0 10px 10px; }
+.communicado-input, .communicado-textarea {
   width: 100%;
   border: 1px solid #d7dbe3;
   border-radius: 7px;
@@ -208,10 +207,10 @@ body.annota-cursor * { cursor: crosshair !important; }
   background: #fff;
   outline: none;
 }
-.annota-textarea { min-height: 64px; resize: vertical; }
-.annota-input:focus, .annota-textarea:focus { border-color: var(--annota-accent); }
+.communicado-textarea { min-height: 64px; resize: vertical; }
+.communicado-input:focus, .communicado-textarea:focus { border-color: var(--communicado-accent); }
 
-.annota-btn {
+.communicado-btn {
   border: 1px solid #d7dbe3;
   background: #fff;
   border-radius: 7px;
@@ -222,30 +221,30 @@ body.annota-cursor * { cursor: crosshair !important; }
   color: #334155;
   white-space: nowrap;
 }
-.annota-btn:hover { background: #f8fafc; }
-.annota-btn.is-primary { background: var(--annota-accent); border-color: var(--annota-accent); color: #fff; }
-.annota-btn.is-primary:hover { filter: brightness(1.08); }
-.annota-btn.is-danger { color: var(--annota-danger); border-color: #fecaca; }
-.annota-btn.is-ok { color: var(--annota-ok); border-color: #bbf7d0; }
-.annota-btn.is-small { padding: 2px 8px; font-size: 11px; border-radius: 5px; }
-.annota-btn:disabled { opacity: .5; cursor: default; }
+.communicado-btn:hover { background: #f8fafc; }
+.communicado-btn.is-primary { background: var(--communicado-accent); border-color: var(--communicado-accent); color: #fff; }
+.communicado-btn.is-primary:hover { filter: brightness(1.08); }
+.communicado-btn.is-danger { color: var(--communicado-danger); border-color: #fecaca; }
+.communicado-btn.is-ok { color: var(--communicado-ok); border-color: #bbf7d0; }
+.communicado-btn.is-small { padding: 2px 8px; font-size: 11px; border-radius: 5px; }
+.communicado-btn:disabled { opacity: .5; cursor: default; }
 
-.annota-status-banner {
+.communicado-status-banner {
   padding: 8px 12px;
   font-size: 11.5px;
   border-radius: 8px;
   margin: 8px 12px;
 }
-.annota-status-banner.is-error { background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; }
-.annota-status-banner.is-info { background: #f0f9ff; color: #075985; border: 1px solid #bae6fd; }
+.communicado-status-banner.is-error { background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; }
+.communicado-status-banner.is-info { background: #f0f9ff; color: #075985; border: 1px solid #bae6fd; }
 
-/* v0.6.14: .annota-badge (the "dev only" bottom-right badge) DELETED with
+/* v0.6.14: .communicado-badge (the "dev only" bottom-right badge) DELETED with
    its last dead CSS — the badge itself stopped rendering in v0.6.9; the
    class had no remaining users. Same user directive: no sticky elements on
    the DOM surface. */
 
 /* rich one-line element identity (composer) — same string as the digest */
-.annota-element-summary {
+.communicado-element-summary {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 11px;
   color: #334155;
@@ -253,12 +252,12 @@ body.annota-cursor * { cursor: crosshair !important; }
   white-space: pre-wrap;
 }
 
-/* v0.6.11 (S7-B): drawer CSS DELETED with DrawerCard (.annota-drawer,
- * .annota-thread-row*, .annota-dot*) — the threads surface is the SB bottom
+/* v0.6.11 (S7-B): drawer CSS DELETED with DrawerCard (.communicado-drawer,
+ * .communicado-thread-row*, .communicado-dot*) — the threads surface is the SB bottom
  * panel now. */
 
 /* ---------- help ---------- */
-.annota-help {
+.communicado-help {
   position: fixed;
   z-index: 30;
   left: 50%;
@@ -267,10 +266,10 @@ body.annota-cursor * { cursor: crosshair !important; }
   width: 300px;
   pointer-events: auto;
 }
-.annota-help table { width: 100%; border-collapse: collapse; padding: 4px 12px 10px; }
-.annota-help td { padding: 3px 0; font-size: 12px; color: #475569; }
-.annota-help td:first-child { width: 72px; }
-.annota-kbd {
+.communicado-help table { width: 100%; border-collapse: collapse; padding: 4px 12px 10px; }
+.communicado-help td { padding: 3px 0; font-size: 12px; color: #475569; }
+.communicado-help td:first-child { width: 72px; }
+.communicado-kbd {
   display: inline-block;
   background: #f1f5f9;
   border: 1px solid #e2e8f0;
@@ -287,7 +286,7 @@ body.annota-cursor * { cursor: crosshair !important; }
  * z 10 = BELOW pins (pins are never covered); container is pointer-events
  * none so it never swallows canvas clicks — only its dismiss button is
  * interactive (children re-enable via their own pointer-events). */
-.annota-toast {
+.communicado-toast {
   position: fixed;
   z-index: 10;
   top: 12px;
@@ -306,27 +305,27 @@ body.annota-cursor * { cursor: crosshair !important; }
   max-width: 380px;
   box-shadow: 0 6px 22px rgba(15, 23, 42, .14);
 }
-.annota-toast .annota-btn { border: none; background: transparent; padding: 0 4px; cursor: pointer; color: inherit; pointer-events: auto; }
+.communicado-toast .communicado-btn { border: none; background: transparent; padding: 0 4px; cursor: pointer; color: inherit; pointer-events: auto; }
 
 /* ---------- flash highlight (target element in the STORY dom) ---------- */
-@keyframes annota-flash {
+@keyframes communicado-flash {
   0% { box-shadow: 0 0 0 0 rgba(79, 70, 229, .55); }
   25% { box-shadow: 0 0 0 5px rgba(79, 70, 229, .35), 0 0 22px 4px rgba(79, 70, 229, .3); }
   100% { box-shadow: 0 0 0 14px rgba(79, 70, 229, 0), 0 0 40px 12px rgba(79, 70, 229, 0); }
 }
-[data-annota-flash] { animation: annota-flash 1.5s cubic-bezier(.16,.84,.44,1) 2 !important; }
+[data-communicado-flash] { animation: communicado-flash 1.5s cubic-bezier(.16,.84,.44,1) 2 !important; }
 `;
 
 let injected = false;
 
 export function injectOverlayCss(): void {
   if (injected || typeof document === 'undefined') return;
-  if (document.getElementById('annota-overlay-style')) {
+  if (document.getElementById('communicado-overlay-style')) {
     injected = true;
     return;
   }
   const style = document.createElement('style');
-  style.id = 'annota-overlay-style';
+  style.id = 'communicado-overlay-style';
   style.textContent = OVERLAY_CSS;
   document.head.appendChild(style);
   injected = true;

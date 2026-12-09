@@ -6,7 +6,7 @@ import {
   isLetterSpecKey,
   isTypingTarget,
   parseHotkey
-} from "./chunk-RIIVYBJP.mjs";
+} from "./chunk-S7CDBWGW.mjs";
 export {
   DEFAULT_HOTKEYS,
   altMatches,

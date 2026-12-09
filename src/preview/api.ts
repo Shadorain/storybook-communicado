@@ -1,6 +1,6 @@
 /**
- * storybook-annotakit — preview-side API client (same-origin with the storybook
- * dev server: the /annotakit/api middleware is mounted ON that server, so this
+ * storybook-communicado — preview-side API client (same-origin with the storybook
+ * dev server: the /communicado/api middleware is mounted ON that server, so this
  * is a plain relative fetch — no CORS, no proxy, no "Failed to fetch").
  */
 
@@ -19,13 +19,13 @@ async function json(res: Response): Promise<unknown> {
   try {
     body = text ? JSON.parse(text) : null;
   } catch {
-    throw new Error(`annotakit: non-JSON response (${res.status})`);
+    throw new Error(`communicado: non-JSON response (${res.status})`);
   }
   if (!res.ok) {
     const message =
       body && typeof body === 'object' && 'error' in body
         ? String((body as { error: unknown }).error)
-        : `annotakit: HTTP ${res.status}`;
+        : `communicado: HTTP ${res.status}`;
     throw new Error(message);
   }
   return body;
@@ -39,26 +39,14 @@ function asThreadsEnvelope(body: unknown): Thread[] {
   if (body && typeof body === 'object' && Array.isArray((body as { threads?: unknown }).threads)) {
     return (body as { threads: Thread[] }).threads;
   }
-  throw new Error('annotakit: malformed threads envelope (expected {threads: []})');
+  throw new Error('communicado: malformed threads envelope (expected {threads: []})');
 }
 
 function asThread(body: unknown, what: string): Thread {
   if (body && typeof body === 'object' && typeof (body as { id?: unknown }).id === 'string') {
     return body as Thread;
   }
-  throw new Error(`annotakit: malformed ${what} response (expected a thread document)`);
-}
-
-/** Dev-mode probe: false when running a static `storybook build` (no server). */
-export async function probeHealth(): Promise<{ ok: boolean; store?: 'sqlite' | 'json'; version?: string }> {
-  try {
-    const res = await fetch(`${API_BASE}/health`, { cache: 'no-store' });
-    if (!res.ok) return { ok: false };
-    const body = (await json(res)) as { store?: 'sqlite' | 'json'; version?: string };
-    return { ok: true, store: body.store, version: body.version };
-  } catch {
-    return { ok: false };
-  }
+  throw new Error(`communicado: malformed ${what} response (expected a thread document)`);
 }
 
 export async function getThreads(storyId?: string): Promise<Thread[]> {

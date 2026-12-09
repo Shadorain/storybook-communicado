@@ -1,5 +1,5 @@
 /**
- * storybook-annotakit — React component metadata extraction (dev-only).
+ * storybook-communicado — React component metadata extraction (dev-only).
  *
  * For a pinned DOM element, recovers:
  *   - nearest React component (display) name + its prop values (small ones)
@@ -365,7 +365,7 @@ function inspectComponentRaw(el: HTMLElement): ComponentRef | null {
   // closestFiber ancestor walk would report the overlay/portal-host fiber —
   // a lie. Pins captured inside a frozen view honestly carry no component
   // meta (the composer says so explicitly).
-  if (el.closest?.('[data-annota-frozen]')) return null;
+  if (el.closest?.('[data-communicado-frozen]')) return null;
   let fiber = closestFiber(el);
   if (!fiber) fiber = react18Fallback(el);
   if (!fiber) return null;

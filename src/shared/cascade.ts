@@ -1,5 +1,5 @@
 /**
- * storybook-annotakit — the pin cascade (v0.6.14 → v0.6.16).
+ * storybook-communicado — the pin cascade (v0.6.14 → v0.6.16).
  *
  * Two pins on the same element (or clamped to the same edge) stacked EXACTLY,
  * and only the topmost was clickable. The cascade stacks pins that share a

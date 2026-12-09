@@ -18,13 +18,6 @@ export default [
     entry: {
       manager: 'src/manager/index.tsx',
       preview: 'src/preview/index.ts',
-      // standalone export so node tests can exercise the static-mode store
-      // (the manager/preview bundles embed their own copy — state is
-      // per-document by design; cross-doc sync rides storage events).
-      staticStore: 'src/shared/staticStore.ts',
-      // v0.5.3: client-side GitHub publisher — same standalone-export pattern
-      // (tests drive it with an injected transport + localStorage shims).
-      ghClient: 'src/shared/ghClient.ts',
       // v0.6.10 (S6): the hotkey kernel + pin-mode hit-tester — standalone
       // exports so node tests exercise them directly (injectable
       // elementsFromPoint/rect getters — jsdom-free).
@@ -40,7 +33,7 @@ export default [
       // v0.6.13 (S9/DD-3, DD-18): the recall guard, the recall sanitizer, and
       // the anchor gate — same pattern (layer.tsx/manager.tsx are not
       // node-importable; the s6 suite pins shouldApplyRecall,
-      // sanitizeMountedView's frame neutralization, isPinnableTarget, and
+      // sanitizeRecalledTree, isPinnableTarget, and
       // textQuoteGate through these standalone exports).
       recall: 'src/shared/recall.ts',
       snapshot: 'src/preview/snapshot.ts',
@@ -59,7 +52,7 @@ export default [
       options.jsx = 'transform';
     },
   }),
-  // Node bundle: dev-server middleware + sqlite store + digest + gh publisher.
+  // Node bundle: dev-server middleware + sqlite store + digest.
   defineConfig({
     entry: { server: 'src/server/routes.ts' },
     format: ['cjs'],

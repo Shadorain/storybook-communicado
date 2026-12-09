@@ -1,28 +1,9 @@
 node_modules/
-examples/nimbus/node_modules/
-examples/nimbus/dist-storybook/
-examples/nimbus/sb.log
-examples/nimbus/sb-debug.log
-# dist/ IS tracked (dogfood #6): file:-installs from a fresh clone work without
-# building the kit first; release commits carry the rebuilt dist.
-# annotakit store: threads.db IS tracked (durable feedback — survives disk loss);
-# only the sqlite sidecars are volatile
-*.db-wal
-*.db-shm
 *.tsbuildinfo
 .DS_Store
 *.tgz
-examples/nimbus/debug-storybook.log
-examples/nimbus/sb-*.log
+# dist/ is tracked: installs from a git ref need no build step.
+examples/nimbus/node_modules/
 examples/nimbus/dist-storybook/
-examples/nimbus/static-*.log
-api-test-boot.log
-# DD-5e (s9 / 33-g P1-2): the dogfood gh.json is BAKE OUTPUT — a dev-server
-# relaunch re-bakes the LIVE token into it (the d021243 flip). Untracked
-# (git rm --cached) + ignored; the bake regenerates it on demand. The tracked
-# examples/nimbus/.env STAYS tracked (git-is-the-disk practice).
-examples/nimbus/.storybook/annotakit-gh.json
-
-# v0.6.13: stray serve-static access logs from ad-hoc ports (the tracked -3000 dogfood log predates the rule and stays tracked)
-examples/nimbus/annotakit-static-*.log
-examples/nimbus/annotakit-static-*.log
+examples/nimbus/.storybook/communicado/
+examples/nimbus/*.log

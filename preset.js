@@ -1,17 +1,10 @@
 /**
- * storybook-annotakit — Storybook preset entry.
+ * storybook-communicado — Storybook preset entry.
  *
- * The package is listed in main.ts `addons: ['storybook-annotakit']`; Storybook's
- * preset engine loads this file (CJS, like the classic addon preset pattern) and
- * calls each exported hook. The two experimental hooks are the "surgical"
- * integration points — official extension surfaces of the Storybook dev server
- * (added in SB 9.1.16, present in 10.x):
- *
- *   experimental_devServer(app, options)    → we mount /annotakit/api/* on the
- *                                             storybook dev server (polka)
- *   experimental_serverChannel(channel)     → we broadcast thread changes over
- *                                             the server WS channel to the
- *                                             manager + every preview iframe
+ * Dev server only: `storybook dev` gets the manager panel, the preview layer,
+ * the /communicado/api middleware (experimental_devServer) and the live
+ * broadcast (experimental_serverChannel). A static `storybook build` gets
+ * nothing — notes need the server.
  */
 
 const path = require('node:path');
@@ -31,7 +24,7 @@ const DIST_ENTRIES = ['dist/server.cjs', 'dist/manager.mjs', 'dist/preview.mjs']
 const missingDist = DIST_ENTRIES.filter((rel) => !fs.existsSync(path.join(__dirname, rel)));
 if (missingDist.length) {
   const message = [
-    '[storybook-annotakit] the addon is not built yet — dist/ is missing',
+    '[storybook-communicado] the addon is not built yet — dist/ is missing',
     `  missing: ${missingDist.join(', ')}`,
     '  Fix (one-time per fresh clone):',
     '    npm install         # if node_modules is absent',
@@ -71,15 +64,17 @@ function checkSbVersion() {
   const ok = maj > 9 || (maj === 9 && (min > 1 || (min === 1 && patch >= 16)));
   if (!ok) {
     throw new Error(
-      `[storybook-annotakit] requires Storybook >= 9.1.16 (found ${v}): the experimental_devServer + experimental_serverChannel hooks it mounts on do not exist in this version, so the addon would silently do nothing (no API, no panel). Upgrade Storybook (10.x recommended), or remove "storybook-annotakit" from addons in main.ts.`,
+      `[storybook-communicado] requires Storybook >= 9.1.16 (found ${v}): the experimental_devServer + experimental_serverChannel hooks it mounts on do not exist in this version, so the addon would silently do nothing (no API, no panel). Upgrade Storybook (10.x recommended), or remove "storybook-communicado" from addons in main.ts.`,
     );
   }
 }
 checkSbVersion();
 
+const isDev = (options) => options?.configType === 'DEVELOPMENT';
+
 module.exports = {
-  managerEntries: (entries = []) => [...entries, path.join(__dirname, 'dist', 'manager.mjs')],
-  previewAnnotations: (entries = []) => [...entries, path.join(__dirname, 'dist', 'preview.mjs')],
+  managerEntries: (entries = [], options) => (isDev(options) ? [...entries, path.join(__dirname, 'dist', 'manager.mjs')] : entries),
+  previewAnnotations: (entries = [], options) => (isDev(options) ? [...entries, path.join(__dirname, 'dist', 'preview.mjs')] : entries),
 
   /**
    * Guarantee a single React instance: when this addon is linked from a
@@ -97,8 +92,10 @@ module.exports = {
 
   experimental_devServer: (app, options) => {
     server().devServerHook(app, options);
+    return app;
   },
-  experimental_serverChannel: (channel, options) => {
-    server().serverChannelHook(channel, options);
+  experimental_serverChannel: (channel) => {
+    server().serverChannelHook(channel);
+    return channel;
   },
 };

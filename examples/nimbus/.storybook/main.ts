@@ -12,7 +12,7 @@ const dirname = path.dirname(fileURLToPath(import.meta.url));
  */
 const config: StorybookConfig = {
   stories: ['../src/**/*.stories.@(ts|tsx)'],
-  addons: ['storybook-annotakit'],
+  addons: ['storybook-communicado'],
   // SB 10 shows an onboarding checklist in the sidebar + a "guide" menu tab
   // in DEV mode — noise for a review surface; off for good (v0.6.3).
   features: {

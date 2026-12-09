@@ -1,5 +1,5 @@
 /**
- * storybook-annotakit — the recall in-flight guard (v0.6.13, S9/DD-3a).
+ * storybook-communicado — the recall in-flight guard (v0.6.13, S9/DD-3a).
  *
  * WHY a shared module for one comparison: layer.tsx is not node-importable
  * (DOM-heavy React — the panelToggle.ts precedent, S7-AUDIT-C7), so the
@@ -25,7 +25,7 @@
  * usual case: its own top block, or an absorbed sibling, already cleared it)
  * or a FREEZE that entered during the flight via toggleFreeze's own assign —
  * then assigns. Without that teardown-before-assign, the guard alone would
- * orphan the freeze's mount forever (the leak this fix closes).
+ * unanchored the freeze's mount forever (the leak this fix closes).
  *
  * One more layer-side re-check (audit 44-c P2-1) rides BETWEEN the token
  * guard and the DD-3d re-disarm: the winner re-reads the composer/

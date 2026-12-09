@@ -1,5 +1,5 @@
 /**
- * storybook-annotakit — shared hotkey kernel (v0.6.10, S6-D3c).
+ * storybook-communicado — shared hotkey kernel (v0.6.10, S6-D3c).
  *
  * ONE parser/matcher/guard used by BOTH bundles (preview layer + manager
  * bridge). Forked hotkey parsers drift — this repo's recurring bug class.
@@ -12,7 +12,7 @@
  * letters. Explicit `hotkeys` configs are untouched — only defaults changed.
  * v0.6.11 (S7-B): the `drawer` key's ACTION is now "toggle the SB threads
  * panel" (the floating drawer is deleted) — the KEY keeps its name so
- * existing parameters.annotakit.hotkeys configs keep working.
+ * existing parameters.communicado.hotkeys configs keep working.
  */
 
 export interface HotkeySpec {
@@ -24,7 +24,7 @@ export interface Hotkeys {
   pin: string;
   region: string;
   layer: string;
-  /** v0.6.11 (S7-B): toggles the SB bottom panel (Annotakit selected) —
+  /** v0.6.11 (S7-B): toggles the SB bottom panel (Communicado selected) —
    *  key name kept from the drawer era for config compatibility. */
   drawer: string;
   help: string;
@@ -53,7 +53,7 @@ function warnLegacyHotkey(userSpec: string | undefined, raw: string, withAlt: bo
   if (warnedLegacyKeys.has(raw)) return;
   warnedLegacyKeys.add(raw);
   console.info(
-    `[storybook-annotakit] hotkey "${userSpec}" is a plain-key spec: since v0.5 plain keys collide with story interactions, so it fires with ⌥/Alt held — "${raw}" now means ⌥${raw.toUpperCase()}. Set parameters.annotakit.hotkeys to "alt+${raw}" to make the intent explicit (this fires on the physical key via e.code, so macOS Option composition is fine).`,
+    `[storybook-communicado] hotkey "${userSpec}" is a plain-key spec: since v0.5 plain keys collide with story interactions, so it fires with ⌥/Alt held — "${raw}" now means ⌥${raw.toUpperCase()}. Set parameters.communicado.hotkeys to "alt+${raw}" to make the intent explicit (this fires on the physical key via e.code, so macOS Option composition is fine).`,
   );
 }
 
@@ -68,7 +68,7 @@ function noteDegenerateHotkey(userSpec: string | undefined, raw: string, fbKey: 
   warnedDegenerateKeys.add(raw);
   const chord = `${fbAlt ? '⌥' : ''}${fbKey.length === 1 ? fbKey.toUpperCase() : fbKey}`;
   console.info(
-    `[storybook-annotakit] hotkey "${userSpec}" is degenerate (no key after the alt prefix / nothing but whitespace) — it now binds the DEFAULT ${chord}. Set parameters.annotakit.hotkeys to a full spec like "${fbAlt ? 'alt+' : ''}${fbKey}" to make the binding explicit.`,
+    `[storybook-communicado] hotkey "${userSpec}" is degenerate (no key after the alt prefix / nothing but whitespace) — it now binds the DEFAULT ${chord}. Set parameters.communicado.hotkeys to a full spec like "${fbAlt ? 'alt+' : ''}${fbKey}" to make the binding explicit.`,
   );
 }
 

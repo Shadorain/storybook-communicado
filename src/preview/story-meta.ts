@@ -1,15 +1,10 @@
 /**
- * storybook-annotakit — story metadata: maps storyId → index.json entry
+ * storybook-communicado — story metadata: maps storyId → index.json entry
  * (importPath, componentPath, title, name). Same-origin in dev; cached.
  *
- * v0.6.9 subpath truth: the index sits next to the SERVED page, not at the
- * origin root. Dev-at-root and static-at-root have it at /index.json, but a
- * static build served under a subpath (Next.js public/storybook + --base, GH
- * Pages project sites) keeps it at <dir>/index.json — and a prefix-proxy has
- * it at BOTH. Fetch a candidate ladder (baseURI-relative FIRST — correct in
- * every layout; origin-root as fallback) instead of the old root-absolute
- * fetch, which 404'd under every subpath and silently dropped
- * importPath/componentPath from pins.
+ * The index sits next to the SERVED page, not necessarily at the origin root
+ * (a prefix-proxy serves it under a subpath). Fetch a candidate ladder:
+ * baseURI-relative first, origin-root as fallback.
  */
 
 import type { StoryRef } from '../shared/types';

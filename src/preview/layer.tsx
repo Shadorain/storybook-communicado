@@ -1,5 +1,5 @@
 /**
- * storybook-annotakit — the preview overlay: pin/region capture, thread pins,
+ * storybook-communicado — the preview overlay: pin/region capture, thread pins,
  * composer, thread cards, panel bridge.
  *
  * Loading contract (bug-fix hardening):
@@ -49,7 +49,6 @@ import {
 } from '../shared/events';
 import { elementSummary } from '../shared/describe';
 import { probeMode } from '../shared/mode';
-import { getGhLinkedStaticStore } from '../shared/ghClient';
 import { MAX_BODY_CHARS } from '../shared/types';
 import type { DomSnapshot, ThreadInput } from '../shared/types';
 import type { Comment, ComponentRef, TargetContext, Thread, ThreadTarget } from '../shared/types';
@@ -76,10 +75,10 @@ function sbChannel(): ChannelLike {
 
 /* ---------------------------------- utils ------------------------------------ */
 
-const AUTHOR_KEY = 'annotakit:author';
+const AUTHOR_KEY = 'communicado:author';
 /** v0.6.14 (user directive 2026-10-19): the ThreadCard's comment order —
  *  'newest' (default) | 'oldest' — persisted per browser like the author. */
-const COMMENT_ORDER_KEY = 'annotakit:commentOrder';
+const COMMENT_ORDER_KEY = 'communicado:commentOrder';
 
 function getAuthor(): string {
   try {
@@ -103,11 +102,11 @@ function clamp(v: number, min: number, max: number): number {
 
 /* -------------------------------- component ---------------------------------- */
 
-export interface AnnotaLayerProps {
+export interface CommunicadoLayerProps {
   storyId: string;
   title?: string;
   name?: string;
-  /** Custom hotkeys (from parameters.annotakit.hotkeys). */
+  /** Custom hotkeys (from parameters.communicado.hotkeys). */
   hotkeys?: Partial<Hotkeys> | false;
   /** v0.6.10 (S6-D7): false disables the frozen-view entry points (⌥I,
    *  toolbar button, freeze command) — the base pin/region flow is untouched.
@@ -128,12 +127,9 @@ interface ComposerState {
   element?: HTMLElement | null;
 }
 
-export function AnnotaLayer({ storyId, title, name, hotkeys, frozenView = true }: AnnotaLayerProps): React.ReactElement | null {
+export function CommunicadoLayer({ storyId, title, name, hotkeys, frozenView = true }: CommunicadoLayerProps): React.ReactElement | null {
   const [apiOk, setApiOk] = useState<boolean | null>(null);
-  /** v0.5.x static build (no dev server): threads live in localStorage,
-   *  seeded from the baked annotakit-threads.json (see shared/staticStore). */
-  const [staticMode, setStaticMode] = useState(false);
-  /** no thread fetches before the world is known (dev REST vs static store). */
+  /** no thread fetches before the dev-server probe lands. */
   const [modeResolved, setModeResolved] = useState(false);
   const [threads, setThreads] = useState<Thread[]>([]);
   const [anchors, setAnchors] = useState<Map<string, ResolvedPin>>(new Map());
@@ -232,7 +228,7 @@ export function AnnotaLayer({ storyId, title, name, hotkeys, frozenView = true }
       // length===0 gate above means a mount SWAP while a card stays open does
       // not re-run this walk — irrelevant once taught (it would only ever
       // have SKIPPED the container); do not "fix" the gate to chase that.
-      const overlays = Array.from(document.querySelectorAll('[data-annota-overlay]'));
+      const overlays = Array.from(document.querySelectorAll('[data-communicado-overlay]'));
       const fm = frozenMountRef.current;
       const onPath = (el: Element): boolean =>
         overlays.some((o) => o === el || el.contains(o)) || (fm != null && (el === fm.container || el.contains(fm.container)));
@@ -262,8 +258,8 @@ export function AnnotaLayer({ storyId, title, name, hotkeys, frozenView = true }
         // querySelector's comma list is document-order, and a popup's buttons
         // precede its reply input.
         const focusable =
-          document.querySelector<HTMLElement>('.annota-root .annota-textarea, .annota-root .annota-input') ??
-          document.querySelector<HTMLElement>('.annota-root .annota-btn, .annota-root button');
+          document.querySelector<HTMLElement>('.communicado-root .communicado-textarea, .communicado-root .communicado-input') ??
+          document.querySelector<HTMLElement>('.communicado-root .communicado-btn, .communicado-root button');
         focusable?.focus();
       });
     } else if (!open && inertedRef.current.length > 0) {
@@ -293,13 +289,6 @@ export function AnnotaLayer({ storyId, title, name, hotkeys, frozenView = true }
     hintTimer.current = window.setTimeout(() => setHint(null), 2600);
   }, []);
   useEffect(() => () => { if (hintTimer.current) window.clearTimeout(hintTimer.current); }, []);
-  /** v0.6.1: localStorage write failures (quota/privacy) must surface in the
-   *  canvas — a pin that will not survive reload is a lie without this.
-   *  Hardening C28 (H-D-04): the ✕ records WHICH error was acknowledged —
-   *  the 2s status poll used to resurrect a dismissed toast forever; a NEW
-   *  (different) error still shows. */
-  const [storageError, setStorageError] = useState<string | null>(null);
-  const dismissedStorageError = useRef<string | null>(null);
   /** C27 (H-D-03): the two-stage Esc draft guard used to live ONLY in the
    *  composer textarea's React handler — one canvas click (blur) + Esc
    *  discarded a non-empty draft in one shot via the document branch. The
@@ -344,7 +333,7 @@ export function AnnotaLayer({ storyId, title, name, hotkeys, frozenView = true }
 
   /** v0.6.10 (S6-D4d, audit-F1 rewrite): the keyboard veil — Tab/typing must
    *  not reach the live DOM hidden behind a frozen view. The FIRST attempt
-   *  inerted storyRoot wholesale — but .annota-root (composer, pins, cards,
+   *  inerted storyRoot wholesale — but .communicado-root (composer, pins, cards,
    *  the frozen pill) lives INSIDE storyRoot, so the whole review surface
    *  went inert with it and only SYNTHETIC events (the E2E path) masked it.
    *  The S2 discipline instead: walk DOWN from body, inert every child
@@ -359,7 +348,7 @@ export function AnnotaLayer({ storyId, title, name, hotkeys, frozenView = true }
   }, []);
   const applyFrozenVeil = useCallback((): void => {
     liftFrozenVeil(); // idempotent — a recall→freeze replacement re-applies cleanly
-    const overlays = Array.from(document.querySelectorAll('[data-annota-overlay]'));
+    const overlays = Array.from(document.querySelectorAll('[data-communicado-overlay]'));
     const fm = frozenMountRef.current;
     const onPath = (el: Element): boolean =>
       overlays.some((o) => o === el || el.contains(o)) || (fm != null && (el === fm.container || el.contains(fm.container)));
@@ -385,15 +374,15 @@ export function AnnotaLayer({ storyId, title, name, hotkeys, frozenView = true }
   /** v0.6.9 (S3): the anchor root while a frozen view is up — the story CLONE
    *  (it has the live root's exact box, so bbox/fragment/captureViewportWidth
    *  match the live canvas). Unfrozen = the live story root. Drives resolveAll,
-   *  the region fragment math, and both pinViews orphan-fallback sites. */
+   *  the region fragment math, and both pinViews unanchored-fallback sites. */
   const activeRoot = useCallback((): HTMLElement => frozenMountRef.current?.storyClone ?? storyRoot(), []);
   /** Per-element CAPTURE root while frozen: story content → the clone (live-box
    *  anchors); body-portal content (context menus, tooltips) → the container
-   *  (viewport box — portal pins are recall-first-class, live-orphan). */
+   *  (viewport box — portal pins are recall-first-class, live-unanchored). */
   const frozenCaptureRootFor = useCallback(
     (el: HTMLElement): HTMLElement => {
       const fm = frozenMountRef.current;
-      if (fm && !el.closest('[data-annota-frozen-story]') && fm.container.contains(el)) return fm.container;
+      if (fm && !el.closest('[data-communicado-frozen-story]') && fm.container.contains(el)) return fm.container;
       return activeRoot();
     },
     [activeRoot],
@@ -424,7 +413,7 @@ export function AnnotaLayer({ storyId, title, name, hotkeys, frozenView = true }
       // crosshair class on the body for every subsequent story (the sticker
       // bug class, third life — a body CLASS, which is why the DOM sweeps
       // missed it). The class dies with the layer, unconditionally.
-      document.body.classList.remove('annota-cursor');
+      document.body.classList.remove('communicado-cursor');
     };
   }, []);
 
@@ -436,9 +425,7 @@ export function AnnotaLayer({ storyId, title, name, hotkeys, frozenView = true }
     }
   }, [composer]);
 
-  /* ---- mode-aware data ops: dev REST client, or the static localStorage
-   *  store when the build is served without a dev server. dataRef (not state)
-   *  so callbacks read the CURRENT ops without stale closures. ---- */
+  /* ---- data ops: the dev-server REST client ---- */
   const dataRef = useRef<{
     list: (storyId?: string) => Promise<Thread[]>;
     create: (input: ThreadInput) => Promise<Thread>;
@@ -484,7 +471,7 @@ export function AnnotaLayer({ storyId, title, name, hotkeys, frozenView = true }
   }, []);
 
   useEffect(() => {
-    if (!modeResolved) return; // mode probe first: static builds must not race a 404-ing REST client
+    if (!modeResolved) return; // probe first: no REST fetches before the API answers
     retryCount.current = 0;
     void refresh();
   }, [storyId, modeResolved, refresh]);
@@ -500,11 +487,8 @@ export function AnnotaLayer({ storyId, title, name, hotkeys, frozenView = true }
     };
   }, [refresh]);
 
-  /* ---- mode probe: dev (REST) / static (baked seed + localStorage) / down.
-   *  Retried with backoff — a transient boot failure must not permanently
-   *  hide pins while the threads fetch (which retries 5×) would succeed.
-   *  Static builds resolve on the FIRST probe: health 404s in ms, seed 200s
-   *  in ms (the seed file is the static marker — see shared/mode.ts). ---- */
+  /* ---- dev-server probe, retried with backoff — a transient boot failure
+   *  must not permanently hide pins while the threads fetch would succeed. ---- */
   useEffect(() => {
     let alive = true;
     let attempt = 0;
@@ -513,12 +497,7 @@ export function AnnotaLayer({ storyId, title, name, hotkeys, frozenView = true }
         (m) => {
           if (!alive) return;
           if (m === 'dev') {
-            setStaticMode(false);
             setApiOk(true);
-            setModeResolved(true);
-          } else if (m === 'static') {
-            setStaticMode(true);
-            setApiOk(true); // the store works — pins render, mutations persist
             setModeResolved(true);
           } else if (attempt < 4) {
             attempt++;
@@ -546,52 +525,13 @@ export function AnnotaLayer({ storyId, title, name, hotkeys, frozenView = true }
     };
   }, []);
 
-  /* ---- static mode: swap data ops to the GH-LINKED localStorage store +
-   *  subscribe to cross-document changes (storage events — manager panel
-   *  writes arrive as refreshes, replacing the server's THREADS_CHANGED
-   *  broadcast). Mutations enqueue GitHub ops when a config exists
-   *  (ghClient); the manager document drains them. ---- */
-  useEffect(() => {
-    if (!staticMode) return;
-    let alive = true;
-    let unsubStore: (() => void) | undefined;
-    let statusPoll: number | undefined;
-    void getGhLinkedStaticStore().then((store) => {
-      if (!alive) return;
-      dataRef.current = {
-        list: (s) => Promise.resolve(store.list(s)),
-        create: (input) => store.create(input),
-        comment: (id, body, author) => store.addComment(id, body, author),
-        patch: (t, who) => store.patch(t, { statusAuthor: who }),
-        // static builds keep snapshots OFF: 5MB localStorage quota, and the
-        // evidence URL (dev-server route) doesn't exist without the server.
-        snapshot: async () => undefined,
-      };
-      unsubStore = store.subscribe(() => void refresh());
-      // storage-failure surface: light polling (the canvas stays overlay-free
-      // — publishing status lives in the manager panel, v0.6.3).
-      const readStatus = (): void => {
-        if (!alive) return;
-        setStorageError(store.info().lastStorageError ?? null);
-      };
-      readStatus();
-      statusPoll = window.setInterval(readStatus, 2000);
-      void refresh();
-    });
-    return () => {
-      alive = false;
-      if (statusPoll) window.clearInterval(statusPoll);
-      unsubStore?.();
-    };
-  }, [staticMode, refresh]);
-
   /* ---- re-resolve anchors (multi-pass so async-rendering stories settle) ---- */
   const resolveAll = useCallback(() => {
     const fm = frozenMountRef.current;
     // v0.6.9 (S3): primary = the story CLONE while frozen (it has the live
-    // root's exact box — verified live re-resolution + correct orphan
+    // root's exact box — verified live re-resolution + correct unanchored
     // fallback); the container is the second pass for portal pins (their
-    // container-rooted anchors resolve under it). First non-orphan wins.
+    // container-rooted anchors resolve under it). First non-unanchored wins.
     const primary = fm ? fm.storyClone : storyRoot();
     const secondary = fm ? fm.container : null;
     const map = new Map<string, ResolvedPin>();
@@ -601,7 +541,7 @@ export function AnnotaLayer({ storyId, title, name, hotkeys, frozenView = true }
         continue;
       }
       let r = resolveAnchor(t.target, primary);
-      if (r.status === 'orphan' && secondary) r = resolveAnchor(t.target, secondary);
+      if (r.status === 'unanchored' && secondary) r = resolveAnchor(t.target, secondary);
       map.set(t.id, { el: r.element, status: r.status, strategy: r.strategy });
     }
     setAnchors(map);
@@ -633,7 +573,7 @@ export function AnnotaLayer({ storyId, title, name, hotkeys, frozenView = true }
       // popups) lives INSIDE the observed root — its churn used to trigger a
       // pointless re-resolve pass on every hover. Skip mutations that are
       // entirely overlay-internal.
-      if (records.length && records.every((r) => (r.target as Element).closest?.('[data-annota-overlay]'))) {
+      if (records.length && records.every((r) => (r.target as Element).closest?.('[data-communicado-overlay]'))) {
         // S6-D2: the greyed-gate cache survives overlay-only churn (our chrome
         // is excluded from the pe:none scan by construction).
         return;
@@ -681,17 +621,17 @@ export function AnnotaLayer({ storyId, title, name, hotkeys, frozenView = true }
   const openCountMemo = threads.filter((t) => t.status !== 'fixed' && t.status !== 'rejected' && t.status !== 'resolved').length;
   const fixedCountMemo = threads.filter((t) => t.status === 'fixed').length;
   const rejectedCountMemo = threads.filter((t) => t.status === 'rejected').length;
-  // v0.6.11 (S7-B): the orphan count — the drawer's dot was the only
-  // list-surface orphan indicator; the panel's count line inherits it.
-  // A thread with NO anchor entry counts as orphan (never-resolved).
+  // v0.6.11 (S7-B): the unanchored count — the drawer's dot was the only
+  // list-surface unanchored indicator; the panel's count line inherits it.
+  // A thread with NO anchor entry counts as unanchored (never-resolved).
   // S7-AUDIT-C4: while anchors is still EMPTY (fresh mount, first
   // resolveAll() pass in flight — up to a second on async stories) every
-  // thread would count as orphan and the count line would flash "· N
-  // orphan" on every story switch — never-resolved is NOT orphan. Gate
+  // thread would count as unanchored and the count line would flash "· N
+  // unanchored" on every story switch — never-resolved is NOT unanchored. Gate
   // until at least one anchor resolved (or there are no threads).
   const anchorsResolved = anchors.size > 0 || threads.length === 0;
-  const orphanCountMemo = anchorsResolved
-    ? threads.filter((t) => (anchors.get(t.id)?.status ?? 'orphan') === 'orphan').length
+  const unanchoredCountMemo = anchorsResolved
+    ? threads.filter((t) => (anchors.get(t.id)?.status ?? 'unanchored') === 'unanchored').length
     : 0;
   useEffect(() => {
     const state: UiState = {
@@ -701,7 +641,7 @@ export function AnnotaLayer({ storyId, title, name, hotkeys, frozenView = true }
       open: openCountMemo,
       fixed: fixedCountMemo,
       rejected: rejectedCountMemo,
-      orphan: orphanCountMemo,
+      unanchored: unanchoredCountMemo,
       total: threads.length,
       frozen: !!frozen,
       // v0.6.10 (S6-D3d/D7): the ACTIVE hotkey map rides UI_STATE so the
@@ -716,7 +656,7 @@ export function AnnotaLayer({ storyId, title, name, hotkeys, frozenView = true }
     } catch {
       /* ignore */
     }
-  }, [apiOk, visible, mode, openCountMemo, fixedCountMemo, rejectedCountMemo, orphanCountMemo, threads.length, frozen, hk, hotkeys, frozenView, anchors]);
+  }, [apiOk, visible, mode, openCountMemo, fixedCountMemo, rejectedCountMemo, unanchoredCountMemo, threads.length, frozen, hk, hotkeys, frozenView, anchors]);
 
   /* ---- focus / flash ---- */
   const focusThread = useCallback(
@@ -726,8 +666,8 @@ export function AnnotaLayer({ storyId, title, name, hotkeys, frozenView = true }
       const el = pin?.el ?? null;
       if (el) {
         el.scrollIntoView({ block: 'center', behavior: 'smooth' });
-        el.setAttribute('data-annota-flash', '1');
-        window.setTimeout(() => el.removeAttribute('data-annota-flash'), 3400);
+        el.setAttribute('data-communicado-flash', '1');
+        window.setTimeout(() => el.removeAttribute('data-communicado-flash'), 3400);
         // ack ONLY on a resolved pin — an anchors map still owned by the
         // previous story stays silent so the manager re-emits (retry race fix)
         sbChannel().emit(THREAD_FOCUSED, threadId);
@@ -744,8 +684,8 @@ export function AnnotaLayer({ storyId, title, name, hotkeys, frozenView = true }
     setMode(m);
     setComposer(null);
     setActiveThread(null);
-    if (m === 'pin') document.body.classList.add('annota-cursor');
-    else document.body.classList.remove('annota-cursor');
+    if (m === 'pin') document.body.classList.add('communicado-cursor');
+    else document.body.classList.remove('communicado-cursor');
   }, []);
 
   const exitMode = useCallback(() => {
@@ -753,7 +693,7 @@ export function AnnotaLayer({ storyId, title, name, hotkeys, frozenView = true }
     setHoverBox(null);
     setDragRect(null);
     dragStart.current = null;
-    document.body.classList.remove('annota-cursor');
+    document.body.classList.remove('communicado-cursor');
   }, []);
 
   /* ---- v0.6.9 (S3/S5): frozen view state machine ---- */
@@ -773,7 +713,7 @@ export function AnnotaLayer({ storyId, title, name, hotkeys, frozenView = true }
     greyedGateRef.current?.invalidate();
     if (frozenRef.current) setFrozen(null);
     // re-resolve against the live root — pins re-anchor; transient pins may
-    // go orphan (the honest fragment fallback; recall is their review surface)
+    // go unanchored (the honest fragment fallback; recall is their review surface)
     resolveAll();
   }, [resolveAll, liftFrozenVeil]);
 
@@ -808,7 +748,7 @@ export function AnnotaLayer({ storyId, title, name, hotkeys, frozenView = true }
    *  frozenView flag is off (S6-D7 — refused with a hint, never silence). */
   const toggleFreeze = useCallback((): void => {
     if (frozenView === false) {
-      showHint('Frozen views are disabled for this story (parameters.annotakit.frozenView: false)');
+      showHint('Frozen views are disabled for this story (parameters.communicado.frozenView: false)');
       return;
     }
     if (composer) {
@@ -824,7 +764,7 @@ export function AnnotaLayer({ storyId, title, name, hotkeys, frozenView = true }
       return;
     }
     if (apiOk === false) {
-      showHint('AnnotaKit has no store — run `storybook dev`, or bake the static build (see the Annotakit panel)');
+      showHint('Notes API unreachable — is `storybook dev` running?');
       return;
     }
     if (frozenMountRef.current) {
@@ -941,7 +881,7 @@ export function AnnotaLayer({ storyId, title, name, hotkeys, frozenView = true }
         // whatever frozenMountRef holds AT ASSIGN TIME: null (the usual — its
         // own top block, or an absorbed sibling, already cleared it) or a
         // FREEZE that entered during this flight via toggleFreeze's own assign
-        // (the guard alone would orphan that mount forever — the leak). The
+        // (the guard alone would unanchored that mount forever — the leak). The
         // cast is load-bearing: TS's flow analysis narrowed the ref to null
         // (the top block above assigns null) and cannot see the cross-function
         // assignment that happens during the await.
@@ -956,7 +896,7 @@ export function AnnotaLayer({ storyId, title, name, hotkeys, frozenView = true }
         // today-rect — the best historical proxy). Absent/malformed → false
         // → today's behavior (top + the flash effect's pin centering).
         // v0.6.13 usability round (e2e row 9): the FROZEN shape mounts the
-        // serialized container as a NESTED [data-annota-frozen] div (the
+        // serialized container as a NESTED [data-communicado-frozen] div (the
         // B-F6 shape — captureFrozenSnapshot serializes the container
         // itself) and that nested div is position:fixed, i.e. OUT OF FLOW:
         // the fresh outer container cannot scroll (content height 0), so
@@ -967,7 +907,7 @@ export function AnnotaLayer({ storyId, title, name, hotkeys, frozenView = true }
         // and any future mount that stops nesting — keeps today's path).
         const mount = frozenMountRef.current as FrozenMount;
         const scroller =
-          (mount.container.querySelector(':scope > [data-annota-frozen]') as HTMLElement | null) ?? mount.container;
+          (mount.container.querySelector(':scope > [data-communicado-frozen]') as HTMLElement | null) ?? mount.container;
         recallScrollRef.current = applyRecallScroll(snap, scroller, { x: window.scrollX, y: window.scrollY });
         // v0.6.10 (S6-D4d): the keyboard veil (S2-walk discipline)
         applyFrozenVeil();
@@ -1013,14 +953,14 @@ export function AnnotaLayer({ storyId, title, name, hotkeys, frozenView = true }
     const id = frozen.threadId;
     const raf = requestAnimationFrame(() => {
       const el = anchors.get(id)?.el;
-      if (!el || !el.closest('[data-annota-frozen]')) return;
+      if (!el || !el.closest('[data-communicado-frozen]')) return;
       // v0.6.13 (S9/DD-17a): with the captured scroll restored, the
       // as-captured position IS the pin's context — skip the centering
       // (scrollIntoView would override the restore); the flash highlight
       // still marks the pin.
       if (!recallScrollRef.current) el.scrollIntoView({ block: 'center', behavior: 'smooth' });
-      el.setAttribute('data-annota-flash', '1');
-      window.setTimeout(() => el.removeAttribute('data-annota-flash'), 3400);
+      el.setAttribute('data-communicado-flash', '1');
+      window.setTimeout(() => el.removeAttribute('data-communicado-flash'), 3400);
     });
     return () => cancelAnimationFrame(raf);
   }, [frozen, anchors]);
@@ -1046,7 +986,7 @@ export function AnnotaLayer({ storyId, title, name, hotkeys, frozenView = true }
         // manager already disables its buttons, but channel commands must not
         // arm an invisible capture mode that swallows story clicks.
         if (apiOk === false) {
-          showHint('AnnotaKit has no store — run `storybook dev`, or bake the static build (see the Annotakit panel)');
+          showHint('Notes API unreachable — is `storybook dev` running?');
           return;
         }
         // v0.6.9 (S5): recall is the recalled PAST — read-only. New pins against
@@ -1166,7 +1106,7 @@ export function AnnotaLayer({ storyId, title, name, hotkeys, frozenView = true }
       // fallback (both are start-once).
       if (mode !== 'region') return;
       if (e.button !== 0) return;
-      if ((e.target as Element)?.closest?.('[data-annota-overlay]')) return;
+      if ((e.target as Element)?.closest?.('[data-communicado-overlay]')) return;
       e.preventDefault();
       if (!dragStart.current) dragStart.current = { x: e.clientX, y: e.clientY };
     };
@@ -1230,7 +1170,7 @@ export function AnnotaLayer({ storyId, title, name, hotkeys, frozenView = true }
 
     const onDown = (e: MouseEvent) => {
       if (mode !== 'region') return;
-      if ((e.target as Element)?.closest?.('[data-annota-overlay]')) return;
+      if ((e.target as Element)?.closest?.('[data-communicado-overlay]')) return;
       e.preventDefault();
       if (!dragStart.current) dragStart.current = { x: e.clientX, y: e.clientY };
     };
@@ -1304,7 +1244,7 @@ export function AnnotaLayer({ storyId, title, name, hotkeys, frozenView = true }
           // v0.6.13 (S9/DD-18a, 33-e P2-1): the missing steps, mirroring the
           // hotkeys-enabled chain's order EXACTLY. Without the activeThread
           // step this branch ran exitFrozenView() with a card open over the
-          // frozen view: the veil lifted (story fully live under an open annota
+          // frozen view: the veil lifted (story fully live under an open communicado
           // card — the S2 focus-trap class, story handlers firing under the
           // reply input) while the S2 walk's records still held only the
           // (removed) container. helpOpen joins for completeness (unreachable
@@ -1347,12 +1287,12 @@ export function AnnotaLayer({ storyId, title, name, hotkeys, frozenView = true }
         return;
       }
       if (altOf(hkPin)) {
-        if (apiOk === false) showHint('AnnotaKit has no store — run `storybook dev`, or bake the static build (see the Annotakit panel)');
+        if (apiOk === false) showHint('Notes API unreachable — is `storybook dev` running?');
         else if (frozenRef.current?.kind === 'recall') showHint('This is the recalled past — Esc to return to the live view');
         else if (!composer) enterMode(mode === 'pin' ? 'idle' : 'pin');
         else showHint('Submit or cancel the open comment first (Esc)');
       } else if (altOf(hkRegion)) {
-        if (apiOk === false) showHint('AnnotaKit has no store — run `storybook dev`, or bake the static build (see the Annotakit panel)');
+        if (apiOk === false) showHint('Notes API unreachable — is `storybook dev` running?');
         else if (frozenRef.current?.kind === 'recall') showHint('This is the recalled past — Esc to return to the live view');
         else if (!composer) enterMode(mode === 'region' ? 'idle' : 'region');
         else showHint('Submit or cancel the open comment first (Esc)');
@@ -1395,7 +1335,7 @@ export function AnnotaLayer({ storyId, title, name, hotkeys, frozenView = true }
         // story clone + portals — subtree-aware budget ladder, snapshot.ts);
         // a live pin keeps the existing story-root capture. Captured at
         // submit time, BEFORE the composer closes.
-        const snap = staticMode ? null : (
+        const snap = (
           frozenPin && fm
             ? captureFrozenSnapshot(fm, composer.target.kind === 'pin' ? (composer.element ?? null) : null)
             : captureSnapshot(
@@ -1507,7 +1447,7 @@ export function AnnotaLayer({ storyId, title, name, hotkeys, frozenView = true }
     }> = [];
     for (const t of threads) {
       if (soloId && t.id !== soloId) continue;
-      const pin = anchors.get(t.id) ?? { el: null, status: 'orphan' as const, strategy: 'none' as const };
+      const pin = anchors.get(t.id) ?? { el: null, status: 'unanchored' as const, strategy: 'none' as const };
       if (t.target.kind === 'region') {
         const rootRect = activeRoot().getBoundingClientRect();
         const f = t.target.selector.fragment ?? t.target.bbox;
@@ -1523,13 +1463,13 @@ export function AnnotaLayer({ storyId, title, name, hotkeys, frozenView = true }
         const r = pin.el.getBoundingClientRect();
         out.push({ thread: t, fixed: { x: r.left, y: r.top, w: r.width, h: r.height }, render: { x: 0, y: 0 }, status: pin.status });
       } else {
-        // orphan: fall back to stored fragment (root-relative — the frozen
+        // unanchored: fall back to stored fragment (root-relative — the frozen
         // clone while frozen; the live root after thaw. Portal pins are
-        // viewport-boxed: their live orphan position is approximate in padded
+        // viewport-boxed: their live unanchored position is approximate in padded
         // layouts — documented; recall is their real review surface.)
         const rootRect = activeRoot().getBoundingClientRect();
         const f = t.target.selector.fragment ?? t.target.bbox;
-        out.push({ thread: t, fixed: { x: rootRect.left + f.x, y: rootRect.top + f.y, w: f.w, h: f.h }, render: { x: 0, y: 0 }, status: 'orphan' });
+        out.push({ thread: t, fixed: { x: rootRect.left + f.x, y: rootRect.top + f.y, w: f.w, h: f.h }, render: { x: 0, y: 0 }, status: 'unanchored' });
       }
     }
     // v0.6.14 (sweep 53-d P2-3) → v0.6.16 (wave-6, 57-a P3): PIN CASCADE —
@@ -1562,8 +1502,8 @@ export function AnnotaLayer({ storyId, title, name, hotkeys, frozenView = true }
     // showHint calls were total silence; the comment had been claiming they
     // speak since v0.6.9).
     return hint ? (
-      <div className="annota-root">
-        <div className="annota-capture-hint" role="status">
+      <div className="communicado-root">
+        <div className="communicado-capture-hint" role="status">
           {hint}
         </div>
       </div>
@@ -1573,7 +1513,7 @@ export function AnnotaLayer({ storyId, title, name, hotkeys, frozenView = true }
   const activeT = threads.find((t) => t.id === activeThread) ?? null;
 
   return (
-    <div data-annota-overlay="1" className="annota-root">
+    <div data-communicado-overlay="1" className="communicado-root">
       {/* v0.6.14 (user directive "no sticky elements on the DOM surface",
           extended 2026-10-19 after the recall pill annoyed in live use): NO
           persistent state surfaces render here anymore — the frozen/recall
@@ -1587,7 +1527,7 @@ export function AnnotaLayer({ storyId, title, name, hotkeys, frozenView = true }
           thread.target.kind === 'region' ? (
             <div
               key={thread.id}
-              className={`annota-region${thread.status === 'resolved' ? ' is-resolved' : ''}${thread.status === 'fixed' ? ' is-fixed' : ''}${thread.status === 'rejected' ? ' is-rejected' : ''}${thread.id === activeThread ? ' is-active' : ''}`}
+              className={`communicado-region${thread.status === 'resolved' ? ' is-resolved' : ''}${thread.status === 'fixed' ? ' is-fixed' : ''}${thread.status === 'rejected' ? ' is-rejected' : ''}${thread.id === activeThread ? ' is-active' : ''}`}
               style={{ left: clamp(fixed.x, 0, Math.max(window.innerWidth - fixed.w, 0)), top: clamp(fixed.y, 0, Math.max(window.innerHeight - fixed.h, 0)), width: fixed.w, height: fixed.h }}
               onClick={() => setActiveThread(thread.id)}
               onKeyDown={(e) => {
@@ -1604,17 +1544,17 @@ export function AnnotaLayer({ storyId, title, name, hotkeys, frozenView = true }
               aria-label={`Open region thread #${thread.number} (${thread.status})`}
               title={`#${thread.number} — Enter/Space opens`}
             >
-              <span className="annota-region-tag">#{thread.number}</span>
+              <span className="communicado-region-tag">#{thread.number}</span>
             </div>
           ) : (
             <div
               key={thread.id}
               className={[
-                'annota-pin',
+                'communicado-pin',
                 thread.status === 'resolved' ? 'is-resolved' : '',
                 thread.status === 'fixed' ? 'is-fixed' : '',
                 thread.status === 'rejected' ? 'is-rejected' : '',
-                status === 'orphan' ? 'is-orphan' : '',
+                status === 'unanchored' ? 'is-unanchored' : '',
                 thread.id === activeThread ? 'is-active' : '',
               ]
                 .filter(Boolean)
@@ -1636,7 +1576,7 @@ export function AnnotaLayer({ storyId, title, name, hotkeys, frozenView = true }
               tabIndex={0}
               role="button"
               aria-label={`Open thread #${thread.number} (${thread.status})`}
-              title={`#${thread.number} — Enter/Space opens${status === 'orphan' ? ' (orphaned — element not found)' : ''}${thread.transient ? ' · frozen capture' : ''}`}
+              title={`#${thread.number} — Enter/Space opens${status === 'unanchored' ? ' (unanchored — element not found)' : ''}${thread.transient ? ' · frozen capture' : ''}`}
             >
               {thread.number}
             </div>
@@ -1651,40 +1591,22 @@ export function AnnotaLayer({ storyId, title, name, hotkeys, frozenView = true }
           pointer-events:none — it cannot occlude the target; the user saw
           total silence and read pinning as broken). */}
       {hint && (
-        <div className="annota-capture-hint" role="status">
+        <div className="communicado-capture-hint" role="status">
           {hint}
-        </div>
-      )}
-
-      {/* localStorage write failure (quota/privacy) — feedback is NOT
-          persisting; say so in the canvas, not in a console (v0.6.1).
-          C28: ✕ = acknowledged THIS error; a new/different error re-shows. */}
-      {staticMode && storageError && storageError !== dismissedStorageError.current && (
-        <div className="annota-toast is-error" role="alert">
-          ⚠ {storageError}
-          <button
-            className="annota-btn is-small"
-            onClick={() => {
-              dismissedStorageError.current = storageError;
-              setStorageError(null);
-            }}
-          >
-            ✕
-          </button>
         </div>
       )}
 
       {/* capture affordances — NO banner (user directive 2026-09-21: the
           "Click the element to pin" hint sat on top of the UI being reviewed;
           Esc-to-cancel stays functional and is documented in the help card) */}
-      {hoverBox && <div className="annota-hover-box" style={{ left: hoverBox.x, top: hoverBox.y, width: hoverBox.w, height: hoverBox.h }} />}
-      {dragRect && <div className="annota-drag-rect" style={{ left: dragRect.x, top: dragRect.y, width: dragRect.w, height: dragRect.h }} />}
+      {hoverBox && <div className="communicado-hover-box" style={{ left: hoverBox.x, top: hoverBox.y, width: hoverBox.w, height: hoverBox.h }} />}
+      {dragRect && <div className="communicado-drag-rect" style={{ left: dragRect.x, top: dragRect.y, width: dragRect.w, height: dragRect.h }} />}
 
       {/* transient error surface (never silent) */}
       {error && !composer && (
-        <div className="annota-toast is-error" role="alert">
+        <div className="communicado-toast is-error" role="alert">
           {error}
-          <button className="annota-btn is-small" onClick={() => setError(null)}>
+          <button className="communicado-btn is-small" onClick={() => setError(null)}>
             ✕
           </button>
         </div>
@@ -1693,7 +1615,6 @@ export function AnnotaLayer({ storyId, title, name, hotkeys, frozenView = true }
       {/* composer */}
       {composer && (
         <ComposerCard
-          storageWarning={staticMode && storageError ? storageError : null}
           x={composer.x}
           y={composer.y}
           busy={busy}
@@ -1790,9 +1711,6 @@ function ComposerCard(props: {
   /** C27 (H-D-03): mirrors the draft into the layer so the DOCUMENT Esc
    *  branch can run the same two-stage discard guard as this card's handler. */
   onDraftChange?: (body: string) => void;
-  /** v0.6.9 (user directive): static store failing while composing — warn
-   *  INSIDE the comment box instead of only the canvas toast. */
-  storageWarning?: string | null;
   /** v0.6.9 (S3): the pin is being written against a FROZEN view — component
    *  data is honestly unavailable (clone elements carry no React fiber). */
   frozenView?: boolean;
@@ -1807,19 +1725,19 @@ function ComposerCard(props: {
   // what the reviewer pins is byte-for-byte what the agent reads back.
   const summary = elementSummary(props.context);
   return (
-    <div ref={ref} className="annota-card annota-composer" style={style}>
-      <div className="annota-card-header">
-        <span className="annota-grow">New comment</span>
-        <span className="annota-chip is-meta">&lt;{props.context.tag}&gt;</span>
+    <div ref={ref} className="communicado-card communicado-composer" style={style}>
+      <div className="communicado-card-header">
+        <span className="communicado-grow">New comment</span>
+        <span className="communicado-chip is-meta">&lt;{props.context.tag}&gt;</span>
       </div>
-      <div className="annota-meta-rows">
-        <div className="annota-element-summary" title={props.context.outerHTML}>
+      <div className="communicado-meta-rows">
+        <div className="communicado-element-summary" title={props.context.outerHTML}>
           <b>element:</b> {summary}
         </div>
         {props.component && prettyName(props.component.name) && (
           <div>
             <b>component:</b> {prettyName(props.component.name) as string}
-            {props.component.key != null && <span className="annota-chip is-meta">key=&quot;{props.component.key}&quot;</span>}
+            {props.component.key != null && <span className="communicado-chip is-meta">key=&quot;{props.component.key}&quot;</span>}
           </div>
         )}
         {props.component?.source && (
@@ -1834,16 +1752,15 @@ function ComposerCard(props: {
           </div>
         )}
       </div>
-      {props.error && <div className="annota-status-banner is-error">{props.error}</div>}
-      {props.storageWarning && <div className="annota-status-banner is-error" role="alert">{props.storageWarning}</div>}
+      {props.error && <div className="communicado-status-banner is-error">{props.error}</div>}
       {discardArmed && body.trim() && (
-        <div className="annota-status-banner is-info" role="status">
+        <div className="communicado-status-banner is-info" role="status">
           Press Esc again to discard this comment.
         </div>
       )}
       <div style={{ padding: '10px 12px' }}>
         <textarea
-          className="annota-textarea"
+          className="communicado-textarea"
           autoFocus
           placeholder="What's wrong here? (⌘/Ctrl+Enter to pin)"
           value={body}
@@ -1856,7 +1773,7 @@ function ComposerCard(props: {
           onKeyDown={(e) => {
             // v0.6.7 (audit P1): the button gates on busy + MAX_BODY_CHARS —
             // this hotkey path gated on NEITHER, so Enter auto-repeat during
-            // the in-flight create minted N duplicate threads + N mirror ops.
+            // the in-flight create minted N duplicate threads.
             if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && body.trim() && body.length <= MAX_BODY_CHARS && !props.busy) {
               e.preventDefault();
               props.onSubmit(body);
@@ -1874,17 +1791,17 @@ function ComposerCard(props: {
           }}
         />
         {body.length > MAX_BODY_CHARS - 2000 && (
-          <div className="annota-status-banner is-info" style={{ marginTop: 4 }}>
-            {MAX_BODY_CHARS - body.length} characters left (bodies are capped to keep mirrors safe)
+          <div className="communicado-status-banner is-info" style={{ marginTop: 4 }}>
+            {MAX_BODY_CHARS - body.length} characters left
           </div>
         )}
       </div>
-      <div className="annota-reply-row">
+      <div className="communicado-reply-row">
         <span style={{ flex: 1 }} />
-        <button className="annota-btn" onClick={props.onCancel}>
+        <button className="communicado-btn" onClick={props.onCancel}>
           Cancel
         </button>
-        <button className="annota-btn is-primary" disabled={!body.trim() || body.length > MAX_BODY_CHARS || props.busy} onClick={() => props.onSubmit(body)}>
+        <button className="communicado-btn is-primary" disabled={!body.trim() || body.length > MAX_BODY_CHARS || props.busy} onClick={() => props.onSubmit(body)}>
           Pin it
         </button>
       </div>
@@ -1942,33 +1859,22 @@ function ThreadCard(props: {
     if (grew && newestFirst && ref.current) ref.current.scrollTop = 0;
   }, [t.comments.length, newestFirst, ref]);
   return (
-    <div ref={ref} className="annota-card" style={style}>
-      <div className="annota-card-header">
-        <span className="annota-grow">
+    <div ref={ref} className="communicado-card" style={style}>
+      <div className="communicado-card-header">
+        <span className="communicado-grow">
           #{t.number} {t.status === 'open' ? '' : t.status === 'fixed' ? '(fixed — awaiting your review)' : t.status === 'rejected' ? '(rejected — re-work expected)' : '(resolved)'}
         </span>
-        {t.gh?.url && (
-          <a
-            className="annota-chip is-gh"
-            href={t.gh.url}
-            target="_blank"
-            rel="noreferrer"
-            title={`GitHub issue #${t.gh.issue} — lifecycle + replies mirror both ways`}
-          >
-            ⤴ #{t.gh.issue}
-          </a>
-        )}
-        {comp?.name && prettyName(comp.name) && <span className="annota-chip is-component">{prettyName(comp.name)}</span>}
+        {comp?.name && prettyName(comp.name) && <span className="communicado-chip is-component">{prettyName(comp.name)}</span>}
         {t.transient && (
           <span
-            className="annota-chip is-meta"
+            className="communicado-chip is-meta"
             title="Pinned inside a frozen view — the stored snapshot is the exact state; use the panel's view action to recall it"
           >
             ❄ frozen
           </span>
         )}
         <button
-          className="annota-btn is-small"
+          className="communicado-btn is-small"
           onClick={toggleCommentOrder}
           title={newestFirst
             ? 'Comments: newest first (latest reply on top) — click for oldest first (chat order)'
@@ -1976,11 +1882,11 @@ function ThreadCard(props: {
         >
           {newestFirst ? '⇅ latest' : '⇅ oldest'}
         </button>
-        <button className="annota-btn is-small" onClick={props.onClose}>
+        <button className="communicado-btn is-small" onClick={props.onClose}>
           ✕
         </button>
       </div>
-      <div className="annota-meta-rows">
+      <div className="communicado-meta-rows">
         {t.story.importPath && (
           <div>
             <b>story:</b> {t.story.title}/{t.story.name} — {t.story.importPath}
@@ -2004,21 +1910,18 @@ function ThreadCard(props: {
         )}
       </div>
       {(newestFirst ? [...t.comments].reverse() : t.comments).map((c) => (
-        <div key={c.id} className="annota-comment">
-          <div className="annota-comment-head">
-            <b>
-              {c.author}
-              {c.source === 'github' ? ' · from GitHub' : ''}
-            </b>
+        <div key={c.id} className="communicado-comment">
+          <div className="communicado-comment-head">
+            <b>{c.author}</b>
             <span>{c.createdAt.slice(0, 16).replace('T', ' ')}</span>
           </div>
           <p>{c.body}</p>
         </div>
       ))}
-      {props.error && <div className="annota-status-banner is-error">{props.error}</div>}
-      <div className="annota-reply-row">
+      {props.error && <div className="communicado-status-banner is-error">{props.error}</div>}
+      <div className="communicado-reply-row">
         <input
-          className="annota-input"
+          className="communicado-input"
           placeholder="Reply…"
           value={replyBody}
           maxLength={MAX_BODY_CHARS}
@@ -2033,32 +1936,32 @@ function ThreadCard(props: {
           }}
         />
         {t.status === 'open' && (
-          <button className="annota-btn is-ok" disabled={props.busy} onClick={() => props.onSetStatus(t, 'resolved')} title="Resolve (reviewer-confirmed)">
+          <button className="communicado-btn is-ok" disabled={props.busy} onClick={() => props.onSetStatus(t, 'resolved')} title="Resolve (reviewer-confirmed)">
             Resolve
           </button>
         )}
         {t.status === 'fixed' && (
           <>
-            <button className="annota-btn is-ok" disabled={props.busy} onClick={() => props.onSetStatus(t, 'resolved')} title="Confirm the fix — the agent addressed this, you verified it">
+            <button className="communicado-btn is-ok" disabled={props.busy} onClick={() => props.onSetStatus(t, 'resolved')} title="Confirm the fix — the agent addressed this, you verified it">
               ✓ Confirm
             </button>
-            <button className="annota-btn is-danger" disabled={props.busy} onClick={() => props.onSetStatus(t, 'rejected')} title="Reject — the fix is not accepted (reply with why); the thread stays marked rejected until re-addressed">
+            <button className="communicado-btn is-danger" disabled={props.busy} onClick={() => props.onSetStatus(t, 'rejected')} title="Reject — the fix is not accepted (reply with why); the thread stays marked rejected until re-addressed">
               Reject
             </button>
           </>
         )}
         {t.status === 'rejected' && (
           <>
-            <button className="annota-btn is-ok" disabled={props.busy} onClick={() => props.onSetStatus(t, 'resolved')} title="Confirm after all — you re-verified and accept the fix">
+            <button className="communicado-btn is-ok" disabled={props.busy} onClick={() => props.onSetStatus(t, 'resolved')} title="Confirm after all — you re-verified and accept the fix">
               ✓ Confirm
             </button>
-            <button className="annota-btn is-danger" disabled={props.busy} onClick={() => props.onSetStatus(t, 'open')} title="Clear the rejection — back to plain open (the verdict is erased)">
+            <button className="communicado-btn is-danger" disabled={props.busy} onClick={() => props.onSetStatus(t, 'open')} title="Clear the rejection — back to plain open (the verdict is erased)">
               ↩ Clear
             </button>
           </>
         )}
         {t.status === 'resolved' && (
-          <button className="annota-btn is-danger" disabled={props.busy} onClick={() => props.onSetStatus(t, 'open')}>
+          <button className="communicado-btn is-danger" disabled={props.busy} onClick={() => props.onSetStatus(t, 'open')}>
             Reopen
           </button>
         )}
@@ -2069,7 +1972,7 @@ function ThreadCard(props: {
 
 /* v0.6.11 (S7-B): DrawerCard DELETED — the floating thread list occluded the
  * canvas and duplicated the SB bottom panel (which carries strictly more:
- * scope/sort/replies/exports/GH sync/snapshots, natively dockable). The
+ * scope/sort/replies/exports/snapshots, natively dockable). The
  * toolbar threads button + the drawer hotkey (⌥P, config key `drawer` kept)
  * now toggle the SB panel via the manager (TOGGLE_THREADS_PANEL + the
  * manager-side toggleThreadsPanel helper). */
@@ -2082,31 +1985,31 @@ function HelpCard(props: { hotkeys: Hotkeys; frozenView: boolean; onClose: () =>
   // same substitution rule the bind applies), never a phantom modifier.
   const k = (spec: string, fallback: string): string => hotkeyLabel(spec, fallback);
   return (
-    <div className="annota-card annota-help">
-      <div className="annota-card-header">
-        <span className="annota-grow">Annotakit shortcuts</span>
-        <button className="annota-btn is-small" onClick={props.onClose}>
+    <div className="communicado-card communicado-help">
+      <div className="communicado-card-header">
+        <span className="communicado-grow">Notes shortcuts</span>
+        <button className="communicado-btn is-small" onClick={props.onClose}>
           ✕
         </button>
       </div>
       <table>
         <tbody>
-          <tr><td><span className="annota-kbd">{k(props.hotkeys.pin, DEFAULT_HOTKEYS.pin)}</span></td><td>pin an element (click it)</td></tr>
-          <tr><td><span className="annota-kbd">{k(props.hotkeys.region, DEFAULT_HOTKEYS.region)}</span></td><td>mark a region (drag)</td></tr>
+          <tr><td><span className="communicado-kbd">{k(props.hotkeys.pin, DEFAULT_HOTKEYS.pin)}</span></td><td>pin an element (click it)</td></tr>
+          <tr><td><span className="communicado-kbd">{k(props.hotkeys.region, DEFAULT_HOTKEYS.region)}</span></td><td>mark a region (drag)</td></tr>
           {props.frozenView !== false && (
-            <tr><td><span className="annota-kbd">{k(props.hotkeys.freeze, DEFAULT_HOTKEYS.freeze)}</span></td><td>freeze / thaw the current view — works without moving the mouse (catches hover-driven UI)</td></tr>
+            <tr><td><span className="communicado-kbd">{k(props.hotkeys.freeze, DEFAULT_HOTKEYS.freeze)}</span></td><td>freeze / thaw the current view — works without moving the mouse (catches hover-driven UI)</td></tr>
           )}
-          <tr><td><span className="annota-kbd">{k(props.hotkeys.layer, DEFAULT_HOTKEYS.layer)}</span></td><td>show / hide pins</td></tr>
-          <tr><td><span className="annota-kbd">{k(props.hotkeys.drawer, DEFAULT_HOTKEYS.drawer)}</span></td><td>open the threads panel (bottom dock — SB docks it left/right too)</td></tr>
-          <tr><td><span className="annota-kbd">Esc</span></td><td>cancel / close</td></tr>
-          <tr><td><span className="annota-kbd">⌘/Ctrl+↵</span></td><td>submit comment</td></tr>
+          <tr><td><span className="communicado-kbd">{k(props.hotkeys.layer, DEFAULT_HOTKEYS.layer)}</span></td><td>show / hide pins</td></tr>
+          <tr><td><span className="communicado-kbd">{k(props.hotkeys.drawer, DEFAULT_HOTKEYS.drawer)}</span></td><td>open the threads panel (bottom dock — SB docks it left/right too)</td></tr>
+          <tr><td><span className="communicado-kbd">Esc</span></td><td>cancel / close</td></tr>
+          <tr><td><span className="communicado-kbd">⌘/Ctrl+↵</span></td><td>submit comment</td></tr>
         </tbody>
       </table>
       <div style={{ padding: '0 12px 10px', fontSize: 11, color: '#64748b' }}>
         Shortcuts are <b>Alt/⌥-prefixed</b> (SB convention — plain single letters belong to story key handlers).
-        Legacy plain-key configs still respond with ⌥ held. Customize via <code>parameters.annotakit.hotkeys</code> in
+        Legacy plain-key configs still respond with ⌥ held. Customize via <code>parameters.communicado.hotkeys</code> in
         the story file. Toolbar buttons (native SB toolbar) trigger the same actions. Threads persist in the Storybook
-        dev server's embedded store — export from the Annotakit panel (bottom dock).
+        dev server's embedded store — export from the Notes panel (bottom dock).
       </div>
     </div>
   );
