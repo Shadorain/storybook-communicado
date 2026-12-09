@@ -20,8 +20,7 @@ export function openNotesPanel(api: PanelToggleApi, threadId?: string): void {
 }
 
 /** Ask the preview layer to run a UI action. */
-export function sendUiCommand(command: UiCommand['command']): void {
-  const cmd: UiCommand = { command };
+export function sendUiCommand(cmd: UiCommand): void {
   addons.getChannel().emit(UI_COMMAND, cmd);
 }
 
