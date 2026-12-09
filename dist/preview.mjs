@@ -1,67 +1,968 @@
 import {
-  captureAnchor,
-  resolveAnchor
-} from "./chunk-ZOZ62SG3.mjs";
-import {
-  MAX_BODY_CHARS
-} from "./chunk-H6NTTO7E.mjs";
-import {
-  buildContext
-} from "./chunk-LDDW55ES.mjs";
-import {
   API_BASE,
   CONTEXT_STATE,
+  DEFAULT_HOTKEYS,
   FOCUS_THREAD,
   LAYER_STATE,
+  MAX_BODY_CHARS,
   RECALL_THREAD,
   THREADS_CHANGED,
   THREAD_FOCUSED,
   THREAD_RECALLED,
+  THREAD_SELECTED,
   TOGGLE_LAYER,
   TOGGLE_THREADS_PANEL,
   UI_COMMAND,
   UI_STATE,
-  applyOutbox,
-  isNetworkError,
-  isTempId,
-  loadOutbox,
-  onOutboxChange,
-  queueOp,
-  tempThreadId
-} from "./chunk-OEU6SYAK.mjs";
-import {
-  DEFAULT_HOTKEYS,
   altMatches,
+  applyOutbox,
+  buildContext,
   hotkeyLabel,
   hotkeyMatches,
+  isNetworkError,
+  isTempId,
   isTypingTarget,
-  parseHotkey
-} from "./chunk-S7CDBWGW.mjs";
-import {
-  GreyedGate,
-  hitTest,
-  isPinnableTarget
-} from "./chunk-Q7J4X7FA.mjs";
-import {
-  cascadeSlots
-} from "./chunk-4SSIEFRK.mjs";
-import {
-  applyRecallScroll,
-  shouldApplyRecall
-} from "./chunk-624TCCP6.mjs";
-import {
-  captureFrozenSnapshot,
-  captureFrozenView,
-  captureSnapshot,
-  mountRecalledView
-} from "./chunk-7QJRY5TN.mjs";
+  loadOutbox,
+  onOutboxChange,
+  parseHotkey,
+  queueOp,
+  tempThreadId
+} from "./chunk-VTUDYIE5.mjs";
 
 // src/preview/index.ts
-import React2 from "react";
+import React4 from "react";
+import { createRoot } from "react-dom/client";
+import { CURRENT_STORY_WAS_SET, DOCS_RENDERED } from "storybook/internal/core-events";
 
 // src/preview/layer.tsx
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import React3, { useCallback as useCallback5, useEffect as useEffect5, useMemo as useMemo2, useRef as useRef5, useState as useState6 } from "react";
+
+// node_modules/@medv/finder/finder.js
+var acceptedAttrNames = /* @__PURE__ */ new Set(["role", "name", "aria-label", "rel", "href"]);
+function attr(name, value) {
+  let nameIsOk = acceptedAttrNames.has(name);
+  nameIsOk ||= name.startsWith("data-") && wordLike(name);
+  let valueIsOk = wordLike(value) && value.length < 100;
+  valueIsOk ||= value.startsWith("#") && wordLike(value.slice(1));
+  return nameIsOk && valueIsOk;
+}
+function idName(name) {
+  return wordLike(name);
+}
+function className(name) {
+  return wordLike(name);
+}
+function tagName(name) {
+  return true;
+}
+function finder(input, options) {
+  if (input.nodeType !== Node.ELEMENT_NODE) {
+    throw new Error(`Can't generate CSS selector for non-element node type.`);
+  }
+  if (input.tagName.toLowerCase() === "html") {
+    return "html";
+  }
+  const defaults = {
+    root: document.body,
+    idName,
+    className,
+    tagName,
+    attr,
+    timeoutMs: 1e3,
+    seedMinLength: 3,
+    optimizedMinLength: 2,
+    maxNumberOfPathChecks: Infinity
+  };
+  const startTime = /* @__PURE__ */ new Date();
+  const config = { ...defaults, ...options };
+  const rootDocument = findRootDocument(config.root, defaults);
+  let foundPath;
+  let count = 0;
+  for (const candidate of search(input, config, rootDocument)) {
+    const elapsedTimeMs = (/* @__PURE__ */ new Date()).getTime() - startTime.getTime();
+    if (elapsedTimeMs > config.timeoutMs || count >= config.maxNumberOfPathChecks) {
+      const fPath = fallback(input, rootDocument);
+      if (!fPath) {
+        throw new Error(`Timeout: Can't find a unique selector after ${config.timeoutMs}ms`);
+      }
+      return selector(fPath);
+    }
+    count++;
+    if (unique(candidate, rootDocument)) {
+      foundPath = candidate;
+      break;
+    }
+  }
+  if (!foundPath) {
+    throw new Error(`Selector was not found.`);
+  }
+  const optimized = [
+    ...optimize(foundPath, input, config, rootDocument, startTime)
+  ];
+  optimized.sort(byPenalty);
+  if (optimized.length > 0) {
+    return selector(optimized[0]);
+  }
+  return selector(foundPath);
+}
+function* search(input, config, rootDocument) {
+  const stack = [];
+  let paths = [];
+  let current = input;
+  let i = 0;
+  while (current && current !== rootDocument) {
+    const level = tie(current, config);
+    for (const node of level) {
+      node.level = i;
+    }
+    stack.push(level);
+    current = current.parentElement;
+    i++;
+    paths.push(...combinations(stack));
+    if (i >= config.seedMinLength) {
+      paths.sort(byPenalty);
+      for (const candidate of paths) {
+        yield candidate;
+      }
+      paths = [];
+    }
+  }
+  paths.sort(byPenalty);
+  for (const candidate of paths) {
+    yield candidate;
+  }
+}
+function wordLike(name) {
+  if (/^[a-z\-]{3,}$/i.test(name)) {
+    const words = name.split(/-|[A-Z]/);
+    for (const word of words) {
+      if (word.length <= 2) {
+        return false;
+      }
+      if (/[^aeiou]{4,}/i.test(word)) {
+        return false;
+      }
+    }
+    return true;
+  }
+  return false;
+}
+function tie(element, config) {
+  const level = [];
+  const elementId = element.getAttribute("id");
+  if (elementId && config.idName(elementId)) {
+    level.push({
+      name: "#" + CSS.escape(elementId),
+      penalty: 0
+    });
+  }
+  for (let i = 0; i < element.classList.length; i++) {
+    const name = element.classList[i];
+    if (config.className(name)) {
+      level.push({
+        name: "." + CSS.escape(name),
+        penalty: 1
+      });
+    }
+  }
+  for (let i = 0; i < element.attributes.length; i++) {
+    const attr2 = element.attributes[i];
+    if (config.attr(attr2.name, attr2.value)) {
+      level.push({
+        name: `[${CSS.escape(attr2.name)}="${CSS.escape(attr2.value)}"]`,
+        penalty: 2
+      });
+    }
+  }
+  const tagName2 = element.tagName.toLowerCase();
+  if (config.tagName(tagName2)) {
+    level.push({
+      name: tagName2,
+      penalty: 5
+    });
+    const index2 = indexOf(element, tagName2);
+    if (index2 !== void 0) {
+      level.push({
+        name: nthOfType(tagName2, index2),
+        penalty: 10
+      });
+    }
+  }
+  const nth = indexOf(element);
+  if (nth !== void 0) {
+    level.push({
+      name: nthChild(tagName2, nth),
+      penalty: 50
+    });
+  }
+  return level;
+}
+function selector(path) {
+  let node = path[0];
+  let query = node.name;
+  for (let i = 1; i < path.length; i++) {
+    const level = path[i].level || 0;
+    if (node.level === level - 1) {
+      query = `${path[i].name} > ${query}`;
+    } else {
+      query = `${path[i].name} ${query}`;
+    }
+    node = path[i];
+  }
+  return query;
+}
+function penalty(path) {
+  return path.map((node) => node.penalty).reduce((acc, i) => acc + i, 0);
+}
+function byPenalty(a, b) {
+  return penalty(a) - penalty(b);
+}
+function indexOf(input, tagName2) {
+  const parent = input.parentNode;
+  if (!parent) {
+    return void 0;
+  }
+  let child = parent.firstChild;
+  if (!child) {
+    return void 0;
+  }
+  let i = 0;
+  while (child) {
+    if (child.nodeType === Node.ELEMENT_NODE && (tagName2 === void 0 || child.tagName.toLowerCase() === tagName2)) {
+      i++;
+    }
+    if (child === input) {
+      break;
+    }
+    child = child.nextSibling;
+  }
+  return i;
+}
+function fallback(input, rootDocument) {
+  let i = 0;
+  let current = input;
+  const path = [];
+  while (current && current !== rootDocument) {
+    const tagName2 = current.tagName.toLowerCase();
+    const index2 = indexOf(current, tagName2);
+    if (index2 === void 0) {
+      return;
+    }
+    path.push({
+      name: nthOfType(tagName2, index2),
+      penalty: NaN,
+      level: i
+    });
+    current = current.parentElement;
+    i++;
+  }
+  if (unique(path, rootDocument)) {
+    return path;
+  }
+}
+function nthChild(tagName2, index2) {
+  if (tagName2 === "html") {
+    return "html";
+  }
+  return `${tagName2}:nth-child(${index2})`;
+}
+function nthOfType(tagName2, index2) {
+  if (tagName2 === "html") {
+    return "html";
+  }
+  return `${tagName2}:nth-of-type(${index2})`;
+}
+function* combinations(stack, path = []) {
+  if (stack.length > 0) {
+    for (let node of stack[0]) {
+      yield* combinations(stack.slice(1, stack.length), path.concat(node));
+    }
+  } else {
+    yield path;
+  }
+}
+function findRootDocument(rootNode, defaults) {
+  if (rootNode.nodeType === Node.DOCUMENT_NODE) {
+    return rootNode;
+  }
+  if (rootNode === defaults.root) {
+    return rootNode.ownerDocument;
+  }
+  return rootNode;
+}
+function unique(path, rootDocument) {
+  const css = selector(path);
+  switch (rootDocument.querySelectorAll(css).length) {
+    case 0:
+      throw new Error(`Can't select any node with this selector: ${css}`);
+    case 1:
+      return true;
+    default:
+      return false;
+  }
+}
+function* optimize(path, input, config, rootDocument, startTime) {
+  if (path.length > 2 && path.length > config.optimizedMinLength) {
+    for (let i = 1; i < path.length - 1; i++) {
+      const elapsedTimeMs = (/* @__PURE__ */ new Date()).getTime() - startTime.getTime();
+      if (elapsedTimeMs > config.timeoutMs) {
+        return;
+      }
+      const newPath = [...path];
+      newPath.splice(i, 1);
+      if (unique(newPath, rootDocument) && rootDocument.querySelector(selector(newPath)) === input) {
+        yield newPath;
+        yield* optimize(newPath, input, config, rootDocument, startTime);
+      }
+    }
+  }
+}
+
+// src/preview/anchor.ts
+var OVERLAY_ATTR = "data-communicado-overlay";
+var FINGERPRINT_ATTRS = [
+  "aria-label",
+  "title",
+  "placeholder",
+  "alt",
+  "name",
+  "type",
+  "href",
+  "data-testid"
+];
+var TEXT_SIM_THRESHOLD = 0.6;
+var IOU_THRESHOLD = 0.3;
+var WIDTH_TOLERANCE = 2;
+function normalizeText(s) {
+  return s.replace(/\s+/g, " ").trim().toLowerCase();
+}
+function clip(s, max) {
+  const t = s.trim();
+  return t.length <= max ? t : `${t.slice(0, max - 1)}\u2026`;
+}
+function tokenJaccard(a, b) {
+  const ta = new Set(normalizeText(a).split(" ").filter(Boolean));
+  const tb = new Set(normalizeText(b).split(" ").filter(Boolean));
+  if (ta.size === 0 && tb.size === 0) return 1;
+  if (ta.size === 0 || tb.size === 0) return 0;
+  let inter = 0;
+  for (const t of ta) if (tb.has(t)) inter++;
+  return inter / (ta.size + tb.size - inter);
+}
+function iou(a, b) {
+  const x1 = Math.max(a.x, b.x);
+  const y1 = Math.max(a.y, b.y);
+  const x2 = Math.min(a.x + a.w, b.x + b.w);
+  const y2 = Math.min(a.y + a.h, b.y + b.h);
+  const inter = Math.max(0, x2 - x1) * Math.max(0, y2 - y1);
+  const union = a.w * a.h + b.w * b.h - inter;
+  return union <= 0 ? 0 : inter / union;
+}
+function isSkippable(node) {
+  if (!(node instanceof HTMLElement)) return false;
+  return node.hasAttribute(OVERLAY_ATTR) || node.closest(`[${OVERLAY_ATTR}]`) != null || ["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE"].includes(node.tagName);
+}
+function collectTextNodes(root) {
+  const out = [];
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+    acceptNode(node) {
+      const parent = node.parentElement;
+      if (!parent || isSkippable(parent)) return NodeFilter.FILTER_REJECT;
+      return normalizeText(node.data ?? "").length > 0 ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT;
+    }
+  });
+  let current = walker.nextNode();
+  while (current) {
+    out.push(current);
+    current = walker.nextNode();
+  }
+  return out;
+}
+function bboxOf(el, root) {
+  const r = el.getBoundingClientRect();
+  const rr = root.getBoundingClientRect();
+  return {
+    x: Math.round((r.left - rr.left) * 10) / 10,
+    y: Math.round((r.top - rr.top) * 10) / 10,
+    w: Math.round(r.width * 10) / 10,
+    h: Math.round(r.height * 10) / 10
+  };
+}
+function rootWidth(root) {
+  return root.getBoundingClientRect().width;
+}
+function cssPath(el, root) {
+  try {
+    return finder(el, {
+      root,
+      idName: () => false,
+      className: (name) => name.length > 3 && !name.startsWith("_") && !/(?:^|[-_])(?:css|scss|module)/.test(name)
+    });
+  } catch {
+    return void 0;
+  }
+}
+function extractTextQuote(el, textNodes) {
+  let own = null;
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  let n = walker.nextNode();
+  while (n) {
+    if (normalizeText(n.data ?? "").length > 0) {
+      own = n;
+      break;
+    }
+    n = walker.nextNode();
+  }
+  if (!own) return void 0;
+  const exact = normalizeText(own.data).slice(0, 80).trim();
+  if (!exact) return void 0;
+  const idx = textNodes.indexOf(own);
+  const quote = { exact };
+  if (idx > 0) quote.prefix = clip(normalizeText(textNodes[idx - 1].data), 24) || void 0;
+  if (idx >= 0 && idx < textNodes.length - 1) {
+    quote.suffix = clip(normalizeText(textNodes[idx + 1].data), 24) || void 0;
+  }
+  let occurrence = 0;
+  for (const t of textNodes) {
+    if (normalizeText(t.data).includes(exact)) {
+      if (t === own) break;
+      occurrence++;
+    }
+  }
+  quote.occurrenceIndex = occurrence;
+  return quote;
+}
+function extractFingerprint(el) {
+  const attrs = [];
+  for (const name of FINGERPRINT_ATTRS) {
+    const v = el.getAttribute(name);
+    if (v && v.trim()) attrs.push({ name, value: clip(v, 80) });
+  }
+  let neighborText;
+  let sib = el.previousElementSibling;
+  while (sib && !neighborText) {
+    neighborText = clip(normalizeText(sib.textContent ?? ""), 60) || void 0;
+    sib = sib.previousElementSibling;
+  }
+  if (!neighborText) {
+    sib = el.nextElementSibling;
+    while (sib && !neighborText) {
+      neighborText = clip(normalizeText(sib.textContent ?? ""), 60) || void 0;
+      sib = sib.nextElementSibling;
+    }
+  }
+  const ownText = clip(normalizeText(el.textContent ?? ""), 60) || void 0;
+  return { tag: el.tagName.toLowerCase(), attrs, neighborText, ownText };
+}
+function nthOfTag(el) {
+  const parent = el.parentElement;
+  if (!parent) return void 0;
+  let n = 0;
+  let total = 0;
+  for (const child of parent.children) {
+    if (child.tagName === el.tagName) {
+      total++;
+      if (child === el) n = total;
+    }
+  }
+  return total > 1 ? n : void 0;
+}
+function formValue(el) {
+  const input = el;
+  if (typeof input.value !== "string" || !input.value) return void 0;
+  const v = clip(input.value, 60);
+  return input.type === "password" ? "\u2022".repeat(Math.min(8, input.value.length)) : v;
+}
+function formLabel(el) {
+  const isFormControl = el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement || el instanceof HTMLButtonElement;
+  if (!isFormControl) return void 0;
+  try {
+    if (el.id) {
+      const lab = document.querySelector(`label[for="${CSS.escape(el.id)}"]`);
+      const t = lab?.textContent?.trim();
+      if (t) return clip(t, 60);
+    }
+    const wrap = el.closest("label");
+    const wt = wrap?.textContent?.trim();
+    if (wt && !wt.includes(el.textContent?.trim() ?? "\0")) return clip(wt, 60);
+    const lb = el.getAttribute("aria-labelledby");
+    if (lb) {
+      const t = document.getElementById(lb)?.textContent?.trim();
+      if (t) return clip(t, 60);
+    }
+  } catch {
+  }
+  return void 0;
+}
+function captureAnchor(el, root) {
+  const textNodes = collectTextNodes(root);
+  const bbox = bboxOf(el, root);
+  const classes = el.getAttribute("class");
+  const context = {
+    tag: el.tagName.toLowerCase(),
+    role: el.getAttribute("role") ?? void 0,
+    ariaLabel: el.getAttribute("aria-label") ?? void 0,
+    text: clip(el.innerText ?? "", 120) || void 0,
+    id: el.id || void 0,
+    classes: classes ? clip(classes.replace(/\s+/g, " "), 120) || void 0 : void 0,
+    testid: el.getAttribute("data-testid") ?? el.getAttribute("data-test") ?? el.getAttribute("data-test-id") ?? void 0,
+    nth: nthOfTag(el),
+    name: el.getAttribute("name") ?? void 0,
+    value: formValue(el),
+    placeholder: el.getAttribute("placeholder") ?? void 0,
+    alt: el.getAttribute("alt") ?? void 0,
+    label: formLabel(el),
+    outerHTML: clip(el.outerHTML.replace(/\s+/g, " ").trim(), 200)
+  };
+  return {
+    selector: {
+      cssSelector: cssPath(el, root),
+      textQuote: extractTextQuote(el, textNodes),
+      fragment: { ...bbox }
+    },
+    fingerprint: extractFingerprint(el),
+    context,
+    bbox,
+    captureViewportWidth: Math.round(rootWidth(root))
+  };
+}
+function attrsMatch(cand, fp) {
+  if (!fp.attrs?.length) return false;
+  return fp.attrs.some(({ name, value }) => cand.getAttribute(name) === value);
+}
+function scoreCandidate(cand, ann, root) {
+  const fp = ann.fingerprint;
+  const wantTag = fp?.tag ?? ann.context.tag;
+  if (cand.tagName.toLowerCase() !== wantTag) return false;
+  const textOk = !!ann.context.text && tokenJaccard(cand.innerText ?? "", ann.context.text) >= TEXT_SIM_THRESHOLD;
+  const attrOk = !!fp && attrsMatch(cand, fp);
+  if (!textOk && !attrOk) return false;
+  const widthNow = rootWidth(root);
+  if (Math.abs(widthNow - ann.captureViewportWidth) <= WIDTH_TOLERANCE) {
+    if (iou(bboxOf(cand, root), ann.bbox) < IOU_THRESHOLD) return false;
+  }
+  return true;
+}
+function withinOverlay(el) {
+  return el.closest(`[${OVERLAY_ATTR}]`) != null;
+}
+function textQuoteGate(bboxNow, bboxThen, widthNow, widthThen) {
+  if (Math.abs(widthNow - widthThen) > WIDTH_TOLERANCE) return true;
+  return iou(bboxNow, bboxThen) >= IOU_THRESHOLD;
+}
+function fingerprintOwnTextOk(candidateText, recordedOwnText) {
+  if (recordedOwnText === void 0) return true;
+  return clip(normalizeText(candidateText ?? ""), 60) === recordedOwnText;
+}
+function findByTextQuote(ann, root) {
+  const q = ann.selector.textQuote;
+  if (!q?.exact) return null;
+  const norm = (s) => normalizeText(s);
+  const all = collectTextNodes(root);
+  const matches = [];
+  for (const t of all) {
+    if (norm(t.data).includes(norm(q.exact))) matches.push(t);
+  }
+  if (matches.length === 0) return null;
+  const pick = typeof q.occurrenceIndex === "number" && q.occurrenceIndex < matches.length ? matches[q.occurrenceIndex] : matches[0];
+  let chosen = pick;
+  if (matches.length > 1 && (q.prefix || q.suffix)) {
+    const i = all.indexOf(pick);
+    const prev = i > 0 ? norm(all[i - 1].data) : "";
+    const next = i >= 0 && i < all.length - 1 ? norm(all[i + 1].data) : "";
+    const prefixOk = !q.prefix || prev.endsWith(norm(q.prefix)) || prev.includes(norm(q.prefix));
+    const suffixOk = !q.suffix || next.startsWith(norm(q.suffix)) || next.includes(norm(q.suffix));
+    if (!prefixOk || !suffixOk) {
+      for (const m of matches) {
+        if (m === pick) continue;
+        const j = all.indexOf(m);
+        const p = j > 0 ? norm(all[j - 1].data) : "";
+        const s = j >= 0 && j < all.length - 1 ? norm(all[j + 1].data) : "";
+        if ((!q.prefix || p.endsWith(norm(q.prefix))) && (!q.suffix || s.startsWith(norm(q.suffix)))) {
+          chosen = m;
+          break;
+        }
+      }
+    }
+  }
+  let el = chosen.parentElement;
+  if (!el || withinOverlay(el)) return null;
+  const wantTag = ann.fingerprint?.tag ?? ann.context.tag;
+  let hops = 0;
+  while (el && el !== root && el.tagName.toLowerCase() !== wantTag && hops < 3) {
+    el = el.parentElement;
+    hops++;
+  }
+  if (!el || el === root || withinOverlay(el)) return null;
+  return el;
+}
+function findByFingerprint(ann, root) {
+  const fp = ann.fingerprint;
+  if (!fp?.attrs?.length) return null;
+  for (const { name, value } of fp.attrs) {
+    if (name === "name" || name === "type" || name === "href" || name === "src") continue;
+    try {
+      const hits = root.querySelectorAll(`[${name}="${CSS.escape(value)}"]`);
+      for (const hit of hits) {
+        if (withinOverlay(hit)) continue;
+        if (hit.tagName.toLowerCase() === fp.tag) return hit;
+      }
+    } catch {
+    }
+  }
+  if (fp.neighborText) {
+    const needle = normalizeText(fp.neighborText);
+    for (const t of collectTextNodes(root)) {
+      if (normalizeText(t.data).includes(needle.slice(0, 24))) {
+        const parent = t.parentElement;
+        if (!parent || withinOverlay(parent)) continue;
+        let el = parent;
+        let hops = 0;
+        while (el && el !== root && el.tagName.toLowerCase() !== fp.tag && hops < 3) {
+          el = el.parentElement;
+          hops++;
+        }
+        if (!el || el === root || el.tagName.toLowerCase() !== fp.tag || withinOverlay(el)) continue;
+        const idAttr = fp.attrs.find((a) => a.name === "id" || a.name === "data-testid");
+        if (idAttr && el.getAttribute(idAttr.name) !== idAttr.value) continue;
+        if (fp.ownText !== void 0 && fingerprintOwnTextOk(el.textContent, fp.ownText) === false) continue;
+        if (!ann.bbox || !textQuoteGate(bboxOf(el, root), ann.bbox, rootWidth(root), ann.captureViewportWidth)) continue;
+        return el;
+      }
+    }
+  }
+  return null;
+}
+function resolveAnchor(ann, root) {
+  if (ann.selector.cssSelector) {
+    try {
+      const cand = root.querySelector(ann.selector.cssSelector);
+      if (cand && !withinOverlay(cand) && scoreCandidate(cand, ann, root)) {
+        return { element: cand, status: "resolved", strategy: "css" };
+      }
+    } catch {
+    }
+  }
+  const byText = findByTextQuote(ann, root);
+  if (byText && textQuoteGate(bboxOf(byText, root), ann.bbox, rootWidth(root), ann.captureViewportWidth)) {
+    return { element: byText, status: "approx", strategy: "text" };
+  }
+  const byAttr = findByFingerprint(ann, root);
+  if (byAttr) return { element: byAttr, status: "approx", strategy: "attr" };
+  return { element: null, status: "unanchored", strategy: "none" };
+}
+
+// src/preview/cards.tsx
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+
+// src/shared/describe.ts
+function clip2(s, n) {
+  const t = s.trim();
+  return t.length > n ? `${t.slice(0, n)}\u2026` : t;
+}
+function elementSummary(ctx) {
+  if (!ctx || !ctx.tag) return "(unknown element)";
+  const parts = [ctx.tag];
+  if (ctx.id) parts.push(`#${ctx.id}`);
+  if (ctx.classes) {
+    const classes = ctx.classes.split(/\s+/).filter(Boolean).slice(0, 3);
+    if (classes.length) parts.push(classes.map((c) => `.${c}`).join(""));
+  }
+  if (ctx.nth && ctx.nth > 0) parts.push(`:nth(${ctx.nth})`);
+  const attrs = [];
+  if (ctx.testid) attrs.push(`testid=${ctx.testid}`);
+  if (ctx.name) attrs.push(`name=${ctx.name}`);
+  if (ctx.label) attrs.push(`label="${clip2(ctx.label, 30)}"`);
+  if (ctx.placeholder) attrs.push(`placeholder="${clip2(ctx.placeholder, 30)}"`);
+  if (ctx.alt) attrs.push(`alt="${clip2(ctx.alt, 30)}"`);
+  if (ctx.value) attrs.push(`value="${clip2(ctx.value, 30)}"`);
+  if (ctx.ariaLabel && !ctx.text) attrs.push(`aria-label="${clip2(ctx.ariaLabel, 30)}"`);
+  if (attrs.length) parts.push(` [${attrs.join(" ")}]`);
+  if (ctx.text) parts.push(` "${clip2(ctx.text.replace(/\s+/g, " "), 48)}"`);
+  return `<${parts.join("")}>`;
+}
+
+// src/preview/dom.ts
+import { addons } from "storybook/preview-api";
+function channel() {
+  return addons.getChannel();
+}
+function emit(event, payload) {
+  try {
+    channel().emit(event, payload);
+  } catch {
+  }
+}
+function readPref(key) {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+function writePref(key, value) {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+  }
+}
+var AUTHOR_KEY = "communicado:author";
+var COMMENT_ORDER_KEY = "communicado:commentOrder";
+var HINT_SEEN_KEY = "communicado:firstRunHintSeen";
+var storedAuthor = () => readPref(AUTHOR_KEY)?.trim() ?? "";
+var getAuthor = () => storedAuthor() || "reviewer";
+var saveAuthor = (name) => writePref(AUTHOR_KEY, name);
+var newestFirstPref = () => readPref(COMMENT_ORDER_KEY) !== "oldest";
+var saveNewestFirst = (v) => writePref(COMMENT_ORDER_KEY, v ? "newest" : "oldest");
+var firstRunHintSeen = () => readPref(HINT_SEEN_KEY) === "1";
+var dismissFirstRunHint = () => writePref(HINT_SEEN_KEY, "1");
+function accentFor(name) {
+  if (!name) return "var(--communicado-accent)";
+  let h = 0;
+  for (let i = 0; i < name.length; i++) h = h * 31 + name.charCodeAt(i) | 0;
+  return `hsl(${Math.abs(h) % 360} 70% 45%)`;
+}
+function reviewRoot(docs) {
+  const id = docs ? "storybook-docs" : "storybook-root";
+  return document.getElementById(id) ?? document.body;
+}
+function embeddedStoryId(el) {
+  const anchor = el.closest('[id^="anchor--"]');
+  if (anchor) return anchor.id.replace(/^anchor--(primary--)?/, "");
+  return el.closest('[id^="story--"]')?.id.replace(/^story--|(--primary)?-inner$|--primary$/g, "");
+}
+function clamp(v, min, max) {
+  return Math.min(Math.max(v, min), max < min ? min : max);
+}
+function uid(prefix) {
+  return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+}
+function inertOutside(keep) {
+  const overlays = Array.from(document.querySelectorAll(`[${OVERLAY_ATTR}]`));
+  const onPath = (el) => overlays.some((o) => el.contains(o)) || keep != null && el.contains(keep);
+  const inerted = [];
+  const walk = (parent) => {
+    for (const child of Array.from(parent.children)) {
+      if (onPath(child)) {
+        if (!overlays.includes(child) && child !== keep) walk(child);
+      } else if (!child.hasAttribute("inert")) {
+        child.setAttribute("inert", "");
+        inerted.push(child);
+      }
+    }
+  };
+  walk(document.body);
+  return inerted;
+}
+function liftInert(els) {
+  for (const el of els) el.removeAttribute("inert");
+}
+
+// src/preview/cards.tsx
+function useClampedPosition(x, y) {
+  const ref = useRef(null);
+  const [pos, setPos] = useState({ left: x, top: y });
+  const apply = useCallback(() => {
+    const w = ref.current?.offsetWidth ?? 340;
+    const h = ref.current?.offsetHeight ?? 260;
+    setPos({
+      left: clamp(x - w / 2, 8, window.innerWidth - w - 8),
+      top: clamp(y - 40, 8, window.innerHeight - h - 8)
+    });
+  }, [x, y]);
+  useLayoutEffect(apply, [apply]);
+  useEffect(() => {
+    window.addEventListener("resize", apply);
+    return () => window.removeEventListener("resize", apply);
+  }, [apply]);
+  return { ref, style: pos };
+}
+function prettyName(name) {
+  if (!name) return null;
+  return /^[A-Za-z$_][A-Za-z0-9$_]?$/.test(name) ? null : name;
+}
+function SourceLine({ source }) {
+  if (!source) return null;
+  return /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("b", null, "jsx:"), " ", source.file, source.line ? `:${source.line}` : "");
+}
+function ComposerCard(props) {
+  const [body, setBody] = useState("");
+  const [askName] = useState(() => !storedAuthor());
+  const [authorName, setAuthorName] = useState("");
+  const [discardArmed, setDiscardArmed] = useState(false);
+  const { ref, style } = useClampedPosition(props.x, props.y);
+  const canSubmit = !!body.trim() && body.length <= MAX_BODY_CHARS && !props.busy && (!askName || !!authorName.trim());
+  const submit = () => props.onSubmit(body, askName ? authorName.trim() : void 0);
+  const componentName2 = prettyName(props.component?.name);
+  return /* @__PURE__ */ React.createElement("div", { ref, className: "communicado-card communicado-composer", style }, /* @__PURE__ */ React.createElement("div", { className: "communicado-card-header" }, /* @__PURE__ */ React.createElement("span", { className: "communicado-grow" }, "New comment"), /* @__PURE__ */ React.createElement("span", { className: "communicado-chip is-meta" }, "<", props.context.tag, ">")), /* @__PURE__ */ React.createElement("div", { className: "communicado-meta-rows" }, /* @__PURE__ */ React.createElement("div", { className: "communicado-element-summary", title: props.context.outerHTML }, /* @__PURE__ */ React.createElement("b", null, "element:"), " ", elementSummary(props.context)), componentName2 && /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("b", null, "component:"), " ", componentName2, props.component?.key != null && /* @__PURE__ */ React.createElement("span", { className: "communicado-chip is-meta" }, 'key="', props.component.key, '"')), /* @__PURE__ */ React.createElement(SourceLine, { source: props.component?.source }), props.frozenView && !props.component && /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("b", null, "view:"), " \u2744 frozen capture (static \u2014 no live component data)")), props.error && /* @__PURE__ */ React.createElement("div", { className: "communicado-status-banner is-error" }, props.error), discardArmed && body.trim() && /* @__PURE__ */ React.createElement("div", { className: "communicado-status-banner is-info", role: "status" }, "Press Esc again to discard this comment."), /* @__PURE__ */ React.createElement("div", { style: { padding: "10px 12px" } }, askName && /* @__PURE__ */ React.createElement(
+    "input",
+    {
+      className: "communicado-input",
+      style: { width: "100%", marginBottom: 6 },
+      placeholder: "Your name (asked once, remembered here)",
+      value: authorName,
+      maxLength: 80,
+      onChange: (e) => setAuthorName(e.target.value)
+    }
+  ), /* @__PURE__ */ React.createElement(
+    "textarea",
+    {
+      className: "communicado-textarea",
+      autoFocus: true,
+      placeholder: "What's wrong here? (\u2318/Ctrl+Enter to pin)",
+      value: body,
+      maxLength: MAX_BODY_CHARS,
+      onChange: (e) => {
+        setDiscardArmed(false);
+        setBody(e.target.value);
+        props.onDraftChange(e.target.value);
+      },
+      onKeyDown: (e) => {
+        if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && canSubmit) {
+          e.preventDefault();
+          submit();
+        }
+        if (e.key === "Escape") {
+          e.stopPropagation();
+          if (body.trim() && !discardArmed) {
+            setDiscardArmed(true);
+            return;
+          }
+          props.onCancel();
+        }
+      }
+    }
+  ), body.length > MAX_BODY_CHARS - 2e3 && /* @__PURE__ */ React.createElement("div", { className: "communicado-status-banner is-info", style: { marginTop: 4 } }, MAX_BODY_CHARS - body.length, " characters left")), /* @__PURE__ */ React.createElement("div", { className: "communicado-reply-row" }, /* @__PURE__ */ React.createElement("span", { style: { flex: 1 } }), /* @__PURE__ */ React.createElement("button", { className: "communicado-btn", onClick: props.onCancel }, "Cancel"), /* @__PURE__ */ React.createElement("button", { className: "communicado-btn is-primary", disabled: !canSubmit, onClick: submit }, "Pin it")));
+}
+var STATUS_LABEL = {
+  open: "",
+  fixed: "(ready to check)",
+  rejected: "(rejected)",
+  resolved: "(resolved)"
+};
+var ACTIONS = {
+  open: [["Resolve", "resolved", "is-ok", "Resolve (reviewer-confirmed)"]],
+  fixed: [
+    ["\u2713 Confirm", "resolved", "is-ok", "Confirm the fix \u2014 the agent addressed this, you verified it"],
+    ["Reject", "rejected", "is-danger", "Reject \u2014 the fix is not accepted (reply with why); the thread stays marked rejected until re-addressed"]
+  ],
+  rejected: [
+    ["\u2713 Confirm", "resolved", "is-ok", "Confirm after all \u2014 you re-verified and accept the fix"],
+    ["Reopen", "open", "is-danger", "Reopen \u2014 clears the rejection, back to open"]
+  ],
+  resolved: [["Reopen", "open", "is-danger", "Reopen"]]
+};
+function ThreadCard(props) {
+  const t = props.thread;
+  const [replyBody, setReplyBody] = useState("");
+  const [newestFirst, setNewestFirst] = useState(newestFirstPref);
+  const { near } = props;
+  const { ref, style } = useClampedPosition(near ? near.x + (near.x > window.innerWidth / 2 ? -120 : 120) : 40, near ? near.y : 60);
+  const comp = t.component;
+  const compName = prettyName(comp?.name);
+  const prevCount = useRef(t.comments.length);
+  useEffect(() => {
+    const grew = t.comments.length > prevCount.current;
+    prevCount.current = t.comments.length;
+    if (grew && newestFirst && ref.current) ref.current.scrollTop = 0;
+  }, [t.comments.length, newestFirst, ref]);
+  const toggleOrder = () => {
+    saveNewestFirst(!newestFirst);
+    setNewestFirst(!newestFirst);
+  };
+  return /* @__PURE__ */ React.createElement("div", { ref, className: "communicado-card", style }, /* @__PURE__ */ React.createElement("div", { className: "communicado-card-header" }, /* @__PURE__ */ React.createElement("span", { className: "communicado-grow" }, "#", t.number, " ", STATUS_LABEL[t.status]), compName && /* @__PURE__ */ React.createElement("span", { className: "communicado-chip is-component" }, compName), t.transient && /* @__PURE__ */ React.createElement("span", { className: "communicado-chip is-meta", title: "Pinned inside a frozen view \u2014 use the panel's view action to recall the exact state" }, "\u2744 frozen"), /* @__PURE__ */ React.createElement(
+    "button",
+    {
+      className: "communicado-btn is-small",
+      onClick: toggleOrder,
+      title: newestFirst ? "Newest first \u2014 click for oldest first" : "Oldest first \u2014 click for newest first"
+    },
+    newestFirst ? "\u21C5 latest" : "\u21C5 oldest"
+  ), /* @__PURE__ */ React.createElement("button", { className: "communicado-btn is-small", onClick: props.onClose }, "\u2715")), /* @__PURE__ */ React.createElement("div", { className: "communicado-meta-rows" }, t.story.importPath && /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("b", null, "story:"), " ", t.story.title, "/", t.story.name, " \u2014 ", t.story.importPath), /* @__PURE__ */ React.createElement(SourceLine, { source: comp?.source }), comp && comp.chain?.length > 1 && /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("b", null, "chain:"), " ", comp.chain.slice(0, 5).filter((n) => prettyName(n)).join(" > ")), t.target.selector.cssSelector && /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("b", null, "selector:"), " ", t.target.selector.cssSelector)), (newestFirst ? [...t.comments].reverse() : t.comments).map((c) => /* @__PURE__ */ React.createElement("div", { key: c.id, className: "communicado-comment" }, /* @__PURE__ */ React.createElement("div", { className: "communicado-comment-head" }, /* @__PURE__ */ React.createElement("b", null, c.author), /* @__PURE__ */ React.createElement("span", null, c.createdAt.slice(0, 16).replace("T", " "))), /* @__PURE__ */ React.createElement("p", null, c.body))), props.error && /* @__PURE__ */ React.createElement("div", { className: "communicado-status-banner is-error" }, props.error), /* @__PURE__ */ React.createElement("div", { className: "communicado-reply-row" }, /* @__PURE__ */ React.createElement(
+    "input",
+    {
+      className: "communicado-input",
+      placeholder: "Reply\u2026",
+      value: replyBody,
+      maxLength: MAX_BODY_CHARS,
+      onChange: (e) => setReplyBody(e.target.value),
+      onKeyDown: (e) => {
+        if (e.key === "Enter" && replyBody.trim() && !props.busy) {
+          void props.onReply(t, replyBody).then((ok) => ok && setReplyBody(""));
+        }
+      }
+    }
+  ), ACTIONS[t.status].map(([label, next, cls, title]) => /* @__PURE__ */ React.createElement("button", { key: label, className: `communicado-btn ${cls}`, disabled: props.busy, onClick: () => props.onSetStatus(t, next), title }, label))));
+}
+function HelpCard(props) {
+  const rows = [
+    ["pin", "pin an element (click it)"],
+    ["region", "mark a region (drag)"],
+    ...props.frozenView ? [["freeze", "freeze / thaw the current view \u2014 works without moving the mouse (catches hover-driven UI)"]] : [],
+    ["layer", "show / hide pins"],
+    ["drawer", "open the threads panel"]
+  ];
+  return /* @__PURE__ */ React.createElement("div", { className: "communicado-card communicado-help" }, /* @__PURE__ */ React.createElement("div", { className: "communicado-card-header" }, /* @__PURE__ */ React.createElement("span", { className: "communicado-grow" }, "Notes shortcuts"), /* @__PURE__ */ React.createElement("button", { className: "communicado-btn is-small", onClick: props.onClose }, "\u2715")), /* @__PURE__ */ React.createElement("table", null, /* @__PURE__ */ React.createElement("tbody", null, rows.map(([key, text]) => /* @__PURE__ */ React.createElement("tr", { key }, /* @__PURE__ */ React.createElement("td", null, /* @__PURE__ */ React.createElement("span", { className: "communicado-kbd" }, hotkeyLabel(props.hotkeys[key], DEFAULT_HOTKEYS[key]))), /* @__PURE__ */ React.createElement("td", null, text))), /* @__PURE__ */ React.createElement("tr", null, /* @__PURE__ */ React.createElement("td", null, /* @__PURE__ */ React.createElement("span", { className: "communicado-kbd" }, "Esc")), /* @__PURE__ */ React.createElement("td", null, "cancel / close")), /* @__PURE__ */ React.createElement("tr", null, /* @__PURE__ */ React.createElement("td", null, /* @__PURE__ */ React.createElement("span", { className: "communicado-kbd" }, "\u2318/Ctrl+\u21B5")), /* @__PURE__ */ React.createElement("td", null, "submit comment")))), /* @__PURE__ */ React.createElement("div", { style: { padding: "0 12px 10px", fontSize: 11, color: "#64748b" } }, "Shortcuts are ", /* @__PURE__ */ React.createElement("b", null, "Alt/\u2325-prefixed"), "; plain letters belong to the story. Customize via", " ", /* @__PURE__ */ React.createElement("code", null, "parameters.communicado.hotkeys"), ". The toolbar buttons trigger the same actions; notes live in the Notes panel."));
+}
+function FirstRunHint(props) {
+  return /* @__PURE__ */ React.createElement("div", { className: "communicado-first-run", role: "note" }, /* @__PURE__ */ React.createElement("span", null, props.pinKey ? /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("span", { className: "communicado-kbd" }, props.pinKey), " or the") : "The", " ", /* @__PURE__ */ React.createElement("b", null, "Comment"), " button to leave a note"), /* @__PURE__ */ React.createElement("button", { className: "communicado-btn is-small", onClick: props.onDismiss, "aria-label": "Dismiss" }, "\u2715"));
+}
+
+// src/preview/context.ts
 import { addons as addons2 } from "storybook/preview-api";
+import { GLOBALS_UPDATED, STORY_ARGS_UPDATED, STORY_RENDERED } from "storybook/internal/core-events";
+var live = { storyId: "" };
+var wired = false;
+var lastSent = "";
+function currentContext() {
+  return buildContext({
+    globals: live.globals,
+    args: live.args,
+    initialArgs: live.initialArgs,
+    viewport: { width: window.innerWidth, height: window.innerHeight }
+  });
+}
+function publish() {
+  if (!live.storyId) return;
+  const state = { storyId: live.storyId, context: currentContext() };
+  const key = JSON.stringify(state);
+  if (key === lastSent) return;
+  lastSent = key;
+  emit(CONTEXT_STATE, state);
+}
+function wire() {
+  if (wired) return;
+  wired = true;
+  const ch = addons2.getChannel();
+  ch.on(GLOBALS_UPDATED, (p) => {
+    if (p?.globals) live.globals = p.globals;
+    publish();
+  });
+  ch.on(STORY_ARGS_UPDATED, (p) => {
+    if (p?.storyId === live.storyId && p.args) live.args = p.args;
+    publish();
+  });
+  ch.on(STORY_RENDERED, publish);
+  window.addEventListener("resize", publish);
+}
+function trackStoryContext(ctx) {
+  wire();
+  live.storyId = ctx.id ?? live.storyId;
+  live.globals = ctx.globals;
+  live.args = ctx.args;
+  live.initialArgs = ctx.initialArgs;
+  queueMicrotask(publish);
+}
+function trackDocsContext(globals, docsId) {
+  wire();
+  if (docsId) {
+    live.storyId = docsId;
+    live.args = void 0;
+    live.initialArgs = void 0;
+  }
+  if (globals) live.globals = globals;
+  queueMicrotask(publish);
+}
 
 // src/preview/fiber.ts
 var COMPONENT_TAGS = /* @__PURE__ */ new Set([0, 1, 11, 14, 15, 16, 22]);
@@ -350,41 +1251,20 @@ function fromDebugSourceObject(fiber) {
   };
 }
 
-// src/preview/story-meta.ts
-var indexCache = null;
-async function loadIndex() {
-  const candidates = [new URL("index.json", document.baseURI).href, new URL("/index.json", window.location.origin).href];
-  for (const url of [...new Set(candidates)]) {
-    try {
-      const res = await fetch(url, { cache: "no-store" });
-      if (!res.ok) continue;
-      return await res.json();
-    } catch {
-    }
-  }
-  return null;
-}
-function indexPromise() {
-  indexCache ??= loadIndex();
-  return indexCache;
-}
-async function buildStoryRef(storyId, context = {}) {
-  const managerDir = new URL(".", document.baseURI);
-  const ref = {
-    storyId,
-    title: context.title,
-    name: context.name,
-    url: new URL(`?path=/story/${storyId}`, managerDir).href
-  };
-  const index = await indexPromise();
-  const entry = index?.entries?.[storyId];
-  if (entry) {
-    ref.importPath = entry.importPath;
-    ref.componentPath = entry.componentPath;
-    ref.title = ref.title ?? entry.title;
-    ref.name = ref.name ?? entry.name;
-  }
-  return ref;
+// src/preview/frozen.ts
+import { useCallback as useCallback2, useEffect as useEffect2, useRef as useRef2, useState as useState2 } from "react";
+
+// src/shared/recall.ts
+function applyRecallScroll(snap, container, liveScroll) {
+  const s = snap?.scroll;
+  if (!s) return false;
+  const x = Number(s.x);
+  const y = Number(s.y);
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return false;
+  const frozen = snap?.surface === "frozen";
+  container.scrollLeft = Math.max(0, Math.round(frozen ? x : x - liveScroll.x));
+  container.scrollTop = Math.max(0, Math.round(frozen ? y : y - liveScroll.y));
+  return true;
 }
 
 // src/preview/api.ts
@@ -475,53 +1355,1092 @@ async function getSnapshot(threadId) {
   return await json(await fetch(`${API_BASE}/threads/${encodeURIComponent(threadId)}/snapshot`, { cache: "no-store", ...fetchTimeout() }));
 }
 
-// src/preview/context.ts
-import { addons } from "storybook/preview-api";
-import { GLOBALS_UPDATED, STORY_ARGS_UPDATED, STORY_RENDERED } from "storybook/internal/core-events";
-var live = { storyId: "" };
-var wired = false;
-var lastSent = "";
-function currentContext() {
-  return buildContext({
-    globals: live.globals,
-    args: live.args,
-    initialArgs: live.initialArgs,
-    viewport: { width: window.innerWidth, height: window.innerHeight }
-  });
-}
-function publish() {
-  if (!live.storyId) return;
-  const state = { storyId: live.storyId, context: currentContext() };
-  const key = JSON.stringify(state);
-  if (key === lastSent) return;
-  lastSent = key;
+// src/preview/snapshot.ts
+var CAP = 32768;
+var MARK = "data-communicado-snap";
+function perfMark(name, fn) {
+  const start = `${name}:start`;
+  const end = `${name}:end`;
   try {
-    addons.getChannel().emit(CONTEXT_STATE, state);
+    performance.mark(start);
+  } catch {
+  }
+  fn();
+  try {
+    performance.mark(end);
+    performance.measure(name, start, end);
   } catch {
   }
 }
-function wire() {
-  if (wired) return;
-  wired = true;
-  const ch = addons.getChannel();
-  ch.on(GLOBALS_UPDATED, (p) => {
-    if (p?.globals) live.globals = p.globals;
-    publish();
-  });
-  ch.on(STORY_ARGS_UPDATED, (p) => {
-    if (p?.storyId === live.storyId && p.args) live.args = p.args;
-    publish();
-  });
-  ch.on(STORY_RENDERED, publish);
-  window.addEventListener("resize", publish);
+function stripSecretValueAttrs(el) {
+  el.querySelectorAll("input[type=password], input[type=hidden]").forEach((n) => n.removeAttribute("value"));
 }
-function trackStoryContext(ctx) {
-  wire();
-  live.storyId = ctx.id ?? live.storyId;
-  live.globals = ctx.globals;
-  live.args = ctx.args;
-  live.initialArgs = ctx.initialArgs;
-  queueMicrotask(publish);
+function captureSnapshot(root, pinned) {
+  const rect = root.getBoundingClientRect();
+  if (pinned) {
+    try {
+      pinned.setAttribute(MARK, "1");
+    } catch {
+    }
+  }
+  const temp = root.cloneNode(true);
+  if (pinned) {
+    try {
+      pinned.removeAttribute(MARK);
+    } catch {
+    }
+  }
+  stripSecretValueAttrs(temp);
+  let html = temp.outerHTML;
+  let clipped = false;
+  if (html.length > CAP) {
+    html = html.replace(/\sstyle="[^"]*"/g, "");
+  }
+  if (html.length > CAP) {
+    html = html.slice(0, CAP);
+    clipped = true;
+  }
+  return {
+    format: "dom",
+    html,
+    clipped,
+    capturedAt: (/* @__PURE__ */ new Date()).toISOString(),
+    width: Math.max(1, Math.round(rect.width)),
+    height: Math.max(1, Math.round(rect.height)),
+    // The SB preview document is the scroller, not the story root, so record window scroll.
+    scroll: { x: Math.max(0, Math.round(window.scrollX || 0)), y: Math.max(0, Math.round(window.scrollY || 0)) }
+  };
+}
+var FROZEN_BUDGET = 9e4;
+var byteLen = (() => {
+  const enc = new TextEncoder();
+  return (s) => enc.encode(s).length;
+})();
+var PORTAL_SKIP_TAGS = /* @__PURE__ */ new Set(["SCRIPT", "STYLE", "LINK", "META", "TITLE", "NOSCRIPT"]);
+function opaqueBg(el) {
+  const bg = getComputedStyle(el).backgroundColor;
+  return bg && bg !== "transparent" && bg !== "rgba(0, 0, 0, 0)" ? bg : null;
+}
+function frozenBackground(liveRoot) {
+  return opaqueBg(liveRoot) ?? opaqueBg(document.body) ?? opaqueBg(document.documentElement) ?? "#ffffff";
+}
+function stripDangerousAttrs(el) {
+  const jsUrl = /^\s*javascript:/i;
+  for (const attr2 of Array.from(el.attributes)) {
+    if (/^on/i.test(attr2.name)) el.removeAttribute(attr2.name);
+    else if ((attr2.name === "href" || attr2.name === "src") && jsUrl.test(attr2.value)) el.setAttribute(attr2.name, "#");
+  }
+}
+function cleanCloneTree(root) {
+  root.querySelectorAll("[data-communicado-overlay]").forEach((n) => n.remove());
+  root.querySelectorAll("[inert]").forEach((n) => n.removeAttribute("inert"));
+  if (root.hasAttribute("inert")) root.removeAttribute("inert");
+  root.querySelectorAll("*").forEach(stripDangerousAttrs);
+  stripDangerousAttrs(root);
+}
+function unsqueezeContainer(container, mustFit) {
+  const deficit = mustFit.offsetWidth - container.clientWidth;
+  if (deficit <= 0) return;
+  const ownScrollbar = Math.max(0, container.offsetWidth - container.clientWidth);
+  container.style.width = `${mustFit.offsetWidth + ownScrollbar}px`;
+}
+function buildFrozenContainer(liveRoot) {
+  const container = document.createElement("div");
+  container.setAttribute("data-communicado-frozen", "1");
+  container.style.cssText = `position:fixed;inset:0;z-index:2147482000;pointer-events:auto;overflow:auto;background:${frozenBackground(liveRoot)};`;
+  const stopDefault = (e) => {
+    e.preventDefault();
+  };
+  container.addEventListener("pointerdown", stopDefault, true);
+  container.addEventListener("mousedown", stopDefault, true);
+  container.addEventListener("click", stopDefault, true);
+  container.addEventListener(
+    "focusin",
+    (e) => {
+      const t = e.target;
+      if (t instanceof HTMLElement) t.blur();
+    },
+    true
+  );
+  return container;
+}
+function captureFrozenView(liveRoot) {
+  let mount;
+  perfMark("communicado:freeze", () => {
+    mount = captureFrozenViewInner(liveRoot);
+  });
+  return mount;
+}
+function captureFrozenViewInner(liveRoot) {
+  const rect = liveRoot.getBoundingClientRect();
+  const storyClone = liveRoot.cloneNode(true);
+  cleanCloneTree(storyClone);
+  storyClone.setAttribute("data-communicado-frozen-story", "1");
+  storyClone.style.position = "absolute";
+  storyClone.style.left = `${rect.left}px`;
+  storyClone.style.top = `${rect.top}px`;
+  storyClone.style.width = `${Math.max(1, liveRoot.clientWidth || Math.round(rect.width))}px`;
+  storyClone.style.height = `${Math.max(1, rect.height)}px`;
+  storyClone.style.margin = "0";
+  const portalClones = [];
+  const portalPairs = [];
+  for (const child of Array.from(document.body.children)) {
+    if (!(child instanceof HTMLElement)) continue;
+    if (child === liveRoot) continue;
+    if (PORTAL_SKIP_TAGS.has(child.tagName)) continue;
+    if (child.closest("[data-communicado-overlay]")) continue;
+    if (child.closest("[data-communicado-frozen]")) continue;
+    if (child.hasAttribute("aria-live") || child.hasAttribute("data-sb-error")) continue;
+    if (child.id === "storybook-docs" || child.id === "storybook-highlights-root") continue;
+    if ([...child.classList].some((c) => c.startsWith("sb-"))) continue;
+    const cr = child.getBoundingClientRect();
+    if (cr.width < 1 || cr.height < 1) continue;
+    const pc = child.cloneNode(true);
+    cleanCloneTree(pc);
+    portalClones.push(pc);
+    portalPairs.push([child, pc]);
+  }
+  const container = buildFrozenContainer(liveRoot);
+  container.appendChild(storyClone);
+  for (const pc of portalClones) container.appendChild(pc);
+  document.body.appendChild(container);
+  unsqueezeContainer(container, storyClone);
+  copyDynamicState(liveRoot, storyClone);
+  for (const [livePortal, pc] of portalPairs) copyDynamicState(livePortal, pc);
+  requestAnimationFrame(() => copyScroll(liveRoot, storyClone));
+  return { container, storyClone, portalClones, teardown: () => container.remove() };
+}
+function copyScroll(liveRoot, cloneRoot) {
+  try {
+    const filter = {
+      acceptNode: (n) => n.closest?.("[data-communicado-overlay]") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT
+    };
+    const liveWalker = document.createTreeWalker(liveRoot, NodeFilter.SHOW_ELEMENT, filter);
+    const cloneWalker = document.createTreeWalker(cloneRoot, NodeFilter.SHOW_ELEMENT);
+    let a = liveWalker.nextNode();
+    let b = cloneWalker.nextNode();
+    while (a && b) {
+      if (a.scrollTop > 0 || a.scrollLeft > 0) {
+        try {
+          b.scrollTop = a.scrollTop;
+          b.scrollLeft = a.scrollLeft;
+        } catch {
+        }
+      }
+      a = liveWalker.nextNode();
+      b = cloneWalker.nextNode();
+    }
+  } catch {
+  }
+}
+function copyFormState(live2, clone) {
+  try {
+    if (live2 instanceof HTMLTextAreaElement && clone instanceof HTMLTextAreaElement) {
+      clone.value = live2.value;
+      clone.textContent = live2.value;
+      return;
+    }
+    if (live2 instanceof HTMLSelectElement && clone instanceof HTMLSelectElement) {
+      for (let i = 0; i < live2.options.length && i < clone.options.length; i++) {
+        const lo = live2.options[i];
+        const co = clone.options[i];
+        co.selected = lo.selected;
+        if (lo.selected) co.setAttribute("selected", "");
+        else co.removeAttribute("selected");
+      }
+      if (!clone.multiple) clone.selectedIndex = live2.selectedIndex;
+      return;
+    }
+    if (live2 instanceof HTMLInputElement && clone instanceof HTMLInputElement) {
+      if (live2.type === "checkbox" || live2.type === "radio") {
+        clone.checked = live2.checked;
+        if (live2.checked) clone.setAttribute("checked", "");
+        else clone.removeAttribute("checked");
+        return;
+      }
+      if (live2.type === "file" || live2.type === "image") return;
+      clone.value = live2.value;
+      if (live2.type === "password" || live2.type === "hidden") {
+        clone.removeAttribute("value");
+        return;
+      }
+      clone.setAttribute("value", live2.value);
+    }
+  } catch {
+  }
+}
+function copyCanvasBitmap(live2, clone) {
+  if (!(live2 instanceof HTMLCanvasElement && clone instanceof HTMLCanvasElement)) return;
+  clone.setAttribute("data-communicado-canvas", `${live2.width}x${live2.height}`);
+  try {
+    const ctx = clone.getContext("2d");
+    if (ctx) ctx.drawImage(live2, 0, 0);
+  } catch {
+  }
+}
+function copyShadowRoot(live2, clone) {
+  if (!(live2 instanceof HTMLElement && clone instanceof HTMLElement)) return;
+  const liveShadow = live2.shadowRoot;
+  if (!liveShadow || clone.shadowRoot) return;
+  try {
+    const cs = clone.attachShadow({ mode: "open" });
+    for (const child of Array.from(liveShadow.childNodes)) {
+      cs.appendChild(child.cloneNode(true));
+    }
+    cs.querySelectorAll("*").forEach(stripDangerousAttrs);
+  } catch {
+  }
+}
+function copyDynamicState(liveRoot, cloneRoot) {
+  const walk = (liveParent, cloneParent) => {
+    const liveKids = Array.from(liveParent.childNodes).filter(
+      (n2) => !(n2 instanceof Element && n2.closest("[data-communicado-overlay]"))
+    );
+    const cloneKids = Array.from(cloneParent.childNodes);
+    const n = Math.min(liveKids.length, cloneKids.length);
+    for (let i = 0; i < n; i++) {
+      const a = liveKids[i];
+      const b = cloneKids[i];
+      if (!(a instanceof Element && b instanceof Element)) continue;
+      copyFormState(a, b);
+      copyCanvasBitmap(a, b);
+      copyShadowRoot(a, b);
+      walk(a, b);
+      if (a.shadowRoot && b.shadowRoot && a.shadowRoot.childNodes.length === b.shadowRoot.childNodes.length) {
+        walk(a.shadowRoot, b.shadowRoot);
+      }
+    }
+  };
+  try {
+    walk(liveRoot, cloneRoot);
+  } catch {
+  }
+}
+function captureFrozenSnapshot(mount, pinned) {
+  let snap;
+  perfMark("communicado:frozen-snapshot", () => {
+    snap = captureFrozenSnapshotInner(mount, pinned);
+  });
+  return snap;
+}
+function captureFrozenSnapshotInner(mount, pinned) {
+  const rect = mount.storyClone.getBoundingClientRect();
+  let marked = false;
+  if (pinned) {
+    try {
+      pinned.setAttribute(MARK, "1");
+      marked = true;
+    } catch {
+    }
+  }
+  const temp = mount.container.cloneNode(true);
+  if (marked) {
+    try {
+      pinned?.removeAttribute(MARK);
+    } catch {
+    }
+  }
+  let html = temp.outerHTML;
+  if (byteLen(html) > FROZEN_BUDGET) {
+    temp.querySelectorAll("[data-communicado-frozen-story] *").forEach((n) => {
+      if (n instanceof HTMLElement) n.removeAttribute("style");
+    });
+    html = temp.outerHTML;
+  }
+  if (byteLen(html) > FROZEN_BUDGET) {
+    while (byteLen(html) > FROZEN_BUDGET && temp.children.length > 1) {
+      let drop = temp.lastElementChild;
+      while (drop && (drop.matches(`[${MARK}]`) || drop.querySelector(`[${MARK}]`))) drop = drop.previousElementSibling;
+      if (!drop || drop === temp.firstElementChild) break;
+      drop.remove();
+      html = temp.outerHTML;
+    }
+  }
+  let clipped = false;
+  if (byteLen(html) > FROZEN_BUDGET) {
+    let cut = Math.floor(html.length * (FROZEN_BUDGET / byteLen(html)));
+    while (cut > 0 && byteLen(html.slice(0, cut)) > FROZEN_BUDGET) cut -= 64;
+    if (cut > 0 && cut < html.length) {
+      const before = html.charCodeAt(cut - 1);
+      if (before >= 55296 && before <= 56319) cut -= 1;
+    }
+    html = cut > 0 ? html.slice(0, cut) : "";
+    clipped = true;
+  }
+  return {
+    format: "dom",
+    html,
+    clipped,
+    capturedAt: (/* @__PURE__ */ new Date()).toISOString(),
+    width: Math.max(1, Math.round(rect.width)),
+    height: Math.max(1, Math.round(rect.height)),
+    surface: "frozen",
+    // container scroll only — freeze-time window scroll is already in the clone's inline top
+    scroll: { x: Math.max(0, Math.round(mount.container.scrollLeft || 0)), y: Math.max(0, Math.round(mount.container.scrollTop || 0)) }
+  };
+}
+var DROP_TAGS = /* @__PURE__ */ new Set([
+  "script",
+  "style",
+  "link",
+  "base",
+  "meta",
+  "title",
+  "noscript",
+  "template",
+  "iframe",
+  "frame",
+  "frameset",
+  "object",
+  "embed",
+  "applet",
+  "portal",
+  "audio",
+  "video",
+  "source",
+  "track",
+  "math",
+  "foreignobject",
+  "animate",
+  "animatemotion",
+  "animatetransform",
+  "set",
+  "image",
+  "feimage"
+]);
+var ALLOWED_TAGS = /* @__PURE__ */ new Set([
+  "a",
+  "abbr",
+  "address",
+  "article",
+  "aside",
+  "b",
+  "bdi",
+  "bdo",
+  "blockquote",
+  "br",
+  "button",
+  "canvas",
+  "caption",
+  "cite",
+  "code",
+  "col",
+  "colgroup",
+  "data",
+  "dd",
+  "del",
+  "details",
+  "dfn",
+  "dialog",
+  "div",
+  "dl",
+  "dt",
+  "em",
+  "fieldset",
+  "figcaption",
+  "figure",
+  "footer",
+  "h1",
+  "h2",
+  "h3",
+  "h4",
+  "h5",
+  "h6",
+  "header",
+  "hgroup",
+  "hr",
+  "i",
+  "img",
+  "input",
+  "ins",
+  "kbd",
+  "label",
+  "legend",
+  "li",
+  "main",
+  "mark",
+  "menu",
+  "meter",
+  "nav",
+  "ol",
+  "optgroup",
+  "option",
+  "output",
+  "p",
+  "pre",
+  "progress",
+  "q",
+  "rp",
+  "rt",
+  "ruby",
+  "s",
+  "samp",
+  "section",
+  "select",
+  "small",
+  "span",
+  "strong",
+  "sub",
+  "summary",
+  "sup",
+  "table",
+  "tbody",
+  "td",
+  "textarea",
+  "tfoot",
+  "th",
+  "thead",
+  "time",
+  "tr",
+  "u",
+  "ul",
+  "var",
+  "wbr",
+  "svg",
+  "g",
+  "path",
+  "circle",
+  "ellipse",
+  "line",
+  "polyline",
+  "polygon",
+  "rect",
+  "text",
+  "tspan",
+  "defs",
+  "lineargradient",
+  "radialgradient",
+  "stop",
+  "clippath",
+  "mask",
+  "pattern",
+  "symbol",
+  "use",
+  "desc"
+]);
+var ALLOWED_ATTRS = /* @__PURE__ */ new Set([
+  "class",
+  "id",
+  "style",
+  "title",
+  "role",
+  "dir",
+  "lang",
+  "hidden",
+  "alt",
+  "width",
+  "height",
+  "type",
+  "value",
+  "placeholder",
+  "checked",
+  "disabled",
+  "selected",
+  "readonly",
+  "multiple",
+  "min",
+  "max",
+  "step",
+  "rows",
+  "cols",
+  "name",
+  "for",
+  "open",
+  "colspan",
+  "rowspan",
+  "span",
+  "scope",
+  "headers",
+  "datetime",
+  "label",
+  "start",
+  "reversed",
+  "high",
+  "low",
+  "optimum",
+  "viewbox",
+  "xmlns",
+  "d",
+  "fill",
+  "fill-rule",
+  "fill-opacity",
+  "clip-rule",
+  "clip-path",
+  "mask",
+  "stroke",
+  "stroke-width",
+  "stroke-linecap",
+  "stroke-linejoin",
+  "stroke-dasharray",
+  "stroke-dashoffset",
+  "stroke-opacity",
+  "stroke-miterlimit",
+  "opacity",
+  "transform",
+  "cx",
+  "cy",
+  "r",
+  "rx",
+  "ry",
+  "x",
+  "y",
+  "x1",
+  "y1",
+  "x2",
+  "y2",
+  "points",
+  "offset",
+  "stop-color",
+  "stop-opacity",
+  "gradientunits",
+  "gradienttransform",
+  "patternunits",
+  "preserveaspectratio",
+  "text-anchor",
+  "dominant-baseline",
+  "font-size",
+  "font-family",
+  "font-weight",
+  "vector-effect",
+  "shape-rendering"
+]);
+var UNSAFE_STYLE = /url\s*\(\s*(?!['"]?\s*(?:data:image\/|#))|expression\s*\(|@import|-moz-binding|behavior\s*:/i;
+var URL_VALUED = /url\s*\(\s*(?!['"]?\s*#)/i;
+function sameOriginImage(value) {
+  if (/^\s*data:image\//i.test(value)) return true;
+  if (typeof location === "undefined") return false;
+  try {
+    return new URL(value, location.href).origin === location.origin;
+  } catch {
+    return false;
+  }
+}
+function attrAllowed(tag, name, value) {
+  if (name.startsWith("aria-") || name.startsWith("data-") && name !== "data-communicado-overlay") return true;
+  if (name === "src") return tag === "img" && sameOriginImage(value);
+  if (name === "href" || name === "xlink:href") return tag === "use" && value.trim().startsWith("#");
+  if (!ALLOWED_ATTRS.has(name)) return false;
+  if (name === "style") return !UNSAFE_STYLE.test(value);
+  if (name === "fill" || name === "stroke" || name === "clip-path" || name === "mask") return !URL_VALUED.test(value);
+  return true;
+}
+function sanitizeRecalledTree(root) {
+  for (const el of Array.from(root.querySelectorAll("*"))) {
+    if (!root.contains(el)) continue;
+    const tag = el.tagName.toLowerCase();
+    if (DROP_TAGS.has(tag) || el.hasAttribute("data-communicado-overlay")) {
+      el.remove();
+      continue;
+    }
+    let node = el;
+    if (!ALLOWED_TAGS.has(tag)) {
+      node = el.ownerDocument.createElement("div");
+      while (el.firstChild) node.appendChild(el.firstChild);
+      for (const attr2 of Array.from(el.attributes)) node.setAttribute(attr2.name, attr2.value);
+      el.parentNode?.replaceChild(node, el);
+    }
+    const nodeTag = node.tagName.toLowerCase();
+    for (const attr2 of Array.from(node.attributes)) {
+      if (!attrAllowed(nodeTag, attr2.name.toLowerCase(), attr2.value)) node.removeAttribute(attr2.name);
+    }
+  }
+  stripSecretValueAttrs(root);
+}
+function parseRecalled(html) {
+  const tpl = document.createElement("template");
+  tpl.innerHTML = html;
+  sanitizeRecalledTree(tpl.content);
+  return tpl.content;
+}
+function mountRecalledView(snap, liveRoot) {
+  let mount;
+  perfMark("communicado:recall", () => {
+    mount = mountRecalledViewInner(snap, liveRoot);
+  });
+  return mount;
+}
+function mountRecalledViewInner(snap, liveRoot) {
+  const rect = liveRoot.getBoundingClientRect();
+  const container = buildFrozenContainer(liveRoot);
+  const content = parseRecalled(snap.html);
+  if (snap.surface === "frozen") {
+    container.appendChild(content);
+  } else {
+    const holder = document.createElement("div");
+    holder.style.cssText = `position:absolute;left:${rect.left}px;top:${rect.top}px;width:${Math.max(1, Math.round(snap.width || rect.width))}px;`;
+    holder.appendChild(content);
+    container.appendChild(holder);
+  }
+  document.body.appendChild(container);
+  const storyClone = container.querySelector("[data-communicado-frozen-story]") ?? container.querySelector("#storybook-root") ?? container.firstElementChild ?? container;
+  const portalClones = Array.from(container.children).filter(
+    (c) => c instanceof HTMLElement && c !== storyClone && !c.hasAttribute("data-communicado-frozen")
+  );
+  unsqueezeContainer(container, storyClone);
+  return { container, storyClone, portalClones, teardown: () => container.remove() };
+}
+
+// src/preview/frozen.ts
+function useFrozenView(mountRef, deps) {
+  const [frozen, setFrozen] = useState2(null);
+  const frozenRef = useRef2(frozen);
+  frozenRef.current = frozen;
+  const veil = useRef2([]);
+  const recallSeq = useRef2(0);
+  const scrollRestored = useRef2(false);
+  const d = useRef2(deps);
+  d.current = deps;
+  const lift = useCallback2(() => {
+    liftInert(veil.current);
+    veil.current = [];
+  }, []);
+  const drop = useCallback2(() => {
+    mountRef.current?.teardown();
+    mountRef.current = null;
+    lift();
+  }, [lift]);
+  const install = useCallback2(
+    (mount, state) => {
+      mountRef.current = mount;
+      lift();
+      veil.current = inertOutside(mount.container);
+      setFrozen(state);
+    },
+    [lift]
+  );
+  useEffect2(() => drop, [drop]);
+  const exit = useCallback2(() => {
+    drop();
+    d.current.clearHint();
+    if (frozenRef.current) setFrozen(null);
+    d.current.resolveAll();
+  }, [drop]);
+  const toggleFreeze = useCallback2(() => {
+    if (frozenRef.current?.kind === "freeze") return exit();
+    drop();
+    d.current.disarm();
+    install(captureFrozenView(d.current.liveRoot()), { kind: "freeze" });
+    d.current.showHint(d.current.freezeHint);
+    d.current.resolveAll();
+  }, [drop, exit, install]);
+  const recall = useCallback2(
+    async (threadId) => {
+      const early = d.current.blocker();
+      if (early) return d.current.showHint(early);
+      d.current.disarm();
+      const seq = ++recallSeq.current;
+      scrollRestored.current = false;
+      drop();
+      setFrozen(null);
+      const snap = await getSnapshot(threadId).catch(() => null);
+      if (seq !== recallSeq.current) return;
+      emit(THREAD_RECALLED, threadId);
+      const late = d.current.blocker();
+      if (late) return d.current.showHint(late);
+      d.current.disarm();
+      if (!snap?.html?.trim() || snap.clipped) {
+        d.current.showHint("No recoverable snapshot for this thread \u2014 flashing the pin on the live view");
+        d.current.onFallback(threadId);
+        return;
+      }
+      drop();
+      const mount = mountRecalledView(snap, d.current.liveRoot());
+      const scroller = mount.container.querySelector(":scope > [data-communicado-frozen]") ?? mount.container;
+      scrollRestored.current = applyRecallScroll(snap, scroller, { x: window.scrollX, y: window.scrollY });
+      install(mount, { kind: "recall", threadId });
+      d.current.showHint(d.current.recallHint(threadId));
+      d.current.onRecalled(threadId);
+      d.current.resolveAll();
+    },
+    [drop, install]
+  );
+  return { frozen, frozenRef, scrollRestored, toggleFreeze, recall, exit };
+}
+
+// src/preview/hittest.ts
+var OVERLAY_SEL = "[data-communicado-overlay]";
+function defaultGetRect(el) {
+  const r = el.getBoundingClientRect();
+  return { x: r.left, y: r.top, w: r.width, h: r.height };
+}
+function inOverlay(el) {
+  return !!el && el.closest(OVERLAY_SEL) != null;
+}
+var GreyedGate = class {
+  has = /* @__PURE__ */ new WeakMap();
+  deps;
+  constructor(deps = {}) {
+    this.deps = deps;
+  }
+  invalidate() {
+    this.has = /* @__PURE__ */ new WeakMap();
+  }
+  /** True when scopeEl contains at least one non-overlay pe:none element
+   *  (and is worth walking). */
+  check(scopeEl) {
+    const cached = this.has.get(scopeEl);
+    if (cached !== void 0) return cached;
+    let found = false;
+    const pe = this.deps.getPointerEvents ?? ((el) => getComputedStyle(el).pointerEvents);
+    for (const el of Array.from(scopeEl.querySelectorAll("*"))) {
+      if (inOverlay(el)) continue;
+      if (pe(el) === "none") {
+        found = true;
+        break;
+      }
+    }
+    this.has.set(scopeEl, found);
+    return found;
+  }
+};
+function deepestGreyedAt(x, y, scopeEl, stack, deps = {}) {
+  const getRect = deps.getRect ?? defaultGetRect;
+  const pe = deps.getPointerEvents ?? ((el) => getComputedStyle(el).pointerEvents);
+  const visible = deps.isVisible ?? ((el) => {
+    const cs = getComputedStyle(el);
+    return cs.display !== "none" && cs.visibility !== "hidden";
+  });
+  const stackSet = new Set(stack);
+  const top = stack[0] ?? null;
+  if (!top) return null;
+  let best = null;
+  let bestDepth = -1;
+  let bestArea = Number.POSITIVE_INFINITY;
+  const depthOf = (el) => {
+    let d = 0;
+    let cur = el;
+    while (cur && cur !== scopeEl) {
+      d++;
+      cur = cur.parentElement;
+    }
+    return d;
+  };
+  for (const el of Array.from(scopeEl.querySelectorAll("*"))) {
+    if (inOverlay(el)) continue;
+    if (stackSet.has(el)) continue;
+    if (!top.contains(el)) continue;
+    const r = getRect(el);
+    if (r.w < 1 || r.h < 1) continue;
+    if (x < r.x || x >= r.x + r.w || y < r.y || y >= r.y + r.h) continue;
+    if (pe(el) !== "none") continue;
+    if (!visible(el)) continue;
+    const depth = depthOf(el);
+    const area = r.w * r.h;
+    if (depth > bestDepth || depth === bestDepth && area < bestArea) {
+      best = el;
+      bestDepth = depth;
+      bestArea = area;
+    }
+  }
+  return best;
+}
+function isPinnableTarget(target, scopeEl) {
+  return !!target && target !== scopeEl && scopeEl.contains(target);
+}
+function hitTest(x, y, scopeEl, gate, deps = {}) {
+  const efp = deps.elementsFromPoint ?? ((px, py) => document.elementsFromPoint(px, py));
+  const stack = efp(x, y).filter((el) => !inOverlay(el));
+  const top = stack[0] ?? null;
+  if (!gate.check(scopeEl)) return top;
+  const greyed = deepestGreyedAt(x, y, scopeEl, stack, deps);
+  return greyed ?? top;
+}
+
+// src/preview/pick.ts
+import { useCallback as useCallback3, useEffect as useEffect3, useRef as useRef3, useState as useState3 } from "react";
+var CURSOR_CLASS = "communicado-cursor";
+var inOverlay2 = (e) => !!e.target?.closest?.(`[${OVERLAY_ATTR}]`);
+function usePickMode(opts) {
+  const [mode, setMode] = useState3("idle");
+  const [hoverBox, setHoverBox] = useState3(null);
+  const [dragRect, setDragRect] = useState3(null);
+  const modeRef = useRef3(mode);
+  modeRef.current = mode;
+  const dragStart = useRef3(null);
+  const lastAct = useRef3(null);
+  const pointerDown = useRef3(null);
+  const optsRef = useRef3(opts);
+  optsRef.current = opts;
+  const enter = useCallback3((m) => {
+    setMode(m);
+    document.body.classList.toggle(CURSOR_CLASS, m === "pin");
+  }, []);
+  const exit = useCallback3(() => {
+    setMode("idle");
+    setHoverBox(null);
+    setDragRect(null);
+    dragStart.current = null;
+    document.body.classList.remove(CURSOR_CLASS);
+  }, []);
+  useEffect3(() => () => document.body.classList.remove(CURSOR_CLASS), []);
+  useEffect3(() => {
+    if (mode === "idle") return void 0;
+    const o = () => optsRef.current;
+    let lastRaw = null;
+    let lastFullAt = 0;
+    const pick = (x, y, hit) => {
+      const scope = o().hitScope();
+      const target = hit ?? hitTest(x, y, scope, o().gate);
+      if (!target) return;
+      if (!isPinnableTarget(target, scope)) {
+        o().onDeadClick();
+        return;
+      }
+      const anchor = captureAnchor(target, o().captureRoot(target));
+      o().onPick({ x, y, target: { kind: "pin", ...anchor }, element: target });
+      exit();
+    };
+    const startDrag = (e) => {
+      if (mode !== "region" || e.button !== 0 || inOverlay2(e)) return;
+      e.preventDefault();
+      dragStart.current ??= { x: e.clientX, y: e.clientY };
+    };
+    const finishDrag = (x, y) => {
+      const s = dragStart.current;
+      if (!s) return;
+      dragStart.current = null;
+      setDragRect(null);
+      const rect = { x: Math.min(s.x, x), y: Math.min(s.y, y), w: Math.abs(x - s.x), h: Math.abs(y - s.y) };
+      if (rect.w < 8 || rect.h < 8) return;
+      const rootRect = o().regionRoot().getBoundingClientRect();
+      const fragment = {
+        x: Math.round(rect.x - rootRect.left),
+        y: Math.round(rect.y - rootRect.top),
+        w: Math.round(rect.w),
+        h: Math.round(rect.h)
+      };
+      o().onPick({
+        x: rect.x + rect.w / 2,
+        y: rect.y + 8,
+        target: { kind: "region", selector: { fragment }, context: { tag: "region" }, bbox: fragment, captureViewportWidth: Math.round(rootRect.width) },
+        element: null
+      });
+      exit();
+    };
+    const onClick = (e) => {
+      if (mode !== "pin") return;
+      e.preventDefault();
+      e.stopPropagation();
+      const la = lastAct.current;
+      if (la && Math.abs(e.clientX - la.x) < 8 && Math.abs(e.clientY - la.y) < 8 && Date.now() - la.t < 50) return;
+      pick(e.clientX, e.clientY);
+    };
+    const onPointerDown = (e) => {
+      pointerDown.current = { x: e.clientX, y: e.clientY, t: Date.now(), pointerId: e.pointerId };
+      startDrag(e);
+    };
+    const onPointerUp = (e) => {
+      if (mode === "region") {
+        if (dragStart.current && e.button === 0) finishDrag(e.clientX, e.clientY);
+        return;
+      }
+      const d = pointerDown.current;
+      pointerDown.current = null;
+      if (!d || e.pointerId !== d.pointerId || e.button !== 0) return;
+      if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 10 || Date.now() - d.t > 1e3) return;
+      const el = hitTest(e.clientX, e.clientY, o().hitScope(), o().gate);
+      if (!el?.matches(":disabled")) return;
+      lastAct.current = { x: e.clientX, y: e.clientY, t: Date.now() };
+      pick(e.clientX, e.clientY, el);
+    };
+    const onPointerCancel = () => {
+      pointerDown.current = null;
+      if (dragStart.current) {
+        dragStart.current = null;
+        setDragRect(null);
+      }
+    };
+    const onMove = (e) => {
+      if (mode === "pin") {
+        const raw = document.elementFromPoint(e.clientX, e.clientY);
+        if (raw === lastRaw && performance.now() - lastFullAt < 120) return;
+        lastRaw = raw;
+        lastFullAt = performance.now();
+        const r = hitTest(e.clientX, e.clientY, o().hitScope(), o().gate)?.getBoundingClientRect();
+        setHoverBox(r ? { x: r.left, y: r.top, w: r.width, h: r.height } : null);
+      } else if (dragStart.current) {
+        const s = dragStart.current;
+        setDragRect({ x: Math.min(s.x, e.clientX), y: Math.min(s.y, e.clientY), w: Math.abs(e.clientX - s.x), h: Math.abs(e.clientY - s.y) });
+      }
+    };
+    const onMouseUp = (e) => {
+      if (mode === "region" && dragStart.current) finishDrag(e.clientX, e.clientY);
+    };
+    const capture = { capture: true };
+    document.addEventListener("click", onClick, capture);
+    document.addEventListener("pointerdown", onPointerDown, capture);
+    document.addEventListener("pointerup", onPointerUp, capture);
+    document.addEventListener("pointercancel", onPointerCancel, capture);
+    document.addEventListener("mousedown", startDrag, capture);
+    document.addEventListener("mousemove", onMove);
+    document.addEventListener("mouseup", onMouseUp);
+    return () => {
+      document.removeEventListener("click", onClick, capture);
+      document.removeEventListener("pointerdown", onPointerDown, capture);
+      document.removeEventListener("pointerup", onPointerUp, capture);
+      document.removeEventListener("pointercancel", onPointerCancel, capture);
+      document.removeEventListener("mousedown", startDrag, capture);
+      document.removeEventListener("mousemove", onMove);
+      document.removeEventListener("mouseup", onMouseUp);
+    };
+  }, [mode, exit]);
+  return { mode, modeRef, enter, exit, hoverBox, dragRect };
+}
+
+// src/preview/pins.tsx
+import React2, { useState as useState4 } from "react";
+
+// src/shared/cascade.ts
+var PIN_OFFSET_X = 4;
+var PIN_OFFSET_Y = 26;
+var MIN_POS = 2;
+var PIN_SIZE = 26;
+var SLOT_BUCKET = 12;
+var CASCADE_STEP = 10;
+function cascadeSlots(pins, vw, vh) {
+  const maxX = Math.max(vw - PIN_SIZE, MIN_POS);
+  const maxY = Math.max(vh - PIN_SIZE, MIN_POS);
+  const clamp2 = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
+  const slotCount = /* @__PURE__ */ new Map();
+  return pins.map((p) => {
+    let x = clamp2(p.x - PIN_OFFSET_X, MIN_POS, maxX);
+    let y = clamp2(p.y - PIN_OFFSET_Y, MIN_POS, maxY);
+    if (p.region) return { x, y };
+    const key = `${Math.round(x / SLOT_BUCKET)}:${Math.round(y / SLOT_BUCKET)}`;
+    const n = slotCount.get(key) ?? 0;
+    slotCount.set(key, n + 1);
+    if (n > 0) {
+      x = x >= maxX - 0.5 ? Math.max(x - n * CASCADE_STEP, MIN_POS) : Math.min(x + n * CASCADE_STEP, maxX);
+      y = y >= maxY - 0.5 ? Math.max(y - n * CASCADE_STEP, MIN_POS) : Math.min(y + n * CASCADE_STEP, maxY);
+    }
+    return { x, y };
+  });
+}
+
+// src/preview/pins.tsx
+var hasPin = (t) => t.pinned !== false && !!t.target;
+function computePinViews(threads, anchors, root, opts) {
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const rootRect = root.getBoundingClientRect();
+  const out = [];
+  for (const t of threads) {
+    if (opts.soloId && t.id !== opts.soloId) continue;
+    const pin = t.target.kind === "region" ? null : anchors.get(t.id);
+    let box;
+    if (pin?.el) {
+      const r = pin.el.getBoundingClientRect();
+      box = { x: r.left, y: r.top, w: r.width, h: r.height };
+    } else {
+      const f = t.target.selector.fragment ?? t.target.bbox;
+      box = { x: rootRect.left + f.x, y: rootRect.top + f.y, w: f.w, h: f.h };
+    }
+    if (opts.onlyInView && (box.y + box.h < 0 || box.y > vh || box.x + box.w < 0 || box.x > vw)) continue;
+    const status = t.target.kind === "region" ? "resolved" : pin?.status ?? "unanchored";
+    out.push({ thread: t, box, at: { x: 0, y: 0 }, status });
+  }
+  const slots = cascadeSlots(
+    out.map((v) => ({ x: v.box.x, y: v.box.y, region: v.thread.target.kind === "region" })),
+    vw,
+    vh
+  );
+  out.forEach((v, i) => v.at = slots[i] ?? { x: 2, y: 2 });
+  return out;
+}
+function statusClasses(t, extra) {
+  return [t.status !== "open" && `is-${t.status}`, ...extra].filter(Boolean).join(" ");
+}
+function openOnKey(e, open) {
+  if (e.key === "Enter" || e.key === " ") {
+    e.preventDefault();
+    open();
+  }
+}
+function Preview({ view }) {
+  const t = view.thread;
+  const first = t.comments[0];
+  const replies = t.comments.length - 1;
+  const left = clamp(view.at.x + 28, 8, window.innerWidth - 268);
+  const top = clamp(view.at.y - 4, 8, window.innerHeight - 120);
+  return /* @__PURE__ */ React2.createElement("div", { className: "communicado-pin-preview", style: { left, top }, role: "tooltip" }, /* @__PURE__ */ React2.createElement("div", { className: "communicado-pin-preview-head" }, /* @__PURE__ */ React2.createElement("b", { style: { color: accentFor(first?.author) } }, first?.author ?? "reviewer"), /* @__PURE__ */ React2.createElement("span", null, "#", t.number), t.status !== "open" && /* @__PURE__ */ React2.createElement("span", { className: `communicado-chip is-meta is-${t.status}` }, t.status)), /* @__PURE__ */ React2.createElement("p", null, first?.body ?? ""), replies > 0 && /* @__PURE__ */ React2.createElement("div", { className: "communicado-pin-preview-foot" }, replies === 1 ? "1 reply" : `${replies} replies`, " \xB7 click to open"));
+}
+function PinMarkers(props) {
+  const [hoverId, setHoverId] = useState4(null);
+  const hovered = hoverId && hoverId !== props.activeId ? props.views.find((v) => v.thread.id === hoverId) : void 0;
+  return /* @__PURE__ */ React2.createElement(React2.Fragment, null, props.views.map((view) => {
+    const { thread: t, box, at, status } = view;
+    const open = () => props.onOpen(t.id);
+    const common = {
+      onClick: open,
+      onKeyDown: (e) => openOnKey(e, open),
+      onMouseEnter: () => setHoverId(t.id),
+      onMouseLeave: () => setHoverId((id) => id === t.id ? null : id),
+      onFocus: () => setHoverId(t.id),
+      onBlur: () => setHoverId((id) => id === t.id ? null : id),
+      tabIndex: 0,
+      role: "button"
+    };
+    const accent = { "--communicado-pin-accent": accentFor(t.comments[0]?.author) };
+    if (t.target.kind === "region") {
+      return /* @__PURE__ */ React2.createElement(
+        "div",
+        {
+          key: t.id,
+          ...common,
+          className: `communicado-region ${statusClasses(t, [t.id === props.activeId && "is-active"])}`,
+          style: {
+            ...accent,
+            left: clamp(box.x, 0, window.innerWidth - box.w),
+            top: clamp(box.y, 0, window.innerHeight - box.h),
+            width: box.w,
+            height: box.h
+          },
+          "aria-label": `Open region note #${t.number} (${t.status})`
+        },
+        /* @__PURE__ */ React2.createElement("span", { className: "communicado-region-tag" }, "#", t.number)
+      );
+    }
+    return /* @__PURE__ */ React2.createElement(
+      "div",
+      {
+        key: t.id,
+        ...common,
+        className: `communicado-pin ${statusClasses(t, [status === "unanchored" && "is-unanchored", t.id === props.activeId && "is-active"])}`,
+        style: { ...accent, left: at.x, top: at.y },
+        "aria-label": `Open note #${t.number} (${t.status})${status === "unanchored" ? ", element not found" : ""}`
+      },
+      t.number
+    );
+  }), hovered && /* @__PURE__ */ React2.createElement(Preview, { view: hovered }));
+}
+
+// src/preview/story-meta.ts
+var index = null;
+async function loadIndex() {
+  const candidates = /* @__PURE__ */ new Set([new URL("index.json", document.baseURI).href, new URL("/index.json", window.location.origin).href]);
+  for (const url of candidates) {
+    try {
+      const res = await fetch(url, { cache: "no-store" });
+      if (!res.ok) continue;
+      const body = await res.json();
+      if (body && typeof body === "object" && "entries" in body) return body.entries;
+    } catch {
+    }
+  }
+  return null;
+}
+async function buildStoryRef(storyId, context = {}) {
+  index ??= loadIndex();
+  const entry = (await index)?.[storyId];
+  const kind = entry?.type === "docs" ? "docs" : "story";
+  return {
+    storyId,
+    title: context.title ?? entry?.title,
+    name: context.name ?? entry?.name,
+    url: new URL(`?path=/${kind}/${storyId}`, new URL(".", document.baseURI)).href,
+    importPath: entry?.importPath,
+    componentPath: entry?.componentPath
+  };
 }
 
 // src/preview/styles.ts
@@ -546,52 +2465,98 @@ var OVERLAY_CSS = `
   color: inherit;
 }
 
-/* ---------- z-stack (v0.6.3): pins NEVER lose to overlays ----------
- * Inside .communicado-root's stacking context the rule is explicit:
- *   10 = transient passive overlays (capture hint, toast) \u2014 pointer-events
- *        none (toast: none on the container, auto on its dismiss button),
- *        so they can neither hide nor swallow a pin
- *   20 = pins + regions \u2014 ALWAYS on top of passive chrome
- *   30 = deliberate interactive surfaces (composer card, thread card,
- *        help, transient hints) \u2014 invoked contexts, allowed above pins
- *        while open (v0.6.14: the frozen PILL is gone \u2014 hints are transient) */
+/* z-stack: 10 passive overlays (hints, toast; pointer-events none so they
+ * never hide or swallow a pin), 20 pins and regions, 30 invoked cards. */
 
 /* ---------- pin markers ---------- */
 .communicado-pin {
+  --communicado-pin-bg: var(--communicado-pin-accent, var(--communicado-accent));
   position: fixed;
   z-index: 20;
   pointer-events: auto;
-  min-width: 22px;
-  height: 22px;
-  padding: 0 5px;
-  border-radius: 999px;
-  background: var(--communicado-accent);
+  min-width: 26px;
+  height: 26px;
+  padding: 0 7px;
+  border-radius: 13px 13px 13px 3px;
+  background: var(--communicado-pin-bg);
   color: #fff;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   line-height: 22px;
   text-align: center;
   cursor: pointer;
   border: 2px solid #fff;
-  box-shadow: 0 1px 4px rgba(15, 23, 42, .35);
+  box-shadow: 0 2px 8px rgba(15, 23, 42, .35);
   user-select: none;
-  transition: transform .1s ease;
+  transition: transform .12s ease;
 }
-.communicado-pin:hover { transform: scale(1.15); }
-.communicado-pin.is-resolved { background: #94a3b8; }
-.communicado-pin.is-fixed { background: #2563eb; box-shadow: 0 0 0 3px rgba(37,99,235,.25); }
-/* v0.6.11 (S7-A): rejected = the fix was NOT accepted \u2014 red, distinct from
- * open (amber default) and fixed (blue). */
-.communicado-pin.is-rejected { background: #dc2626; box-shadow: 0 0 0 3px rgba(220,38,38,.25); }
-.communicado-pin.is-unanchored { background: #fff; color: #94a3b8; border-style: dashed; }
-.communicado-pin.is-active { outline: 2px solid var(--communicado-accent); outline-offset: 2px; }
+.communicado-pin:not(.is-resolved):not(.is-unanchored)::after {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  border-radius: inherit;
+  box-shadow: 0 0 0 0 var(--communicado-pin-bg);
+  animation: communicado-pin-pulse 2.4s ease-out 3;
+  pointer-events: none;
+}
+@keyframes communicado-pin-pulse {
+  0% { box-shadow: 0 0 0 0 var(--communicado-pin-bg); opacity: .6; }
+  100% { box-shadow: 0 0 0 10px var(--communicado-pin-bg); opacity: 0; }
+}
+.communicado-pin:hover, .communicado-pin:focus-visible { transform: scale(1.15); outline: none; }
+.communicado-pin.is-resolved { --communicado-pin-bg: #94a3b8; }
+.communicado-pin.is-fixed { --communicado-pin-bg: #2563eb; }
+.communicado-pin.is-rejected { --communicado-pin-bg: #dc2626; }
+.communicado-pin.is-unanchored { background: #fff; color: #94a3b8; border: 2px dashed #94a3b8; }
+.communicado-pin.is-active { outline: 2px solid var(--communicado-pin-bg); outline-offset: 2px; }
+
+.communicado-pin-preview {
+  position: fixed;
+  z-index: 25;
+  width: 260px;
+  pointer-events: none;
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+  box-shadow: 0 10px 30px rgba(15, 23, 42, .2);
+  padding: 8px 10px;
+}
+.communicado-pin-preview-head { display: flex; gap: 6px; align-items: center; font-size: 11px; color: #64748b; margin-bottom: 3px; }
+.communicado-pin-preview p {
+  margin: 0;
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  white-space: pre-wrap;
+}
+.communicado-pin-preview-foot { margin-top: 4px; font-size: 11px; color: #94a3b8; }
+
+.communicado-first-run {
+  position: fixed;
+  z-index: 10;
+  right: 14px;
+  bottom: 14px;
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 6px 6px 12px;
+  background: rgba(17, 24, 39, .88);
+  color: #f9fafb;
+  border-radius: 999px;
+  font-size: 12px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, .25);
+}
+.communicado-first-run .communicado-kbd { background: rgba(255,255,255,.12); border-color: rgba(255,255,255,.25); color: #fff; }
+.communicado-first-run .communicado-btn { background: transparent; border: none; color: #cbd5e1; }
 
 /* ---------- region outlines ---------- */
 .communicado-region {
   position: fixed;
   z-index: 20;
   pointer-events: auto;
-  border: 2px dashed var(--communicado-accent);
+  border: 2px dashed var(--communicado-pin-accent, var(--communicado-accent));
   background: rgba(79, 70, 229, .06);
   border-radius: 4px;
   cursor: pointer;
@@ -603,7 +2568,7 @@ var OVERLAY_CSS = `
   position: absolute;
   top: -20px;
   left: -2px;
-  background: var(--communicado-accent);
+  background: var(--communicado-pin-accent, var(--communicado-accent));
   color: #fff;
   font-size: 11px;
   font-weight: 700;
@@ -631,11 +2596,6 @@ var OVERLAY_CSS = `
   box-shadow: 0 4px 14px rgba(0,0,0,.3);
 }
 
-/* v0.6.14 (user directive "no sticky elements on the DOM surface",
-   2026-10-19): .communicado-frozen-pill DELETED \u2014 the persistent frozen/recall
-   pill annoyed in live use (same class as the earlier "dev only" badge).
-   Freeze/recall entry announces via the transient capture-hint above; the
-   steady-state canvas carries only pins/regions/cards. */
 .communicado-hover-box {
   position: fixed;
   z-index: 10;
@@ -656,7 +2616,7 @@ body.communicado-cursor * { cursor: crosshair !important; }
   border-radius: 3px;
 }
 
-/* ---------- cards (composer / popover / thread card / help) ---------- */
+/* ---------- cards ---------- */
 .communicado-card {
   position: fixed;
   z-index: 30;
@@ -759,12 +2719,7 @@ body.communicado-cursor * { cursor: crosshair !important; }
 .communicado-status-banner.is-error { background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; }
 .communicado-status-banner.is-info { background: #f0f9ff; color: #075985; border: 1px solid #bae6fd; }
 
-/* v0.6.14: .communicado-badge (the "dev only" bottom-right badge) DELETED with
-   its last dead CSS \u2014 the badge itself stopped rendering in v0.6.9; the
-   class had no remaining users. Same user directive: no sticky elements on
-   the DOM surface. */
 
-/* rich one-line element identity (composer) \u2014 same string as the digest */
 .communicado-element-summary {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 11px;
@@ -773,9 +2728,6 @@ body.communicado-cursor * { cursor: crosshair !important; }
   white-space: pre-wrap;
 }
 
-/* v0.6.11 (S7-B): drawer CSS DELETED with DrawerCard (.communicado-drawer,
- * .communicado-thread-row*, .communicado-dot*) \u2014 the threads surface is the SB bottom
- * panel now. */
 
 /* ---------- help ---------- */
 .communicado-help {
@@ -803,10 +2755,7 @@ body.communicado-cursor * { cursor: crosshair !important; }
   color: #334155;
 }
 
-/* ---------- toast (transient overlay errors \u2014 never silent) ----------
- * z 10 = BELOW pins (pins are never covered); container is pointer-events
- * none so it never swallows canvas clicks \u2014 only its dismiss button is
- * interactive (children re-enable via their own pointer-events). */
+/* ---------- toast ---------- */
 .communicado-toast {
   position: fixed;
   z-index: 10;
@@ -828,7 +2777,7 @@ body.communicado-cursor * { cursor: crosshair !important; }
 }
 .communicado-toast .communicado-btn { border: none; background: transparent; padding: 0 4px; cursor: pointer; color: inherit; pointer-events: auto; }
 
-/* ---------- flash highlight (target element in the STORY dom) ---------- */
+/* ---------- flash highlight on the story element ---------- */
 @keyframes communicado-flash {
   0% { box-shadow: 0 0 0 0 rgba(79, 70, 229, .55); }
   25% { box-shadow: 0 0 0 5px rgba(79, 70, 229, .35), 0 0 22px 4px rgba(79, 70, 229, .3); }
@@ -836,47 +2785,16 @@ body.communicado-cursor * { cursor: crosshair !important; }
 }
 [data-communicado-flash] { animation: communicado-flash 1.5s cubic-bezier(.16,.84,.44,1) 2 !important; }
 `;
-var injected = false;
 function injectOverlayCss() {
-  if (injected || typeof document === "undefined") return;
-  if (document.getElementById("communicado-overlay-style")) {
-    injected = true;
-    return;
-  }
+  if (document.getElementById("communicado-overlay-style")) return;
   const style = document.createElement("style");
   style.id = "communicado-overlay-style";
   style.textContent = OVERLAY_CSS;
   document.head.appendChild(style);
-  injected = true;
 }
 
-// src/shared/describe.ts
-function clip(s, n) {
-  const t = s.trim();
-  return t.length > n ? `${t.slice(0, n)}\u2026` : t;
-}
-function elementSummary(ctx) {
-  if (!ctx || !ctx.tag) return "(unknown element)";
-  const parts = [ctx.tag];
-  if (ctx.id) parts.push(`#${ctx.id}`);
-  if (ctx.classes) {
-    const classes = ctx.classes.split(/\s+/).filter(Boolean).slice(0, 3);
-    if (classes.length) parts.push(classes.map((c) => `.${c}`).join(""));
-  }
-  if (ctx.nth && ctx.nth > 0) parts.push(`:nth(${ctx.nth})`);
-  const attrs = [];
-  if (ctx.testid) attrs.push(`testid=${ctx.testid}`);
-  if (ctx.name) attrs.push(`name=${ctx.name}`);
-  if (ctx.label) attrs.push(`label="${clip(ctx.label, 30)}"`);
-  if (ctx.placeholder) attrs.push(`placeholder="${clip(ctx.placeholder, 30)}"`);
-  if (ctx.alt) attrs.push(`alt="${clip(ctx.alt, 30)}"`);
-  if (ctx.value) attrs.push(`value="${clip(ctx.value, 30)}"`);
-  if (ctx.ariaLabel && !ctx.text) attrs.push(`aria-label="${clip(ctx.ariaLabel, 30)}"`);
-  if (attrs.length) parts.push(` [${attrs.join(" ")}]`);
-  const text = ctx.text ?? null;
-  if (text) parts.push(` "${clip(text.replace(/\s+/g, " "), 48)}"`);
-  return `<${parts.join("")}>`;
-}
+// src/preview/sync.ts
+import { useCallback as useCallback4, useEffect as useEffect4, useMemo, useRef as useRef4, useState as useState5 } from "react";
 
 // src/shared/mode.ts
 async function probeMode() {
@@ -890,253 +2808,81 @@ async function probeMode() {
   }
 }
 
-// src/preview/layer.tsx
-async function correctComponent(raw) {
-  if (!raw.source) return raw;
-  const source = await correctSource(raw.source);
-  return source === raw.source ? raw : { ...raw, source };
-}
-function sbChannel() {
-  return addons2.getChannel();
-}
-var AUTHOR_KEY = "communicado:author";
-var COMMENT_ORDER_KEY = "communicado:commentOrder";
-function storedAuthor() {
-  try {
-    return localStorage.getItem(AUTHOR_KEY)?.trim() ?? "";
-  } catch {
-    return "";
-  }
-}
-function getAuthor() {
-  return storedAuthor() || "reviewer";
-}
-function saveAuthor(name) {
-  try {
-    localStorage.setItem(AUTHOR_KEY, name);
-  } catch {
-  }
-}
-var hasPin = (t) => t.pinned !== false && !!t.target;
-function uid(prefix) {
-  return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
-}
-function storyRoot() {
-  return document.getElementById("storybook-root") ?? document.body;
-}
-function clamp(v, min, max) {
-  return Math.min(Math.max(v, min), max < min ? min : max);
-}
-function CommunicadoLayer({ storyId, title, name, hotkeys, frozenView = true }) {
-  const [apiOk, setApiOk] = useState(null);
-  const [modeResolved, setModeResolved] = useState(false);
-  const [serverThreads, setThreads] = useState([]);
-  const [outbox, setOutbox] = useState(loadOutbox);
-  const allThreads = useMemo(() => applyOutbox(serverThreads, outbox, storyId).threads, [serverThreads, outbox, storyId]);
-  const threads = useMemo(() => allThreads.filter(hasPin), [allThreads]);
-  const [anchors, setAnchors] = useState(/* @__PURE__ */ new Map());
-  const [visible, setVisible] = useState(true);
-  const [mode, setMode] = useState("idle");
-  const [composer, setComposer] = useState(null);
-  const [composerMeta, setComposerMeta] = useState(null);
-  useEffect(() => {
-    const el = composer && composer.target.kind === "pin" ? composer.element : null;
-    if (!el) {
-      setComposerMeta(null);
-      return;
-    }
-    const raw = inspectComponent(el);
-    setComposerMeta(raw);
-    let alive = true;
-    if (raw?.source) {
-      void correctComponent(raw).then((c) => {
-        if (alive) setComposerMeta(c);
-      });
-    }
-    return () => {
-      alive = false;
-    };
-  }, [composer]);
-  const [activeThread, setActiveThread] = useState(null);
-  const composerRef = useRef(composer);
-  composerRef.current = composer;
-  const activeThreadRef = useRef(activeThread);
-  activeThreadRef.current = activeThread;
-  const [frozen, setFrozen] = useState(null);
-  const frozenRef = useRef(frozen);
-  frozenRef.current = frozen;
-  const frozenMountRef = useRef(null);
-  const recallSeqRef = useRef(0);
-  const fetchSeqRef = useRef(0);
-  const draftIdRef = useRef(null);
-  const recallScrollRef = useRef(false);
-  const inertedRef = useRef([]);
-  useEffect(() => {
-    const open = !!composer || !!activeThread;
-    if (open && inertedRef.current.length === 0) {
-      const overlays = Array.from(document.querySelectorAll("[data-communicado-overlay]"));
-      const fm = frozenMountRef.current;
-      const onPath = (el) => overlays.some((o) => o === el || el.contains(o)) || fm != null && (el === fm.container || el.contains(fm.container));
-      const inerted = [];
-      const walk = (parent) => {
-        for (const child of Array.from(parent.children)) {
-          if (onPath(child)) {
-            if (!overlays.includes(child) && child !== fm?.container) walk(child);
-            continue;
-          }
-          if (!child.hasAttribute("inert")) {
-            child.setAttribute("inert", "");
-            inerted.push(child);
-          }
-        }
-      };
-      walk(document.body);
-      inertedRef.current = inerted;
-      requestAnimationFrame(() => {
-        const focusable = document.querySelector(".communicado-root .communicado-textarea, .communicado-root .communicado-input") ?? document.querySelector(".communicado-root .communicado-btn, .communicado-root button");
-        focusable?.focus();
-      });
-    } else if (!open && inertedRef.current.length > 0) {
-      inertedRef.current.forEach((el) => el.removeAttribute("inert"));
-      inertedRef.current = [];
-    }
-  }, [composer, activeThread]);
-  useEffect(
-    () => () => {
-      inertedRef.current.forEach((el) => el.removeAttribute("inert"));
-      inertedRef.current = [];
-    },
-    []
-  );
-  const [helpOpen, setHelpOpen] = useState(false);
-  const [error, setError] = useState(null);
-  const [busy, setBusy] = useState(false);
-  const [hint, setHint] = useState(null);
-  const hintTimer = useRef(void 0);
-  const showHint = useCallback((text) => {
-    setHint(text);
-    if (hintTimer.current) window.clearTimeout(hintTimer.current);
-    hintTimer.current = window.setTimeout(() => setHint(null), 2600);
-  }, []);
-  useEffect(() => () => {
-    if (hintTimer.current) window.clearTimeout(hintTimer.current);
-  }, []);
-  const draftBodyRef = useRef("");
-  const discardArmedDocRef = useRef(false);
-  const [tick, setTick] = useState(0);
-  const [hoverBox, setHoverBox] = useState(null);
-  const [dragRect, setDragRect] = useState(null);
-  const hk = useMemo(() => ({ ...DEFAULT_HOTKEYS, ...hotkeys ?? {} }), [hotkeys]);
-  const hkPin = useMemo(() => parseHotkey(hk.pin, DEFAULT_HOTKEYS.pin), [hk.pin]);
-  const hkRegion = useMemo(() => parseHotkey(hk.region, DEFAULT_HOTKEYS.region), [hk.region]);
-  const hkLayer = useMemo(() => parseHotkey(hk.layer, DEFAULT_HOTKEYS.layer), [hk.layer]);
-  const hkDrawer = useMemo(() => parseHotkey(hk.drawer, DEFAULT_HOTKEYS.drawer), [hk.drawer]);
-  const hkHelp = useMemo(() => parseHotkey(hk.help, DEFAULT_HOTKEYS.help), [hk.help]);
-  const hkFreeze = useMemo(() => parseHotkey(hk.freeze, DEFAULT_HOTKEYS.freeze), [hk.freeze]);
-  const modeRef = useRef(mode);
-  modeRef.current = mode;
-  const dragStart = useRef(null);
-  const storyIdRef = useRef(storyId);
+// src/preview/sync.ts
+var errorText = (e) => e instanceof Error ? e.message : String(e);
+function useThreads(storyId) {
+  const [apiOk, setApiOk] = useState5(null);
+  const [serverThreads, setThreads] = useState5([]);
+  const [outbox, setOutbox] = useState5(loadOutbox);
+  const [error, setError] = useState5(null);
+  const [busy, setBusy] = useState5(false);
+  const threads = useMemo(() => applyOutbox(serverThreads, outbox, storyId).threads, [serverThreads, outbox, storyId]);
+  const storyIdRef = useRef4(storyId);
   storyIdRef.current = storyId;
-  const retryTimer = useRef(null);
-  const retryCount = useRef(0);
-  const mountedRef = useRef(true);
-  const greyedGateRef = useRef(null);
-  if (!greyedGateRef.current) greyedGateRef.current = new GreyedGate();
-  const lastActRef = useRef(null);
-  const pDownRef = useRef(null);
-  const frozenVeilRef = useRef([]);
-  const liftFrozenVeil = useCallback(() => {
-    frozenVeilRef.current.forEach((el) => el.removeAttribute("inert"));
-    frozenVeilRef.current = [];
-  }, []);
-  const applyFrozenVeil = useCallback(() => {
-    liftFrozenVeil();
-    const overlays = Array.from(document.querySelectorAll("[data-communicado-overlay]"));
-    const fm = frozenMountRef.current;
-    const onPath = (el) => overlays.some((o) => o === el || el.contains(o)) || fm != null && (el === fm.container || el.contains(fm.container));
-    const inerted = [];
-    const walk = (parent) => {
-      for (const child of Array.from(parent.children)) {
-        if (onPath(child)) {
-          if (!overlays.includes(child) && child !== fm?.container) walk(child);
-          continue;
-        }
-        if (!child.hasAttribute("inert")) {
-          child.setAttribute("inert", "");
-          inerted.push(child);
-        }
-      }
-    };
-    walk(document.body);
-    frozenVeilRef.current = inerted;
-  }, [liftFrozenVeil]);
-  const activeRoot = useCallback(() => frozenMountRef.current?.storyClone ?? storyRoot(), []);
-  const frozenCaptureRootFor = useCallback(
-    (el) => {
-      const fm = frozenMountRef.current;
-      if (fm && !el.closest("[data-communicado-frozen-story]") && fm.container.contains(el)) return fm.container;
-      return activeRoot();
-    },
-    [activeRoot]
-  );
-  useEffect(() => {
-    injectOverlayCss();
-  }, []);
-  useEffect(() => {
-    mountedRef.current = true;
+  const mounted = useRef4(true);
+  const retryTimer = useRef4(void 0);
+  const retryCount = useRef4(0);
+  const fetchSeq = useRef4(0);
+  useEffect4(() => {
+    mounted.current = true;
     return () => {
-      mountedRef.current = false;
-      if (retryTimer.current) clearTimeout(retryTimer.current);
-      frozenMountRef.current?.teardown();
-      frozenMountRef.current = null;
-      liftFrozenVeil();
-      greyedGateRef.current?.invalidate();
-      document.body.classList.remove("communicado-cursor");
+      mounted.current = false;
+      clearTimeout(retryTimer.current);
     };
   }, []);
-  useEffect(() => {
-    if (!composer) {
-      draftBodyRef.current = "";
-      discardArmedDocRef.current = false;
-    }
-  }, [composer]);
-  const dataRef = useRef({
-    list: getThreads,
-    create: createThread,
-    comment: addComment,
-    patch: patchThread,
-    snapshot: postSnapshot
-  });
-  const refresh = useCallback(async () => {
-    const seq = ++fetchSeqRef.current;
+  const refresh = useCallback4(async () => {
+    const seq = ++fetchSeq.current;
     try {
-      const list = await dataRef.current.list(storyIdRef.current);
-      if (!mountedRef.current) return;
-      if (seq !== fetchSeqRef.current) return;
+      const list = await getThreads(storyIdRef.current);
+      if (!mounted.current || seq !== fetchSeq.current) return;
       retryCount.current = 0;
       setThreads(list);
       setError(null);
     } catch (e) {
-      if (!mountedRef.current) return;
-      if (seq !== fetchSeqRef.current) return;
+      if (!mounted.current || seq !== fetchSeq.current) return;
       if (retryCount.current < 5) {
-        const delay = 400 * 2 ** retryCount.current;
-        retryCount.current += 1;
-        if (retryTimer.current) clearTimeout(retryTimer.current);
+        const delay = 400 * 2 ** retryCount.current++;
+        clearTimeout(retryTimer.current);
         retryTimer.current = setTimeout(() => void refresh(), delay);
         return;
       }
-      if (!isNetworkError(e)) setError(e instanceof Error ? e.message : String(e));
+      if (!isNetworkError(e)) setError(errorText(e));
     }
   }, []);
-  useEffect(() => {
-    if (!modeResolved) return;
+  useEffect4(() => {
+    let alive = true;
+    let attempt = 0;
+    let timer;
+    const settle = (ok) => {
+      if (!alive) return;
+      if (ok) {
+        setApiOk(true);
+        return;
+      }
+      if (attempt < 4) {
+        timer = window.setTimeout(tryProbe, 400 * ++attempt);
+        return;
+      }
+      setApiOk(false);
+      attempt = 0;
+      timer = window.setTimeout(tryProbe, 5e3);
+    };
+    const tryProbe = () => {
+      probeMode().then((m) => settle(m === "dev"), () => settle(false));
+    };
+    tryProbe();
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+  }, []);
+  useEffect4(() => {
+    if (!apiOk) return;
     retryCount.current = 0;
     void refresh();
-  }, [storyId, modeResolved, refresh]);
-  useEffect(() => {
-    const ch = sbChannel();
+  }, [storyId, apiOk, refresh]);
+  useEffect4(() => {
+    const ch = channel();
     const onChange = (payload) => {
       if (!payload?.storyId || payload.storyId === storyIdRef.current) void refresh();
     };
@@ -1150,92 +2896,221 @@ function CommunicadoLayer({ storyId, title, name, hotkeys, frozenView = true }) 
       offOutbox();
     };
   }, [refresh]);
-  useEffect(() => {
+  const upsert = useCallback4((t) => setThreads((prev) => [t, ...prev.filter((p) => p.id !== t.id)]), []);
+  const replace = useCallback4((t) => setThreads((prev) => prev.map((p) => p.id === t.id ? t : p)), []);
+  const create = useCallback4(
+    async (input, snapshot) => {
+      setBusy(true);
+      try {
+        const created = await createThread(input);
+        upsert(created);
+        if (snapshot) void postSnapshot(created.id, snapshot).catch(() => void 0);
+        void refresh();
+        return created;
+      } catch (e) {
+        if (!isNetworkError(e)) throw e;
+        queueOp({ kind: "create", threadId: tempThreadId(), input });
+        return null;
+      } finally {
+        setBusy(false);
+      }
+    },
+    [refresh, upsert]
+  );
+  const reply = useCallback4(
+    async (thread, body) => {
+      if (!body.trim()) return false;
+      const author = getAuthor();
+      const queue = () => (queueOp({ kind: "comment", threadId: thread.id, body, author }), true);
+      if (isTempId(thread.id)) return queue();
+      setBusy(true);
+      try {
+        replace(await addComment(thread.id, body, author));
+        void refresh();
+        return true;
+      } catch (e) {
+        if (isNetworkError(e)) return queue();
+        setError(errorText(e));
+        return false;
+      } finally {
+        setBusy(false);
+      }
+    },
+    [refresh, replace]
+  );
+  const setStatus = useCallback4(
+    async (thread, status) => {
+      const author = getAuthor();
+      const queue = () => void queueOp({ kind: "status", threadId: thread.id, status, author });
+      if (isTempId(thread.id)) return queue();
+      setBusy(true);
+      try {
+        const next = { ...thread, status, resolvedAt: status === "resolved" ? thread.resolvedAt ?? (/* @__PURE__ */ new Date()).toISOString() : void 0 };
+        replace(await patchThread(next, author));
+        void refresh();
+      } catch (e) {
+        if (isNetworkError(e)) queue();
+        else setError(errorText(e));
+      } finally {
+        setBusy(false);
+      }
+    },
+    [refresh, replace]
+  );
+  return { apiOk, threads, error, setError, busy, create, reply, setStatus };
+}
+
+// src/preview/layer.tsx
+var HINT_MS = 2600;
+var FLASH_MS = 3400;
+var API_DOWN = "Notes API unreachable \u2014 is `storybook dev` running?";
+var FINISH_COMPOSER = "Submit or cancel the open comment first (Esc)";
+var CLOSE_CARD = "Close the open thread card first (Esc)";
+var RECALL_READ_ONLY = "This is the recalled past \u2014 Esc to return to the live view";
+function flash(el, center) {
+  if (center) el.scrollIntoView({ block: "center", behavior: "smooth" });
+  el.setAttribute("data-communicado-flash", "1");
+  window.setTimeout(() => el.removeAttribute("data-communicado-flash"), FLASH_MS);
+}
+async function componentOf(el) {
+  const raw = inspectComponent(el);
+  if (!raw?.source) return raw;
+  const source = await correctSource(raw.source);
+  return source === raw.source ? raw : { ...raw, source };
+}
+function CommunicadoLayer({ storyId, title, name, hotkeys, frozenView = true, docs = false }) {
+  const data = useThreads(storyId);
+  const { apiOk, threads: allThreads } = data;
+  const threads = useMemo2(() => allThreads.filter(hasPin), [allThreads]);
+  const [visible, setVisible] = useState6(true);
+  const [composer, setComposer] = useState6(null);
+  const [composerMeta, setComposerMeta] = useState6(null);
+  const [activeThread, setActiveThread] = useState6(null);
+  const [helpOpen, setHelpOpen] = useState6(false);
+  const [showFirstRun, setShowFirstRun] = useState6(() => !firstRunHintSeen());
+  const [anchors, setAnchors] = useState6(/* @__PURE__ */ new Map());
+  const [, setTick] = useState6(0);
+  const rerender = useCallback5(() => setTick((n) => n + 1), []);
+  const [hint, setHint] = useState6(null);
+  const hintTimer = useRef5(void 0);
+  const showHint = useCallback5((text) => {
+    setHint(text);
+    window.clearTimeout(hintTimer.current);
+    hintTimer.current = window.setTimeout(() => setHint(null), HINT_MS);
+  }, []);
+  const clearHint = useCallback5(() => {
+    window.clearTimeout(hintTimer.current);
+    setHint(null);
+  }, []);
+  useEffect5(() => () => window.clearTimeout(hintTimer.current), []);
+  const composerRef = useRef5(composer);
+  composerRef.current = composer;
+  const activeThreadRef = useRef5(activeThread);
+  activeThreadRef.current = activeThread;
+  const draftBody = useRef5("");
+  const discardArmed = useRef5(false);
+  const draftId = useRef5(null);
+  const hk = useMemo2(() => ({ ...DEFAULT_HOTKEYS, ...hotkeys || {} }), [hotkeys]);
+  const keys = useMemo2(
+    () => ({
+      pin: parseHotkey(hk.pin, DEFAULT_HOTKEYS.pin),
+      region: parseHotkey(hk.region, DEFAULT_HOTKEYS.region),
+      layer: parseHotkey(hk.layer, DEFAULT_HOTKEYS.layer),
+      drawer: parseHotkey(hk.drawer, DEFAULT_HOTKEYS.drawer),
+      help: parseHotkey(hk.help, DEFAULT_HOTKEYS.help),
+      freeze: parseHotkey(hk.freeze, DEFAULT_HOTKEYS.freeze)
+    }),
+    [hk]
+  );
+  const pinKey = hotkeys === false ? null : hotkeyLabel(hk.pin, DEFAULT_HOTKEYS.pin);
+  const mountRef = useRef5(null);
+  const liveRoot = useCallback5(() => reviewRoot(docs), [docs]);
+  const activeRoot = useCallback5(() => mountRef.current?.storyClone ?? liveRoot(), [liveRoot]);
+  const gate = useMemo2(() => new GreyedGate(), []);
+  useEffect5(injectOverlayCss, []);
+  const pick = usePickMode({
+    hitScope: () => mountRef.current?.container ?? liveRoot(),
+    // body-portal clones (menus, tooltips) anchor to the frozen container
+    captureRoot: (el) => {
+      const m = mountRef.current;
+      return m && !el.closest("[data-communicado-frozen-story]") && m.container.contains(el) ? m.container : activeRoot();
+    },
+    regionRoot: activeRoot,
+    gate,
+    onPick: (picked) => {
+      setComposer(picked);
+      setShowFirstRun(false);
+      dismissFirstRunHint();
+    },
+    onDeadClick: () => showHint(docs ? "Click an element on the page to pin it" : "Click an element inside the story to pin it")
+  });
+  useEffect5(() => {
+    const el = composer?.target.kind === "pin" ? composer.element : null;
+    setComposerMeta(el ? inspectComponent(el) : null);
+    if (!el) return;
     let alive = true;
-    let attempt = 0;
-    const tryProbe = () => {
-      probeMode().then(
-        (m) => {
-          if (!alive) return;
-          if (m === "dev") {
-            setApiOk(true);
-            void refresh();
-            setModeResolved(true);
-          } else if (attempt < 4) {
-            attempt++;
-            window.setTimeout(tryProbe, 400 * attempt);
-          } else {
-            setApiOk(false);
-            setModeResolved(true);
-            attempt = 0;
-            window.setTimeout(tryProbe, 5e3);
-          }
-        },
-        () => {
-          if (!alive) return;
-          if (attempt < 4) {
-            attempt++;
-            window.setTimeout(tryProbe, 400 * attempt);
-          } else {
-            setApiOk(false);
-            setModeResolved(true);
-            attempt = 0;
-            window.setTimeout(tryProbe, 5e3);
-          }
-        }
-      );
-    };
-    tryProbe();
+    void componentOf(el).then((c) => alive && setComposerMeta(c));
     return () => {
       alive = false;
     };
-  }, []);
-  const resolveAll = useCallback(() => {
-    const fm = frozenMountRef.current;
-    const primary = fm ? fm.storyClone : storyRoot();
-    const secondary = fm ? fm.container : null;
+  }, [composer]);
+  useEffect5(() => {
+    if (composer) return;
+    draftBody.current = "";
+    discardArmed.current = false;
+  }, [composer]);
+  const resolveAll = useCallback5(() => {
+    const m = mountRef.current;
+    const primary = m ? m.storyClone : liveRoot();
     const map = /* @__PURE__ */ new Map();
     for (const t of threads) {
-      if (t.target.kind === "region") {
-        map.set(t.id, { el: null, status: "resolved", strategy: "none" });
-        continue;
-      }
+      if (t.target.kind === "region") continue;
       let r = resolveAnchor(t.target, primary);
-      if (r.status === "unanchored" && secondary) r = resolveAnchor(t.target, secondary);
-      map.set(t.id, { el: r.element, status: r.status, strategy: r.strategy });
+      if (r.status === "unanchored" && m) r = resolveAnchor(t.target, m.container);
+      map.set(t.id, { el: r.element, status: r.status });
     }
     setAnchors(map);
-    setTick((n) => n + 1);
-  }, [threads]);
-  useEffect(() => {
+  }, [threads, liveRoot]);
+  const frozenView$ = useFrozenView(mountRef, {
+    liveRoot,
+    blocker: () => composerRef.current ? FINISH_COMPOSER : activeThreadRef.current ? CLOSE_CARD : null,
+    disarm: () => pick.modeRef.current !== "idle" && pick.exit(),
+    showHint,
+    clearHint,
+    resolveAll,
+    onRecalled: (id) => {
+      setVisible(true);
+      setActiveThread(id);
+    },
+    onFallback: (id) => focusThread(id),
+    freezeHint: pinKey === null ? "\u2744 frozen \u2014 the toolbar Pin button pins what you see \xB7 Esc to thaw" : `\u2744 frozen \u2014 ${pinKey} to pin what you see \xB7 Esc to thaw`,
+    recallHint: (id) => `\u2744 recalling #${threads.find((t) => t.id === id)?.number ?? "?"} \u2014 read-only \xB7 Esc to return`
+  });
+  const { frozen, frozenRef, scrollRestored } = frozenView$;
+  useEffect5(() => {
     if (apiOk === false) return;
     resolveAll();
-    const t1 = setTimeout(resolveAll, 350);
-    const t2 = setTimeout(resolveAll, 1200);
-    const raf = requestAnimationFrame(() => setTick((n) => n + 1));
+    const timers = [setTimeout(resolveAll, 350), setTimeout(resolveAll, 1200)];
+    const raf = requestAnimationFrame(rerender);
     return () => {
-      clearTimeout(t1);
-      clearTimeout(t2);
+      timers.forEach(clearTimeout);
       cancelAnimationFrame(raf);
     };
-  }, [apiOk, resolveAll]);
-  useEffect(() => {
+  }, [apiOk, resolveAll, rerender]);
+  useEffect5(() => {
     if (apiOk === false) return;
-    const root = storyRoot();
     let timer;
     const obs = new MutationObserver((records) => {
-      if (records.length && records.every((r) => r.target.closest?.("[data-communicado-overlay]"))) {
-        return;
-      }
-      greyedGateRef.current?.invalidate();
+      if (records.every((r) => r.target.closest?.("[data-communicado-overlay]"))) return;
+      gate.invalidate();
       clearTimeout(timer);
       timer = setTimeout(resolveAll, 350);
     });
-    obs.observe(root, { childList: true, subtree: true, characterData: true, attributes: true });
+    obs.observe(liveRoot(), { childList: true, subtree: true, characterData: true, attributes: true });
     let raf = 0;
     const onReflow = () => {
       cancelAnimationFrame(raf);
-      raf = requestAnimationFrame(() => setTick((n) => n + 1));
+      raf = requestAnimationFrame(rerender);
     };
     window.addEventListener("scroll", onReflow, { passive: true, capture: true });
     window.addEventListener("resize", onReflow);
@@ -1246,842 +3121,291 @@ function CommunicadoLayer({ storyId, title, name, hotkeys, frozenView = true }) 
       window.removeEventListener("scroll", onReflow, { capture: true });
       window.removeEventListener("resize", onReflow);
     };
-  }, [apiOk, resolveAll]);
-  const emitLayerState = useCallback((v) => {
-    try {
-      sbChannel().emit(LAYER_STATE, v);
-    } catch {
-    }
+  }, [apiOk, resolveAll, liveRoot, gate, rerender]);
+  useEffect5(() => () => gate.invalidate(), [gate]);
+  const openThread = useCallback5((id) => {
+    setActiveThread(id);
+    emit(THREAD_SELECTED, id);
   }, []);
-  useEffect(() => {
-    emitLayerState(visible);
-  }, [visible, emitLayerState]);
-  const openCountMemo = allThreads.filter((t) => t.status !== "fixed" && t.status !== "rejected" && t.status !== "resolved").length;
-  const fixedCountMemo = allThreads.filter((t) => t.status === "fixed").length;
-  const rejectedCountMemo = allThreads.filter((t) => t.status === "rejected").length;
-  const anchorsResolved = anchors.size > 0 || threads.length === 0;
-  const unanchoredIds = useMemo(
-    () => anchorsResolved ? threads.filter((t) => t.target?.kind !== "region" && (anchors.get(t.id)?.status ?? "unanchored") === "unanchored").map((t) => t.id) : [],
-    [anchorsResolved, threads, anchors]
-  );
-  const unanchoredCountMemo = unanchoredIds.length;
-  useEffect(() => {
-    const state = {
-      apiOk,
-      visible,
-      mode,
-      open: openCountMemo,
-      fixed: fixedCountMemo,
-      rejected: rejectedCountMemo,
-      unanchored: unanchoredCountMemo,
-      unanchoredIds,
-      total: allThreads.length,
-      frozen: !!frozen,
-      // v0.6.10 (S6-D3d/D7): the ACTIVE hotkey map rides UI_STATE so the
-      // manager-side bridge + tool titles render the real config (null while
-      // hotkeys === false — the bridge goes inert); frozenViewEnabled gates
-      // the manager's freeze button.
-      hotkeys: hotkeys === false ? null : hk,
-      frozenViewEnabled: frozenView
-    };
-    try {
-      sbChannel().emit(UI_STATE, state);
-    } catch {
-    }
-  }, [apiOk, visible, mode, openCountMemo, fixedCountMemo, rejectedCountMemo, unanchoredIds, allThreads.length, frozen, hk, hotkeys, frozenView, anchors]);
-  const focusThread = useCallback(
-    (threadId) => {
-      setActiveThread(threadId);
-      const pin = anchors.get(threadId);
-      const el = pin?.el ?? null;
-      if (el) {
-        el.scrollIntoView({ block: "center", behavior: "smooth" });
-        el.setAttribute("data-communicado-flash", "1");
-        window.setTimeout(() => el.removeAttribute("data-communicado-flash"), 3400);
-        sbChannel().emit(THREAD_FOCUSED, threadId);
-      }
+  const focusThread = useCallback5(
+    (id) => {
+      setActiveThread(id);
+      const el = anchors.get(id)?.el;
+      if (!el) return;
+      flash(el, true);
+      emit(THREAD_FOCUSED, id);
     },
     [anchors]
   );
-  const enterMode = useCallback((m) => {
-    setMode(m);
-    setComposer(null);
-    setActiveThread(null);
-    if (m === "pin") document.body.classList.add("communicado-cursor");
-    else document.body.classList.remove("communicado-cursor");
-  }, []);
-  const exitMode = useCallback(() => {
-    setMode("idle");
-    setHoverBox(null);
-    setDragRect(null);
-    dragStart.current = null;
-    document.body.classList.remove("communicado-cursor");
-  }, []);
-  const exitFrozenView = useCallback(() => {
-    frozenMountRef.current?.teardown();
-    frozenMountRef.current = null;
-    setHint(null);
-    if (hintTimer.current) window.clearTimeout(hintTimer.current);
-    liftFrozenVeil();
-    greyedGateRef.current?.invalidate();
-    if (frozenRef.current) setFrozen(null);
-    resolveAll();
-  }, [resolveAll, liftFrozenVeil]);
-  const enterFreeze = useCallback(() => {
-    if (modeRef.current !== "idle") exitMode();
-    frozenMountRef.current = captureFrozenView(storyRoot());
-    applyFrozenVeil();
-    setFrozen({ kind: "freeze" });
-    showHint(hotkeys === false ? "\u2744 frozen \u2014 the toolbar Pin button pins what you see \xB7 Esc to thaw" : `\u2744 frozen \u2014 ${hotkeyLabel(hk.pin, DEFAULT_HOTKEYS.pin)} to pin what you see \xB7 Esc to thaw`);
-    resolveAll();
-  }, [resolveAll, applyFrozenVeil, showHint, hk.pin, exitMode, hotkeys]);
-  const toggleFreeze = useCallback(() => {
-    if (frozenView === false) {
-      showHint("Frozen views are disabled for this story (parameters.communicado.frozenView: false)");
-      return;
-    }
-    if (composer) {
-      showHint("Submit or cancel the open comment first (Esc)");
-      return;
-    }
-    if (activeThread) {
-      showHint("Close the open thread card first (Esc)");
-      return;
-    }
-    if (apiOk === false) {
-      showHint("Notes API unreachable \u2014 is `storybook dev` running?");
-      return;
-    }
-    if (frozenMountRef.current) {
-      if (frozenRef.current?.kind === "freeze") {
-        exitFrozenView();
-        return;
-      }
-      frozenMountRef.current.teardown();
-      frozenMountRef.current = null;
-      setFrozen(null);
-    }
-    enterFreeze();
-  }, [composer, apiOk, showHint, exitFrozenView, enterFreeze, frozenView, activeThread]);
-  const recallThread = useCallback(
-    async (threadId) => {
-      if (composer) {
-        showHint("Submit or cancel the open comment first (Esc)");
-        return;
-      }
-      if (activeThread) {
-        showHint("Close the open thread card first (Esc)");
-        return;
-      }
-      if (modeRef.current !== "idle") exitMode();
-      const seq = ++recallSeqRef.current;
-      recallScrollRef.current = false;
-      if (frozenMountRef.current) {
-        frozenMountRef.current.teardown();
-        frozenMountRef.current = null;
-        liftFrozenVeil();
-      }
-      setFrozen(null);
-      let mounted = false;
-      try {
-        const snap = await getSnapshot(threadId);
-        if (!mountedRef.current) return;
-        if (!shouldApplyRecall(seq, recallSeqRef.current)) return;
-        if (composerRef.current || activeThreadRef.current) {
-          try {
-            sbChannel().emit(THREAD_RECALLED, threadId);
-          } catch {
-          }
-          showHint(
-            composerRef.current ? "Submit or cancel the open comment first (Esc)" : "Close the open thread card first (Esc)"
-          );
-          return;
-        }
-        if (modeRef.current !== "idle") exitMode();
-        if (!snap?.html || !snap.html.trim() || snap.clipped) throw new Error("snapshot missing or clipped");
-        const stale = frozenMountRef.current;
-        stale?.teardown();
-        frozenMountRef.current = mountRecalledView(snap, storyRoot());
-        const mount = frozenMountRef.current;
-        const scroller = mount.container.querySelector(":scope > [data-communicado-frozen]") ?? mount.container;
-        recallScrollRef.current = applyRecallScroll(snap, scroller, { x: window.scrollX, y: window.scrollY });
-        applyFrozenVeil();
-        mounted = true;
-      } catch {
-        mounted = false;
-      }
-      try {
-        sbChannel().emit(THREAD_RECALLED, threadId);
-      } catch {
-      }
-      if (!mounted) {
-        showHint("No recoverable snapshot for this thread \u2014 flashing the pin on the live view");
-        focusThread(threadId);
-        return;
-      }
-      setFrozen({ kind: "recall", threadId });
-      showHint(`\u2744 recalling #${threads.find((t) => t.id === threadId)?.number ?? "?"} \u2014 read-only \xB7 Esc to return`);
-      setVisible(true);
-      setActiveThread(threadId);
-      resolveAll();
-    },
-    [showHint, focusThread, resolveAll, composer, activeThread, liftFrozenVeil, applyFrozenVeil, exitMode, threads]
-  );
-  useEffect(() => {
-    if (!frozen || frozen.kind !== "recall" || !frozen.threadId) return;
-    const id = frozen.threadId;
+  useEffect5(() => {
+    if (frozen?.kind !== "recall") return;
     const raf = requestAnimationFrame(() => {
-      const el = anchors.get(id)?.el;
-      if (!el || !el.closest("[data-communicado-frozen]")) return;
-      if (!recallScrollRef.current) el.scrollIntoView({ block: "center", behavior: "smooth" });
-      el.setAttribute("data-communicado-flash", "1");
-      window.setTimeout(() => el.removeAttribute("data-communicado-flash"), 3400);
+      const el = anchors.get(frozen.threadId)?.el;
+      if (el?.closest("[data-communicado-frozen]")) flash(el, !scrollRestored.current);
     });
     return () => cancelAnimationFrame(raf);
-  }, [frozen, anchors]);
-  const channelEffect = () => {
-    const ch = sbChannel();
-    const onFocus = (threadId) => {
-      focusThread(threadId);
-    };
-    const onToggle = (state) => {
-      const next = typeof state === "boolean" ? state : !visible;
-      setVisible(next);
-    };
+  }, [frozen, anchors, scrollRestored]);
+  const armPick = useCallback5(
+    (m) => {
+      if (apiOk === false) return showHint(API_DOWN);
+      if (frozenRef.current?.kind === "recall") return showHint(RECALL_READ_ONLY);
+      if (composer) return showHint(FINISH_COMPOSER);
+      setActiveThread(null);
+      if (pick.mode === m) pick.exit();
+      else pick.enter(m);
+    },
+    [apiOk, composer, pick, showHint, frozenRef]
+  );
+  const toggleFreeze = useCallback5(() => {
+    if (!frozenView) return showHint("Frozen views are disabled for this story (parameters.communicado.frozenView: false)");
+    if (composer) return showHint(FINISH_COMPOSER);
+    if (activeThread) return showHint(CLOSE_CARD);
+    if (apiOk === false) return showHint(API_DOWN);
+    frozenView$.toggleFreeze();
+  }, [frozenView, composer, activeThread, apiOk, showHint, frozenView$]);
+  const cancelComposer = useCallback5(() => {
+    if (draftBody.current.trim() && !discardArmed.current) {
+      discardArmed.current = true;
+      return showHint("Press Esc again to discard the draft");
+    }
+    setComposer(null);
+  }, [showHint]);
+  const escape = useCallback5(() => {
+    if (pick.mode !== "idle") pick.exit();
+    else if (composer) cancelComposer();
+    else if (activeThread) setActiveThread(null);
+    else if (frozen) frozenView$.exit();
+    else if (helpOpen) setHelpOpen(false);
+  }, [pick, composer, cancelComposer, activeThread, frozen, frozenView$, helpOpen]);
+  useEffect5(() => {
+    const ch = channel();
+    const onToggle = (state) => setVisible((v) => typeof state === "boolean" ? state : !v);
     const onCommand = (cmd) => {
-      if (!cmd?.command) return;
-      if (cmd.command === "pin" || cmd.command === "region") {
-        if (apiOk === false) {
-          showHint("Notes API unreachable \u2014 is `storybook dev` running?");
-          return;
-        }
-        if (frozenRef.current?.kind === "recall") {
-          showHint("This is the recalled past \u2014 Esc to return to the live view");
-          return;
-        }
-        if (!composer) {
-          const m = cmd.command;
-          enterMode(mode === m ? "idle" : m);
-        } else {
-          showHint("Submit or cancel the open comment first (Esc)");
-        }
-      } else if (cmd.command === "layer") {
-        setVisible((v) => !v);
-      } else if (cmd.command === "help") {
-        setHelpOpen((h) => !h);
-      } else if (cmd.command === "freeze") {
-        toggleFreeze();
+      switch (cmd?.command) {
+        case "pin":
+        case "region":
+          return armPick(cmd.command);
+        case "layer":
+          return setVisible((v) => !v);
+        case "help":
+          return setHelpOpen((h) => !h);
+        case "freeze":
+          return toggleFreeze();
       }
     };
-    const onRecall = (threadId) => {
-      if (typeof threadId === "string" && threadId) void recallThread(threadId);
+    const onRecall = (id) => {
+      if (typeof id === "string" && id) void frozenView$.recall(id);
     };
-    ch.on(FOCUS_THREAD, onFocus);
+    ch.on(FOCUS_THREAD, focusThread);
     ch.on(TOGGLE_LAYER, onToggle);
     ch.on(UI_COMMAND, onCommand);
     ch.on(RECALL_THREAD, onRecall);
     return () => {
-      ch.removeListener(FOCUS_THREAD, onFocus);
+      ch.removeListener(FOCUS_THREAD, focusThread);
       ch.removeListener(TOGGLE_LAYER, onToggle);
       ch.removeListener(UI_COMMAND, onCommand);
       ch.removeListener(RECALL_THREAD, onRecall);
     };
-  };
-  useEffect(channelEffect, [focusThread, visible, composer, mode, enterMode, apiOk, toggleFreeze, recallThread]);
-  useEffect(() => {
-    if (mode === "idle") return void 0;
-    const hitScope = () => frozenMountRef.current?.container ?? storyRoot();
-    const gate = greyedGateRef.current;
-    let lastRaw = null;
-    let lastFullAt = 0;
-    const actOnHit = (x, y, el) => {
-      const scope = hitScope();
-      const target = el ?? hitTest(x, y, scope, gate);
-      if (!target) return;
-      if (!isPinnableTarget(target, scope)) {
-        showHint("Click an element inside the story to pin it");
-        return;
-      }
-      const root = frozenCaptureRootFor(target);
-      const anchor = captureAnchor(target, root);
-      setComposer({
-        x,
-        y,
-        target: { kind: "pin", ...anchor },
-        element: target
-      });
-      exitMode();
-    };
-    const onClick = (e) => {
-      if (mode !== "pin") return;
-      e.preventDefault();
-      e.stopPropagation();
-      const la = lastActRef.current;
-      if (la && Math.abs(e.clientX - la.x) < 8 && Math.abs(e.clientY - la.y) < 8 && Date.now() - la.t < 50) return;
-      actOnHit(e.clientX, e.clientY);
-    };
-    const onPointerDown = (e) => {
-      pDownRef.current = { x: e.clientX, y: e.clientY, t: Date.now(), pointerId: e.pointerId };
-      if (mode !== "region") return;
-      if (e.button !== 0) return;
-      if (e.target?.closest?.("[data-communicado-overlay]")) return;
-      e.preventDefault();
-      if (!dragStart.current) dragStart.current = { x: e.clientX, y: e.clientY };
-    };
-    const onPointerUp = (e) => {
-      if (mode === "region" && dragStart.current) {
-        if (e.button !== 0) return;
-        completeRegion(e.clientX, e.clientY);
-        return;
-      }
-      if (mode !== "pin") return;
-      const d = pDownRef.current;
-      pDownRef.current = null;
-      if (!d || e.pointerId !== d.pointerId || e.button !== 0) return;
-      const dist = Math.hypot(e.clientX - d.x, e.clientY - d.y);
-      if (dist > 10 || Date.now() - d.t > 1e3) return;
-      const el = hitTest(e.clientX, e.clientY, hitScope(), gate);
-      if (!el || !el.matches(":disabled")) return;
-      lastActRef.current = { x: e.clientX, y: e.clientY, t: Date.now() };
-      actOnHit(e.clientX, e.clientY, el);
-    };
-    const onPointerCancel = () => {
-      pDownRef.current = null;
-      if (mode === "region" && dragStart.current) {
-        dragStart.current = null;
-        setDragRect(null);
-      }
-    };
-    const onMove = (e) => {
-      if (mode === "pin") {
-        const raw = document.elementFromPoint(e.clientX, e.clientY);
-        if (raw === lastRaw && performance.now() - lastFullAt < 120) return;
-        lastRaw = raw;
-        lastFullAt = performance.now();
-        const el = hitTest(e.clientX, e.clientY, hitScope(), gate);
-        if (el) {
-          const r = el.getBoundingClientRect();
-          setHoverBox({ x: r.left, y: r.top, w: r.width, h: r.height });
-        } else setHoverBox(null);
-      } else if (mode === "region" && dragStart.current) {
-        const s = dragStart.current;
-        const x = Math.min(s.x, e.clientX);
-        const y = Math.min(s.y, e.clientY);
-        setDragRect({ x, y, w: Math.abs(e.clientX - s.x), h: Math.abs(e.clientY - s.y) });
-      }
-    };
-    const onDown = (e) => {
-      if (mode !== "region") return;
-      if (e.target?.closest?.("[data-communicado-overlay]")) return;
-      e.preventDefault();
-      if (!dragStart.current) dragStart.current = { x: e.clientX, y: e.clientY };
-    };
-    const completeRegion = (x, y) => {
-      const s = dragStart.current;
-      if (!s) return;
-      const rect = { x: Math.min(s.x, x), y: Math.min(s.y, y), w: Math.abs(x - s.x), h: Math.abs(y - s.y) };
-      dragStart.current = null;
-      setDragRect(null);
-      if (rect.w < 8 || rect.h < 8) return;
-      const rootRect = activeRoot().getBoundingClientRect();
-      const target = {
-        kind: "region",
-        selector: { fragment: { x: Math.round(rect.x - rootRect.left), y: Math.round(rect.y - rootRect.top), w: Math.round(rect.w), h: Math.round(rect.h) } },
-        context: { tag: "region" },
-        bbox: { x: Math.round(rect.x - rootRect.left), y: Math.round(rect.y - rootRect.top), w: Math.round(rect.w), h: Math.round(rect.h) },
-        captureViewportWidth: Math.round(rootRect.width)
-      };
-      setComposer({ x: rect.x + rect.w / 2, y: rect.y + 8, target, element: null });
-      exitMode();
-    };
-    const onUp = (e) => {
-      if (mode !== "region" || !dragStart.current) return;
-      completeRegion(e.clientX, e.clientY);
-    };
-    document.addEventListener("click", onClick, { capture: true });
-    document.addEventListener("pointerdown", onPointerDown, { capture: true });
-    document.addEventListener("pointerup", onPointerUp, { capture: true });
-    document.addEventListener("pointercancel", onPointerCancel, { capture: true });
-    document.addEventListener("mousemove", onMove);
-    document.addEventListener("mousedown", onDown, { capture: true });
-    document.addEventListener("mouseup", onUp);
-    return () => {
-      document.removeEventListener("click", onClick, { capture: true });
-      document.removeEventListener("pointerdown", onPointerDown, { capture: true });
-      document.removeEventListener("pointerup", onPointerUp, { capture: true });
-      document.removeEventListener("pointercancel", onPointerCancel, { capture: true });
-      document.removeEventListener("mousemove", onMove);
-      document.removeEventListener("mousedown", onDown, { capture: true });
-      document.removeEventListener("mouseup", onUp);
-    };
-  }, [mode, exitMode, frozenCaptureRootFor, activeRoot]);
-  useEffect(() => {
+  }, [focusThread, armPick, toggleFreeze, frozenView$]);
+  useEffect5(() => {
     const onKey = (e) => {
       if (isTypingTarget(e.target)) {
         if (e.key === "Escape") e.target.blur();
         return;
       }
-      if (hotkeys === false) {
-        if (e.key === "Escape") {
-          if (mode !== "idle") exitMode();
-          else if (composer) {
-            if (draftBodyRef.current.trim() && !discardArmedDocRef.current) {
-              discardArmedDocRef.current = true;
-              showHint("Press Esc again to discard the draft");
-              return;
-            }
-            setComposer(null);
-          } else if (activeThread) setActiveThread(null);
-          else if (frozen) exitFrozenView();
-          else if (helpOpen) setHelpOpen(false);
-        }
-        return;
-      }
-      const altOf = (spec) => altMatches(e, spec);
-      if (hotkeyMatches(e, hkHelp)) {
-        setHelpOpen((h) => !h);
-        return;
-      }
-      if (e.key.toLowerCase() === "escape") {
-        if (mode !== "idle") exitMode();
-        else if (composer) {
-          if (draftBodyRef.current.trim() && !discardArmedDocRef.current) {
-            discardArmedDocRef.current = true;
-            showHint("Press Esc again to discard the draft");
-            return;
-          }
-          setComposer(null);
-        } else if (activeThread) setActiveThread(null);
-        else if (frozen) exitFrozenView();
-        else if (helpOpen) setHelpOpen(false);
-        return;
-      }
-      if (altOf(hkPin)) {
-        if (apiOk === false) showHint("Notes API unreachable \u2014 is `storybook dev` running?");
-        else if (frozenRef.current?.kind === "recall") showHint("This is the recalled past \u2014 Esc to return to the live view");
-        else if (!composer) enterMode(mode === "pin" ? "idle" : "pin");
-        else showHint("Submit or cancel the open comment first (Esc)");
-      } else if (altOf(hkRegion)) {
-        if (apiOk === false) showHint("Notes API unreachable \u2014 is `storybook dev` running?");
-        else if (frozenRef.current?.kind === "recall") showHint("This is the recalled past \u2014 Esc to return to the live view");
-        else if (!composer) enterMode(mode === "region" ? "idle" : "region");
-        else showHint("Submit or cancel the open comment first (Esc)");
-      } else if (altOf(hkLayer)) {
-        setVisible((v) => !v);
-      } else if (altOf(hkDrawer)) {
-        if (!e.repeat) {
-          try {
-            sbChannel().emit(TOGGLE_THREADS_PANEL);
-          } catch {
-          }
-        }
-      } else if (altOf(hkFreeze)) {
-        toggleFreeze();
-      }
+      if (e.key === "Escape") return escape();
+      if (hotkeys === false) return;
+      if (hotkeyMatches(e, keys.help)) setHelpOpen((h) => !h);
+      else if (altMatches(e, keys.pin)) armPick("pin");
+      else if (altMatches(e, keys.region)) armPick("region");
+      else if (altMatches(e, keys.layer)) setVisible((v) => !v);
+      else if (altMatches(e, keys.drawer)) !e.repeat && emit(TOGGLE_THREADS_PANEL);
+      else if (altMatches(e, keys.freeze)) toggleFreeze();
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [mode, composer, activeThread, helpOpen, frozen, enterMode, exitMode, exitFrozenView, toggleFreeze, hkPin, hkRegion, hkLayer, hkDrawer, hkHelp, hkFreeze, hotkeys, apiOk, showHint]);
-  const submitThread = useCallback(
+  }, [escape, hotkeys, keys, armPick, toggleFreeze]);
+  useEffect5(() => emit(LAYER_STATE, visible), [visible]);
+  const anchorsResolved = anchors.size > 0 || threads.length === 0;
+  const unanchoredIds = useMemo2(
+    () => anchorsResolved ? threads.filter((t) => t.target.kind !== "region" && (anchors.get(t.id)?.status ?? "unanchored") === "unanchored").map((t) => t.id) : [],
+    [anchorsResolved, threads, anchors]
+  );
+  const counts = useMemo2(() => {
+    const c = { open: 0, fixed: 0, rejected: 0 };
+    for (const t of allThreads) {
+      if (t.status === "fixed" || t.status === "rejected") c[t.status]++;
+      else if (t.status !== "resolved") c.open++;
+    }
+    return c;
+  }, [allThreads]);
+  useEffect5(() => {
+    const state = {
+      storyId,
+      apiOk,
+      visible,
+      mode: pick.mode,
+      ...counts,
+      unanchored: unanchoredIds.length,
+      unanchoredIds,
+      total: allThreads.length,
+      frozen: !!frozen,
+      hotkeys: hotkeys === false ? null : hk,
+      frozenViewEnabled: frozenView
+    };
+    emit(UI_STATE, state);
+  }, [storyId, apiOk, visible, pick.mode, counts, unanchoredIds, allThreads.length, frozen, hk, hotkeys, frozenView]);
+  const inerted = useRef5([]);
+  useEffect5(() => {
+    const open = !!composer || !!activeThread;
+    if (open && inerted.current.length === 0) {
+      inerted.current = inertOutside(mountRef.current?.container ?? null);
+      requestAnimationFrame(() => {
+        const target = document.querySelector(".communicado-root .communicado-textarea, .communicado-root .communicado-input") ?? document.querySelector(".communicado-root button");
+        target?.focus();
+      });
+    } else if (!open) {
+      liftInert(inerted.current);
+      inerted.current = [];
+    }
+  }, [composer, activeThread]);
+  useEffect5(() => () => liftInert(inerted.current), []);
+  const submitThread = useCallback5(
     async (body, authorName) => {
       if (!composer) return;
-      if (authorName?.trim()) saveAuthor(authorName.trim());
-      setBusy(true);
+      if (authorName) saveAuthor(authorName);
+      const m = mountRef.current;
+      const frozenPin = !!m && frozenRef.current?.kind === "freeze";
+      const el = composer.target.kind === "pin" ? composer.element : null;
       let input = null;
-      let snap = null;
       try {
-        const fm = frozenMountRef.current;
-        const frozenPin = !!fm && frozenRef.current?.kind === "freeze";
-        snap = frozenPin && fm ? captureFrozenSnapshot(fm, composer.target.kind === "pin" ? composer.element ?? null : null) : captureSnapshot(
-          storyRoot(),
-          composer.target.kind === "pin" ? composer.element ?? null : null
-        );
-        const raw = !frozenPin && composer.target.kind === "pin" && composer.element ? inspectComponent(composer.element) : null;
-        const component = raw?.source ? await correctComponent(raw) : raw;
+        const snap = frozenPin ? captureFrozenSnapshot(m, el) : captureSnapshot(liveRoot(), el);
+        const component = !frozenPin && el ? await componentOf(el) : null;
         const story = await buildStoryRef(storyId, { title, name });
-        const comment = { id: uid("c"), author: getAuthor(), body, createdAt: (/* @__PURE__ */ new Date()).toISOString() };
-        if (!draftIdRef.current || draftIdRef.current.composer !== composer) {
-          draftIdRef.current = { composer, id: uid("th") };
-        }
+        if (draftId.current?.composer !== composer) draftId.current = { composer, id: uid("th") };
+        const embedded = docs && el ? embeddedStoryId(el) : void 0;
         input = {
-          id: draftIdRef.current.id,
+          id: draftId.current.id,
           storyId,
           story,
           component,
           target: composer.target,
-          comments: [comment],
+          comments: [{ id: uid("c"), author: getAuthor(), body, createdAt: (/* @__PURE__ */ new Date()).toISOString() }],
           pinned: true,
-          context: currentContext(),
+          context: { ...currentContext(), ...embedded ? { embeddedStoryId: embedded } : {} },
           ...frozenPin ? { transient: true } : {}
         };
-        const created = await dataRef.current.create(input);
+        const created = await data.create(input, snap);
         setComposer(null);
-        setThreads((prev) => [created, ...prev.filter((t) => t.id !== created.id)]);
-        if (snap) void dataRef.current.snapshot(created.id, snap).catch(() => void 0);
-        void refresh();
+        if (created) emit(THREAD_SELECTED, created.id);
+        else showHint("Offline \u2014 note saved as Unsent; it sends when the server is back");
       } catch (e) {
-        if (input && isNetworkError(e)) {
-          queueOp({ kind: "create", threadId: tempThreadId(), input });
-          setComposer(null);
-          showHint("Offline \u2014 note saved as Unsent; it sends when the server is back");
-          return;
-        }
-        setError(e instanceof Error ? e.message : String(e));
-      } finally {
-        setBusy(false);
+        data.setError(e instanceof Error ? e.message : String(e));
       }
     },
-    [composer, storyId, title, name, refresh, showHint]
+    [composer, storyId, title, name, docs, liveRoot, data, showHint, frozenRef]
   );
-  const reply = useCallback(
-    async (thread, body) => {
-      if (!body.trim()) return false;
-      setBusy(true);
-      const author = getAuthor();
-      try {
-        if (isTempId(thread.id)) {
-          queueOp({ kind: "comment", threadId: thread.id, body, author });
-          return true;
-        }
-        const updated = await dataRef.current.comment(thread.id, body, author);
-        setThreads((prev) => prev.map((t) => t.id === updated.id ? updated : t));
-        void refresh();
-        return true;
-      } catch (e) {
-        if (isNetworkError(e)) {
-          queueOp({ kind: "comment", threadId: thread.id, body, author });
-          return true;
-        }
-        setError(e instanceof Error ? e.message : String(e));
-        return false;
-      } finally {
-        setBusy(false);
-      }
-    },
-    [refresh]
-  );
-  const setStatus = useCallback(
-    async (thread, status) => {
-      setBusy(true);
-      const author = getAuthor();
-      try {
-        if (isTempId(thread.id)) {
-          queueOp({ kind: "status", threadId: thread.id, status, author });
-          return;
-        }
-        const next = {
-          ...thread,
-          status,
-          resolvedAt: status === "resolved" ? thread.resolvedAt ?? (/* @__PURE__ */ new Date()).toISOString() : void 0
-        };
-        const updated = await dataRef.current.patch(next, author);
-        setThreads((prev) => prev.map((t) => t.id === updated.id ? updated : t));
-        void refresh();
-      } catch (e) {
-        if (isNetworkError(e)) {
-          queueOp({ kind: "status", threadId: thread.id, status, author });
-          return;
-        }
-        setError(e instanceof Error ? e.message : String(e));
-      } finally {
-        setBusy(false);
-      }
-    },
-    [refresh]
-  );
-  const pinViews = useMemo(() => {
-    void tick;
-    const vw = window.innerWidth;
-    const vh = window.innerHeight;
-    const soloId = frozen?.kind === "recall" ? frozen.threadId ?? null : null;
-    const out = [];
-    for (const t of threads) {
-      if (soloId && t.id !== soloId) continue;
-      const pin = anchors.get(t.id) ?? { el: null, status: "unanchored", strategy: "none" };
-      if (t.target.kind === "region") {
-        const rootRect = activeRoot().getBoundingClientRect();
-        const f = t.target.selector.fragment ?? t.target.bbox;
-        out.push({
-          thread: t,
-          fixed: { x: rootRect.left + f.x, y: rootRect.top + f.y, w: f.w, h: f.h },
-          render: { x: 0, y: 0 },
-          // filled by the cascade pass below
-          status: "resolved"
-        });
-        continue;
-      }
-      if (pin.el) {
-        const r = pin.el.getBoundingClientRect();
-        out.push({ thread: t, fixed: { x: r.left, y: r.top, w: r.width, h: r.height }, render: { x: 0, y: 0 }, status: pin.status });
-      } else {
-        const rootRect = activeRoot().getBoundingClientRect();
-        const f = t.target.selector.fragment ?? t.target.bbox;
-        out.push({ thread: t, fixed: { x: rootRect.left + f.x, y: rootRect.top + f.y, w: f.w, h: f.h }, render: { x: 0, y: 0 }, status: "unanchored" });
-      }
-    }
-    const slots = cascadeSlots(
-      out.map((v) => ({ x: v.fixed.x, y: v.fixed.y, region: v.thread.target.kind === "region" })),
-      vw,
-      vh
-    );
-    for (let i = 0; i < out.length; i++) out[i].render = slots[i] ?? { x: 2, y: 2 };
-    void vw;
-    void vh;
-    return out;
-  }, [threads, anchors, tick, frozen]);
-  if (apiOk === false) {
-    return hint ? /* @__PURE__ */ React.createElement("div", { className: "communicado-root" }, /* @__PURE__ */ React.createElement("div", { className: "communicado-capture-hint", role: "status" }, hint)) : null;
-  }
+  const hintEl = hint && /* @__PURE__ */ React3.createElement("div", { className: "communicado-capture-hint", role: "status" }, hint);
+  if (apiOk === false) return hintEl ? /* @__PURE__ */ React3.createElement("div", { className: "communicado-root" }, hintEl) : null;
+  const views = computePinViews(threads, anchors, activeRoot(), {
+    soloId: frozen?.kind === "recall" ? frozen.threadId : null,
+    onlyInView: docs
+  });
   const activeT = threads.find((t) => t.id === activeThread) ?? null;
-  return /* @__PURE__ */ React.createElement("div", { "data-communicado-overlay": "1", className: "communicado-root" }, visible && pinViews.map(
-    ({ thread, fixed, render, status }) => thread.target.kind === "region" ? /* @__PURE__ */ React.createElement(
-      "div",
-      {
-        key: thread.id,
-        className: `communicado-region${thread.status === "resolved" ? " is-resolved" : ""}${thread.status === "fixed" ? " is-fixed" : ""}${thread.status === "rejected" ? " is-rejected" : ""}${thread.id === activeThread ? " is-active" : ""}`,
-        style: { left: clamp(fixed.x, 0, Math.max(window.innerWidth - fixed.w, 0)), top: clamp(fixed.y, 0, Math.max(window.innerHeight - fixed.h, 0)), width: fixed.w, height: fixed.h },
-        onClick: () => setActiveThread(thread.id),
-        onKeyDown: (e) => {
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            setActiveThread(thread.id);
-          }
-        },
-        tabIndex: 0,
-        role: "button",
-        "aria-label": `Open region thread #${thread.number} (${thread.status})`,
-        title: `#${thread.number} \u2014 Enter/Space opens`
-      },
-      /* @__PURE__ */ React.createElement("span", { className: "communicado-region-tag" }, "#", thread.number)
-    ) : /* @__PURE__ */ React.createElement(
-      "div",
-      {
-        key: thread.id,
-        className: [
-          "communicado-pin",
-          thread.status === "resolved" ? "is-resolved" : "",
-          thread.status === "fixed" ? "is-fixed" : "",
-          thread.status === "rejected" ? "is-rejected" : "",
-          status === "unanchored" ? "is-unanchored" : "",
-          thread.id === activeThread ? "is-active" : ""
-        ].filter(Boolean).join(" "),
-        style: {
-          // v0.6.16 (57-a P3): the cascade's final position — clamped +
-          // cascade-offset in one place (the old double clamp re-ate
-          // the fixed-space offset at the corner)
-          left: render.x,
-          top: render.y
-        },
-        onClick: () => setActiveThread(thread.id),
-        onKeyDown: (e) => {
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            setActiveThread(thread.id);
-          }
-        },
-        tabIndex: 0,
-        role: "button",
-        "aria-label": `Open thread #${thread.number} (${thread.status})`,
-        title: `#${thread.number} \u2014 Enter/Space opens${status === "unanchored" ? " (unanchored \u2014 element not found)" : ""}${thread.transient ? " \xB7 frozen capture" : ""}`
-      },
-      thread.number
-    )
-  ), hint && /* @__PURE__ */ React.createElement("div", { className: "communicado-capture-hint", role: "status" }, hint), hoverBox && /* @__PURE__ */ React.createElement("div", { className: "communicado-hover-box", style: { left: hoverBox.x, top: hoverBox.y, width: hoverBox.w, height: hoverBox.h } }), dragRect && /* @__PURE__ */ React.createElement("div", { className: "communicado-drag-rect", style: { left: dragRect.x, top: dragRect.y, width: dragRect.w, height: dragRect.h } }), error && !composer && /* @__PURE__ */ React.createElement("div", { className: "communicado-toast is-error", role: "alert" }, error, /* @__PURE__ */ React.createElement("button", { className: "communicado-btn is-small", onClick: () => setError(null) }, "\u2715")), composer && /* @__PURE__ */ React.createElement(
+  const activeView = activeT && views.find((v) => v.thread.id === activeT.id);
+  const { hoverBox, dragRect } = pick;
+  return /* @__PURE__ */ React3.createElement("div", { "data-communicado-overlay": "1", className: "communicado-root" }, visible && /* @__PURE__ */ React3.createElement(PinMarkers, { views, activeId: activeThread, onOpen: openThread }), hintEl, hoverBox && /* @__PURE__ */ React3.createElement("div", { className: "communicado-hover-box", style: { left: hoverBox.x, top: hoverBox.y, width: hoverBox.w, height: hoverBox.h } }), dragRect && /* @__PURE__ */ React3.createElement("div", { className: "communicado-drag-rect", style: { left: dragRect.x, top: dragRect.y, width: dragRect.w, height: dragRect.h } }), data.error && !composer && /* @__PURE__ */ React3.createElement("div", { className: "communicado-toast is-error", role: "alert" }, data.error, /* @__PURE__ */ React3.createElement("button", { className: "communicado-btn is-small", onClick: () => data.setError(null) }, "\u2715")), composer && /* @__PURE__ */ React3.createElement(
     ComposerCard,
     {
       x: composer.x,
       y: composer.y,
-      busy,
-      error,
+      busy: data.busy,
+      error: data.error,
       component: composerMeta,
       context: composer.target.context,
-      frozenView: frozen?.kind === "freeze" && !!frozenMountRef.current,
+      frozenView: frozen?.kind === "freeze",
       onSubmit: submitThread,
       onCancel: () => setComposer(null),
       onDraftChange: (b) => {
-        draftBodyRef.current = b;
-        if (b.trim()) discardArmedDocRef.current = false;
+        draftBody.current = b;
+        if (b.trim()) discardArmed.current = false;
       }
     }
-  ), activeT && !composer && /* @__PURE__ */ React.createElement(
+  ), activeT && !composer && /* @__PURE__ */ React3.createElement(
     ThreadCard,
     {
       thread: activeT,
-      pin: pinViews.find((p) => p.thread.id === activeT.id) ?? null,
-      busy,
-      error,
-      onReply: reply,
-      onSetStatus: setStatus,
+      near: activeView?.at ?? null,
+      busy: data.busy,
+      error: data.error,
+      onReply: data.reply,
+      onSetStatus: data.setStatus,
       onClose: () => setActiveThread(null)
     }
-  ), helpOpen && /* @__PURE__ */ React.createElement(HelpCard, { hotkeys: hk, frozenView, onClose: () => setHelpOpen(false) }));
-}
-function useClampedPosition(x, y) {
-  const ref = useRef(null);
-  const [pos, setPos] = useState({ left: x, top: y });
-  const apply = useCallback(() => {
-    const el = ref.current;
-    const w = el?.offsetWidth ?? 340;
-    const h = el?.offsetHeight ?? 260;
-    const vw = window.innerWidth;
-    const vh = window.innerHeight;
-    setPos({
-      left: clamp(x - w / 2, 8, Math.max(vw - w - 8, 8)),
-      top: clamp(y - 40, 8, Math.max(vh - h - 8, 8))
-    });
-  }, [x, y]);
-  useLayoutEffect(() => {
-    apply();
-  }, [apply]);
-  useEffect(() => {
-    const onResize = () => apply();
-    window.addEventListener("resize", onResize);
-    return () => window.removeEventListener("resize", onResize);
-  }, [apply]);
-  return { ref, style: pos };
-}
-function prettyName(name) {
-  if (!name) return null;
-  return /^[A-Za-z$_][A-Za-z0-9$_]{0,1}$/.test(name) ? null : name;
-}
-function ComposerCard(props) {
-  const [body, setBody] = React.useState("");
-  const [askName] = React.useState(() => !storedAuthor());
-  const [authorName, setAuthorName] = React.useState("");
-  const canSubmit = !!body.trim() && body.length <= MAX_BODY_CHARS && !props.busy && (!askName || !!authorName.trim());
-  const submit = () => props.onSubmit(body, askName ? authorName.trim() : void 0);
-  const [discardArmed, setDiscardArmed] = React.useState(false);
-  const { ref, style } = useClampedPosition(props.x, props.y);
-  const summary = elementSummary(props.context);
-  return /* @__PURE__ */ React.createElement("div", { ref, className: "communicado-card communicado-composer", style }, /* @__PURE__ */ React.createElement("div", { className: "communicado-card-header" }, /* @__PURE__ */ React.createElement("span", { className: "communicado-grow" }, "New comment"), /* @__PURE__ */ React.createElement("span", { className: "communicado-chip is-meta" }, "<", props.context.tag, ">")), /* @__PURE__ */ React.createElement("div", { className: "communicado-meta-rows" }, /* @__PURE__ */ React.createElement("div", { className: "communicado-element-summary", title: props.context.outerHTML }, /* @__PURE__ */ React.createElement("b", null, "element:"), " ", summary), props.component && prettyName(props.component.name) && /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("b", null, "component:"), " ", prettyName(props.component.name), props.component.key != null && /* @__PURE__ */ React.createElement("span", { className: "communicado-chip is-meta" }, 'key="', props.component.key, '"')), props.component?.source && /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("b", null, "jsx:"), " ", props.component.source.file, props.component.source.line ? `:${props.component.source.line}` : ""), props.frozenView && !props.component && /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("b", null, "view:"), " \u2744 frozen capture (static \u2014 no live component data)")), props.error && /* @__PURE__ */ React.createElement("div", { className: "communicado-status-banner is-error" }, props.error), discardArmed && body.trim() && /* @__PURE__ */ React.createElement("div", { className: "communicado-status-banner is-info", role: "status" }, "Press Esc again to discard this comment."), /* @__PURE__ */ React.createElement("div", { style: { padding: "10px 12px" } }, askName && /* @__PURE__ */ React.createElement(
-    "input",
+  ), helpOpen && /* @__PURE__ */ React3.createElement(HelpCard, { hotkeys: hk, frozenView, onClose: () => setHelpOpen(false) }), showFirstRun && apiOk && !composer && pick.mode === "idle" && /* @__PURE__ */ React3.createElement(
+    FirstRunHint,
     {
-      className: "communicado-input",
-      style: { width: "100%", marginBottom: 6 },
-      placeholder: "Your name (asked once, remembered here)",
-      value: authorName,
-      maxLength: 80,
-      onChange: (e) => setAuthorName(e.target.value)
-    }
-  ), /* @__PURE__ */ React.createElement(
-    "textarea",
-    {
-      className: "communicado-textarea",
-      autoFocus: true,
-      placeholder: "What's wrong here? (\u2318/Ctrl+Enter to pin)",
-      value: body,
-      maxLength: MAX_BODY_CHARS,
-      onChange: (e) => {
-        setDiscardArmed(false);
-        setBody(e.target.value);
-        props.onDraftChange?.(e.target.value);
-      },
-      onKeyDown: (e) => {
-        if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && canSubmit) {
-          e.preventDefault();
-          submit();
-        }
-        if (e.key === "Escape") {
-          e.stopPropagation();
-          if (body.trim() && !discardArmed) {
-            setDiscardArmed(true);
-            return;
-          }
-          props.onCancel();
-        }
+      pinKey,
+      onDismiss: () => {
+        setShowFirstRun(false);
+        dismissFirstRunHint();
       }
     }
-  ), body.length > MAX_BODY_CHARS - 2e3 && /* @__PURE__ */ React.createElement("div", { className: "communicado-status-banner is-info", style: { marginTop: 4 } }, MAX_BODY_CHARS - body.length, " characters left")), /* @__PURE__ */ React.createElement("div", { className: "communicado-reply-row" }, /* @__PURE__ */ React.createElement("span", { style: { flex: 1 } }), /* @__PURE__ */ React.createElement("button", { className: "communicado-btn", onClick: props.onCancel }, "Cancel"), /* @__PURE__ */ React.createElement("button", { className: "communicado-btn is-primary", disabled: !canSubmit, onClick: submit }, "Pin it")));
-}
-function ThreadCard(props) {
-  const [replyBody, setReplyBody] = React.useState("");
-  const [newestFirst, setNewestFirst] = React.useState(() => {
-    try {
-      return localStorage.getItem(COMMENT_ORDER_KEY) !== "oldest";
-    } catch {
-      return true;
-    }
-  });
-  const toggleCommentOrder = () => {
-    setNewestFirst((v) => {
-      const next = !v;
-      try {
-        localStorage.setItem(COMMENT_ORDER_KEY, next ? "newest" : "oldest");
-      } catch {
-      }
-      return next;
-    });
-  };
-  const t = props.thread;
-  const near = props.pin?.render ?? props.pin?.fixed;
-  const { ref, style } = useClampedPosition(near ? near.x + (near.x > window.innerWidth / 2 ? -120 : 120) : 40, near ? near.y : 60);
-  const comp = t.component;
-  const prevCountRef = React.useRef(t.comments.length);
-  React.useEffect(() => {
-    const grew = t.comments.length > prevCountRef.current;
-    prevCountRef.current = t.comments.length;
-    if (grew && newestFirst && ref.current) ref.current.scrollTop = 0;
-  }, [t.comments.length, newestFirst, ref]);
-  return /* @__PURE__ */ React.createElement("div", { ref, className: "communicado-card", style }, /* @__PURE__ */ React.createElement("div", { className: "communicado-card-header" }, /* @__PURE__ */ React.createElement("span", { className: "communicado-grow" }, "#", t.number, " ", t.status === "open" ? "" : t.status === "fixed" ? "(ready to check)" : t.status === "rejected" ? "(rejected)" : "(resolved)"), comp?.name && prettyName(comp.name) && /* @__PURE__ */ React.createElement("span", { className: "communicado-chip is-component" }, prettyName(comp.name)), t.transient && /* @__PURE__ */ React.createElement(
-    "span",
-    {
-      className: "communicado-chip is-meta",
-      title: "Pinned inside a frozen view \u2014 the stored snapshot is the exact state; use the panel's view action to recall it"
-    },
-    "\u2744 frozen"
-  ), /* @__PURE__ */ React.createElement(
-    "button",
-    {
-      className: "communicado-btn is-small",
-      onClick: toggleCommentOrder,
-      title: newestFirst ? "Comments: newest first (latest reply on top) \u2014 click for oldest first (chat order)" : "Comments: oldest first (chat order) \u2014 click for newest first (latest reply on top)"
-    },
-    newestFirst ? "\u21C5 latest" : "\u21C5 oldest"
-  ), /* @__PURE__ */ React.createElement("button", { className: "communicado-btn is-small", onClick: props.onClose }, "\u2715")), /* @__PURE__ */ React.createElement("div", { className: "communicado-meta-rows" }, t.story.importPath && /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("b", null, "story:"), " ", t.story.title, "/", t.story.name, " \u2014 ", t.story.importPath), comp?.source && /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("b", null, "jsx:"), " ", comp.source.file, comp.source.line ? `:${comp.source.line}` : ""), comp && comp.chain?.length > 1 && /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("b", null, "chain:"), " ", comp.chain.slice(0, 5).filter((n) => Boolean(prettyName(n))).join(" > ")), t.target.selector.cssSelector && /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("b", null, "selector:"), " ", t.target.selector.cssSelector)), (newestFirst ? [...t.comments].reverse() : t.comments).map((c) => /* @__PURE__ */ React.createElement("div", { key: c.id, className: "communicado-comment" }, /* @__PURE__ */ React.createElement("div", { className: "communicado-comment-head" }, /* @__PURE__ */ React.createElement("b", null, c.author), /* @__PURE__ */ React.createElement("span", null, c.createdAt.slice(0, 16).replace("T", " "))), /* @__PURE__ */ React.createElement("p", null, c.body))), props.error && /* @__PURE__ */ React.createElement("div", { className: "communicado-status-banner is-error" }, props.error), /* @__PURE__ */ React.createElement("div", { className: "communicado-reply-row" }, /* @__PURE__ */ React.createElement(
-    "input",
-    {
-      className: "communicado-input",
-      placeholder: "Reply\u2026",
-      value: replyBody,
-      maxLength: MAX_BODY_CHARS,
-      onChange: (e) => setReplyBody(e.target.value),
-      onKeyDown: (e) => {
-        if (e.key === "Enter" && replyBody.trim() && !props.busy) {
-          void props.onReply(t, replyBody).then((ok) => {
-            if (ok) setReplyBody("");
-          });
-        }
-      }
-    }
-  ), t.status === "open" && /* @__PURE__ */ React.createElement("button", { className: "communicado-btn is-ok", disabled: props.busy, onClick: () => props.onSetStatus(t, "resolved"), title: "Resolve (reviewer-confirmed)" }, "Resolve"), t.status === "fixed" && /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("button", { className: "communicado-btn is-ok", disabled: props.busy, onClick: () => props.onSetStatus(t, "resolved"), title: "Confirm the fix \u2014 the agent addressed this, you verified it" }, "\u2713 Confirm"), /* @__PURE__ */ React.createElement("button", { className: "communicado-btn is-danger", disabled: props.busy, onClick: () => props.onSetStatus(t, "rejected"), title: "Reject \u2014 the fix is not accepted (reply with why); the thread stays marked rejected until re-addressed" }, "Reject")), t.status === "rejected" && /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("button", { className: "communicado-btn is-ok", disabled: props.busy, onClick: () => props.onSetStatus(t, "resolved"), title: "Confirm after all \u2014 you re-verified and accept the fix" }, "\u2713 Confirm"), /* @__PURE__ */ React.createElement("button", { className: "communicado-btn is-danger", disabled: props.busy, onClick: () => props.onSetStatus(t, "open"), title: "Reopen \u2014 clears the rejection, back to open" }, "Reopen")), t.status === "resolved" && /* @__PURE__ */ React.createElement("button", { className: "communicado-btn is-danger", disabled: props.busy, onClick: () => props.onSetStatus(t, "open") }, "Reopen")));
-}
-function HelpCard(props) {
-  const k = (spec, fallback) => hotkeyLabel(spec, fallback);
-  return /* @__PURE__ */ React.createElement("div", { className: "communicado-card communicado-help" }, /* @__PURE__ */ React.createElement("div", { className: "communicado-card-header" }, /* @__PURE__ */ React.createElement("span", { className: "communicado-grow" }, "Notes shortcuts"), /* @__PURE__ */ React.createElement("button", { className: "communicado-btn is-small", onClick: props.onClose }, "\u2715")), /* @__PURE__ */ React.createElement("table", null, /* @__PURE__ */ React.createElement("tbody", null, /* @__PURE__ */ React.createElement("tr", null, /* @__PURE__ */ React.createElement("td", null, /* @__PURE__ */ React.createElement("span", { className: "communicado-kbd" }, k(props.hotkeys.pin, DEFAULT_HOTKEYS.pin))), /* @__PURE__ */ React.createElement("td", null, "pin an element (click it)")), /* @__PURE__ */ React.createElement("tr", null, /* @__PURE__ */ React.createElement("td", null, /* @__PURE__ */ React.createElement("span", { className: "communicado-kbd" }, k(props.hotkeys.region, DEFAULT_HOTKEYS.region))), /* @__PURE__ */ React.createElement("td", null, "mark a region (drag)")), props.frozenView !== false && /* @__PURE__ */ React.createElement("tr", null, /* @__PURE__ */ React.createElement("td", null, /* @__PURE__ */ React.createElement("span", { className: "communicado-kbd" }, k(props.hotkeys.freeze, DEFAULT_HOTKEYS.freeze))), /* @__PURE__ */ React.createElement("td", null, "freeze / thaw the current view \u2014 works without moving the mouse (catches hover-driven UI)")), /* @__PURE__ */ React.createElement("tr", null, /* @__PURE__ */ React.createElement("td", null, /* @__PURE__ */ React.createElement("span", { className: "communicado-kbd" }, k(props.hotkeys.layer, DEFAULT_HOTKEYS.layer))), /* @__PURE__ */ React.createElement("td", null, "show / hide pins")), /* @__PURE__ */ React.createElement("tr", null, /* @__PURE__ */ React.createElement("td", null, /* @__PURE__ */ React.createElement("span", { className: "communicado-kbd" }, k(props.hotkeys.drawer, DEFAULT_HOTKEYS.drawer))), /* @__PURE__ */ React.createElement("td", null, "open the threads panel (bottom dock \u2014 SB docks it left/right too)")), /* @__PURE__ */ React.createElement("tr", null, /* @__PURE__ */ React.createElement("td", null, /* @__PURE__ */ React.createElement("span", { className: "communicado-kbd" }, "Esc")), /* @__PURE__ */ React.createElement("td", null, "cancel / close")), /* @__PURE__ */ React.createElement("tr", null, /* @__PURE__ */ React.createElement("td", null, /* @__PURE__ */ React.createElement("span", { className: "communicado-kbd" }, "\u2318/Ctrl+\u21B5")), /* @__PURE__ */ React.createElement("td", null, "submit comment")))), /* @__PURE__ */ React.createElement("div", { style: { padding: "0 12px 10px", fontSize: 11, color: "#64748b" } }, "Shortcuts are ", /* @__PURE__ */ React.createElement("b", null, "Alt/\u2325-prefixed"), " (SB convention \u2014 plain single letters belong to story key handlers). Legacy plain-key configs still respond with \u2325 held. Customize via ", /* @__PURE__ */ React.createElement("code", null, "parameters.communicado.hotkeys"), " in the story file. Toolbar buttons (native SB toolbar) trigger the same actions. Threads persist in the Storybook dev server's embedded store \u2014 export from the Notes panel (bottom dock)."));
+  ));
 }
 
 // src/preview/index.ts
+import { addons as addons3 } from "storybook/preview-api";
 var decorators = [
   (StoryFn, context) => {
-    if (context?.viewMode === "docs") return React2.createElement(StoryFn);
-    const params = context?.parameters?.communicado;
-    if (params?.disabled) return React2.createElement(StoryFn);
-    const storyId = context?.id ?? "";
-    trackStoryContext(context ?? {});
-    return React2.createElement(
-      React2.Fragment,
+    if (context.viewMode === "docs") {
+      trackDocsContext(context.globals);
+      return React4.createElement(StoryFn);
+    }
+    const params = context.parameters?.communicado;
+    if (params?.disabled) return React4.createElement(StoryFn);
+    trackStoryContext(context);
+    return React4.createElement(
+      React4.Fragment,
       null,
-      React2.createElement(StoryFn),
-      React2.createElement(CommunicadoLayer, {
-        storyId,
-        title: context?.title,
-        name: context?.name,
+      React4.createElement(StoryFn),
+      React4.createElement(CommunicadoLayer, {
+        storyId: context.id ?? "",
+        title: context.title,
+        name: context.name,
         hotkeys: params?.hotkeys,
         frozenView: params?.frozenView !== false
       })
     );
   }
 ];
+var docsRoot = null;
+var docsHost = null;
+var docsEntry = "";
+function unmountDocsLayer() {
+  docsRoot?.unmount();
+  docsHost?.remove();
+  docsRoot = null;
+  docsHost = null;
+  docsEntry = "";
+}
+function mountDocsLayer(docsId) {
+  if (docsRoot && docsEntry === docsId) return;
+  unmountDocsLayer();
+  docsEntry = docsId;
+  trackDocsContext(void 0, docsId);
+  docsHost = document.createElement("div");
+  docsHost.setAttribute("data-communicado-docs-layer", "");
+  document.body.appendChild(docsHost);
+  docsRoot = createRoot(docsHost);
+  docsRoot.render(React4.createElement(CommunicadoLayer, { storyId: docsId, docs: true, frozenView: false }));
+}
+void addons3.ready().then((ch) => {
+  ch.on(DOCS_RENDERED, (docsId) => mountDocsLayer(docsId));
+  ch.on(CURRENT_STORY_WAS_SET, (sel) => {
+    if (sel?.viewMode !== "docs") unmountDocsLayer();
+  });
+});
 export {
   decorators
 };
