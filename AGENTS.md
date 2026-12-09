@@ -42,7 +42,9 @@ note was left in, and a `commitMismatch` flag.
 1. `GET /export?format=md&status=open` gives a compact digest of open notes,
    with story file, component, JSX location, element and selector. For the
    full data use `GET /threads?status=open`; it returns `{threads, snapshots}`.
-2. Notes with status `rejected` were declined by a reviewer. Fix them again.
+2. Notes with status `rejected` were declined by a reviewer; fix them again.
+   `status=open` does not include them: use `GET /threads?status=rejected`
+   or `communicado list --status all`.
 3. Look at `context` for the state the note was written in: `theme`,
    `globals`, `viewport`, changed `args`, and the `branch`/`commit` it was left
    on. `GET /meta` returns the commit currently running. When the two differ,
