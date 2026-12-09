@@ -1,6 +1,7 @@
 /** Browser client for the notes API, shared by the manager and the preview (same origin as Storybook). */
 
 import { API_BASE } from './events';
+import type { AttachmentInfo, Thread } from './types';
 
 /** A hung request would leave the UI busy forever; every call times out. */
 const TIMEOUT_MS = 10_000;
@@ -35,4 +36,19 @@ export async function apiHealthy(): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+/** Store a screenshot; `dataUrl` is a png/jpeg/webp/gif data URL (≤ 4 MB decoded). Not queued offline. */
+export async function uploadAttachment(name: string, dataUrl: string): Promise<AttachmentInfo> {
+  return (await apiSend('/attachments', 'POST', { name, dataUrl })) as AttachmentInfo;
+}
+
+/** Browser only; `author` must match the comment's author. Returns the updated thread. */
+export async function editComment(threadId: string, commentId: string, author: string, body: string): Promise<Thread> {
+  return (await apiSend(`${threadPath(threadId)}/comments/${encodeURIComponent(commentId)}`, 'PATCH', { author, body })) as Thread;
+}
+
+/** Reject a fixed thread with the reason as a reply, stored atomically. */
+export async function rejectThread(threadId: string, comment: { author: string; body: string; attachments?: string[] }): Promise<Thread> {
+  return (await apiSend(threadPath(threadId), 'PATCH', { status: 'rejected', comment })) as Thread;
 }

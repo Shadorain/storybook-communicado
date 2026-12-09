@@ -109,11 +109,34 @@ export interface ThreadTarget {
   captureViewportWidth: number;
 }
 
+export const ATTACHMENT_MIMES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'] as const;
+export type AttachmentMime = (typeof ATTACHMENT_MIMES)[number];
+/** Decoded size cap for one attachment. */
+export const MAX_ATTACHMENT_BYTES = 4 * 1024 * 1024;
+
+/** A stored screenshot as referenced from a comment. `url` is same-origin. */
+export interface AttachmentRef {
+  id: string;
+  url: string;
+  mime: AttachmentMime;
+  width?: number;
+  height?: number;
+}
+
+/** POST /attachments response. */
+export interface AttachmentInfo extends AttachmentRef {
+  bytes: number;
+}
+
 export interface Comment {
   id: string;
   author: string;
+  /** Markdown subset, see shared/markdown.ts. */
   body: string;
   createdAt: string;
+  /** Set when the author edited the body. */
+  editedAt?: string;
+  attachments?: AttachmentRef[];
 }
 
 /** Where a note was left. branch/commit come from git on the server; the rest is client-reported. */

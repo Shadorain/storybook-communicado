@@ -21,8 +21,20 @@ export const THREAD_RECALLED = 'communicado/thread-recalled';
 /** Manager toolbar → preview: run a UI action. */
 export const UI_COMMAND = 'communicado/ui-command';
 
-export interface UiCommand {
-  command: 'pin' | 'region' | 'layer' | 'help' | 'freeze';
+export type PinsMode = 'active' | 'all' | 'none';
+
+export type UiCommand =
+  | { command: 'pin' | 'region' | 'layer' | 'help' | 'freeze' }
+  /** Pick a new element for an existing thread; the preview PATCHes `{ target, pinned: true }`. Esc cancels. */
+  | { command: 'repin'; threadId: string }
+  /** Which pins show: 'active' (default) hides resolved ones. */
+  | { command: 'pins'; mode: PinsMode };
+
+/** Preview → manager: current pin visibility (persisted by the preview), sent on load and on change. Payload: PinsState. */
+export const PINS_STATE = 'communicado/pins-state';
+
+export interface PinsState {
+  mode: PinsMode;
 }
 
 /** Preview → manager: toggle the bottom panel on the Communicado tab; only the manager API can do that. */
@@ -54,7 +66,7 @@ export interface ThreadsChangedPayload {
   storyId?: string;
   threadId?: string;
   /** Informational; listeners key on storyId. */
-  reason: 'created' | 'updated' | 'commented' | 'resolved' | 'reopened' | 'fixed' | 'rejected' | 'deleted' | 'snapshot';
+  reason: 'created' | 'updated' | 'commented' | 'edited' | 'resolved' | 'reopened' | 'fixed' | 'rejected' | 'deleted' | 'snapshot';
 }
 
 /** Preview → manager: the current story's capture context, re-sent on change; whole-story notes are created in the manager. */
