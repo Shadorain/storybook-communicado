@@ -3,11 +3,16 @@ import {
   resolveAnchor
 } from "./chunk-ZOZ62SG3.mjs";
 import {
+  MAX_BODY_CHARS
+} from "./chunk-H6NTTO7E.mjs";
+import {
+  buildContext
+} from "./chunk-KD376XIJ.mjs";
+import {
   API_BASE,
   CONTEXT_STATE,
   FOCUS_THREAD,
   LAYER_STATE,
-  MAX_BODY_CHARS,
   RECALL_THREAD,
   THREADS_CHANGED,
   THREAD_FOCUSED,
@@ -16,8 +21,14 @@ import {
   TOGGLE_THREADS_PANEL,
   UI_COMMAND,
   UI_STATE,
-  probeMode
-} from "./chunk-2B6XZUB7.mjs";
+  applyOutbox,
+  isNetworkError,
+  isTempId,
+  loadOutbox,
+  onOutboxChange,
+  queueOp,
+  tempThreadId
+} from "./chunk-OEU6SYAK.mjs";
 import {
   DEFAULT_HOTKEYS,
   altMatches,
@@ -379,11 +390,6 @@ async function buildStoryRef(storyId, context = {}) {
 // src/preview/api.ts
 var FETCH_TIMEOUT_MS = 1e4;
 var fetchTimeout = () => ({ signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
-function isNetworkError(e) {
-  if (e instanceof TypeError) return true;
-  if (e instanceof DOMException && (e.name === "AbortError" || e.name === "TimeoutError")) return true;
-  return e instanceof Error && /\b50[234]\b/.test(e.message);
-}
 async function json(res) {
   const text = await res.text();
   let body = null;
@@ -473,62 +479,6 @@ async function getSnapshot(threadId) {
 // src/preview/context.ts
 import { addons } from "storybook/preview-api";
 import { GLOBALS_UPDATED, STORY_ARGS_UPDATED, STORY_RENDERED } from "storybook/internal/core-events";
-
-// src/shared/context.ts
-var INTERNAL_GLOBALS = /* @__PURE__ */ new Set(["measureEnabled", "outline", "backgrounds", "grid", "locale", "vision"]);
-function isEmptyViewport(v) {
-  if (v == null || v === "") return true;
-  if (typeof v === "object" && !Array.isArray(v)) {
-    if (Object.keys(v).length === 0) return true;
-    return "value" in v && (v.value === void 0 || v.value === "");
-  }
-  return false;
-}
-function filterGlobals(globals) {
-  const out = {};
-  if (!globals) return out;
-  for (const [k, v] of Object.entries(globals)) {
-    if (INTERNAL_GLOBALS.has(k) || v === void 0 || v === "") continue;
-    if (k === "viewport" && isEmptyViewport(v)) continue;
-    out[k] = v;
-  }
-  return out;
-}
-function sameValue(a, b) {
-  if (Object.is(a, b)) return true;
-  if (typeof a === "function" || typeof b === "function") return false;
-  if (a && b && typeof a === "object" && typeof b === "object") {
-    try {
-      return JSON.stringify(a) === JSON.stringify(b);
-    } catch {
-      return false;
-    }
-  }
-  return false;
-}
-function diffArgs(initial, current) {
-  const out = {};
-  const a = initial ?? {};
-  const b = current ?? {};
-  for (const k of /* @__PURE__ */ new Set([...Object.keys(a), ...Object.keys(b)])) {
-    const next = b[k];
-    if (typeof next === "function" || typeof a[k] === "function") continue;
-    if (!sameValue(a[k], next)) out[k] = next;
-  }
-  return out;
-}
-function buildContext(input) {
-  const globals = filterGlobals(input.globals);
-  const args = diffArgs(input.initialArgs, input.args);
-  const ctx = {};
-  if (typeof globals.theme === "string") ctx.theme = globals.theme;
-  if (Object.keys(globals).length) ctx.globals = globals;
-  if (input.viewport) ctx.viewport = { width: Math.round(input.viewport.width), height: Math.round(input.viewport.height) };
-  if (Object.keys(args).length) ctx.args = args;
-  return ctx;
-}
-
-// src/preview/context.ts
 var live = { storyId: "" };
 var wired = false;
 var lastSent = "";
@@ -573,91 +523,6 @@ function trackStoryContext(ctx) {
   live.args = ctx.args;
   live.initialArgs = ctx.initialArgs;
   queueMicrotask(publish);
-}
-
-// src/shared/outbox.ts
-var OUTBOX_KEY = "communicado:outbox";
-var TEMP_PREFIX = "tmp-";
-var isTempId = (id) => id.startsWith(TEMP_PREFIX);
-function enqueue(queue, op) {
-  return [...queue, op];
-}
-function applyOutbox(threads, queue, storyId) {
-  const byId = new Map(threads.map((t) => [t.id, t]));
-  const created = [];
-  const unsent = /* @__PURE__ */ new Set();
-  for (const op of queue) {
-    if (op.kind === "create") {
-      if (storyId && op.input.storyId !== storyId) continue;
-      const t2 = {
-        id: op.threadId,
-        number: 0,
-        storyId: op.input.storyId,
-        status: "open",
-        createdAt: op.at,
-        updatedAt: op.at,
-        author: op.input.comments[0]?.author ?? "",
-        story: { ...op.input.story, storyId: op.input.storyId },
-        component: op.input.component ?? null,
-        target: op.input.target,
-        comments: op.input.comments,
-        pinned: op.input.pinned !== false,
-        context: op.input.context
-      };
-      byId.set(t2.id, t2);
-      created.push(t2);
-      unsent.add(t2.id);
-      continue;
-    }
-    const t = byId.get(op.threadId);
-    if (!t) continue;
-    unsent.add(t.id);
-    byId.set(
-      t.id,
-      op.kind === "comment" ? { ...t, updatedAt: op.at, comments: [...t.comments, { id: op.id, author: op.author, body: op.body, createdAt: op.at }] } : { ...t, updatedAt: op.at, status: op.status }
-    );
-  }
-  const createdIds = new Set(created.map((t) => t.id));
-  return {
-    threads: [...created.map((t) => byId.get(t.id)), ...threads.map((t) => byId.get(t.id)).filter((t) => !createdIds.has(t.id))],
-    unsent
-  };
-}
-function loadOutbox() {
-  try {
-    const raw = localStorage.getItem(OUTBOX_KEY);
-    const parsed = raw ? JSON.parse(raw) : [];
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-}
-function saveOutbox(queue) {
-  try {
-    if (queue.length) localStorage.setItem(OUTBOX_KEY, JSON.stringify(queue));
-    else localStorage.removeItem(OUTBOX_KEY);
-  } catch {
-  }
-  listeners.forEach((fn) => fn());
-}
-var listeners = /* @__PURE__ */ new Set();
-function onOutboxChange(fn) {
-  listeners.add(fn);
-  const onStorage = (e) => {
-    if (e.key === OUTBOX_KEY) fn();
-  };
-  window.addEventListener("storage", onStorage);
-  return () => {
-    listeners.delete(fn);
-    window.removeEventListener("storage", onStorage);
-  };
-}
-var rid = (p) => `${p}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
-var tempThreadId = () => rid(TEMP_PREFIX);
-function queueOp(op) {
-  const full = { ...op, id: rid("op-"), at: (/* @__PURE__ */ new Date()).toISOString() };
-  saveOutbox(enqueue(loadOutbox(), full));
-  return full;
 }
 
 // src/preview/styles.ts
@@ -1014,6 +879,18 @@ function elementSummary(ctx) {
   return `<${parts.join("")}>`;
 }
 
+// src/shared/mode.ts
+async function probeMode() {
+  try {
+    const res = await fetch(`${API_BASE}/health`, { cache: "no-store" });
+    if (!res.ok) return "down";
+    const body = await res.json();
+    return body?.ok === true ? "dev" : "down";
+  } catch {
+    return "down";
+  }
+}
+
 // src/preview/layer.tsx
 async function correctComponent(raw) {
   if (!raw.source) return raw;
@@ -1251,7 +1128,7 @@ function CommunicadoLayer({ storyId, title, name, hotkeys, frozenView = true }) 
         retryTimer.current = setTimeout(() => void refresh(), delay);
         return;
       }
-      setError(e instanceof Error ? e.message : String(e));
+      if (!isNetworkError(e)) setError(e instanceof Error ? e.message : String(e));
     }
   }, []);
   useEffect(() => {

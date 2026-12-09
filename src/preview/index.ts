@@ -17,6 +17,7 @@
 
 import React from 'react';
 import { CommunicadoLayer, type Hotkeys } from './layer';
+import { trackStoryContext } from './context';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -29,6 +30,7 @@ export const decorators = [
     if (params?.disabled) return React.createElement(StoryFn);
 
     const storyId: string = context?.id ?? '';
+    trackStoryContext(context ?? {});
     return React.createElement(
       React.Fragment,
       null,

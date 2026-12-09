@@ -22,6 +22,8 @@ import { inspectComponent, correctSource } from './fiber';
 import { cascadeSlots } from '../shared/cascade';
 import { buildStoryRef } from './story-meta';
 import { addComment, createThread, getSnapshot, getThreads, patchThread, postSnapshot } from './api';
+import { currentContext } from './context';
+import { applyOutbox, isNetworkError, isTempId, loadOutbox, onOutboxChange, queueOp, tempThreadId } from '../shared/outbox';
 import { captureFrozenSnapshot, captureFrozenView, captureSnapshot, mountRecalledView, type FrozenMount } from './snapshot';
 import { hitTest, GreyedGate, isPinnableTarget } from './hittest';
 import { DEFAULT_HOTKEYS, parseHotkey, hotkeyMatches, altMatches, hotkeyLabel, isTypingTarget, type Hotkeys, type HotkeySpec } from '../shared/hotkeys';
@@ -80,13 +82,31 @@ const AUTHOR_KEY = 'communicado:author';
  *  'newest' (default) | 'oldest' — persisted per browser like the author. */
 const COMMENT_ORDER_KEY = 'communicado:commentOrder';
 
-function getAuthor(): string {
+/** The stored author, or '' when the reviewer has not named themselves yet. */
+function storedAuthor(): string {
   try {
-    return localStorage.getItem(AUTHOR_KEY) || 'reviewer';
+    return localStorage.getItem(AUTHOR_KEY)?.trim() ?? '';
   } catch {
-    return 'reviewer';
+    return '';
   }
 }
+
+function getAuthor(): string {
+  return storedAuthor() || 'reviewer';
+}
+
+function saveAuthor(name: string): void {
+  try {
+    localStorage.setItem(AUTHOR_KEY, name);
+  } catch {
+    /* storage blocked: the name lives for this note only */
+  }
+}
+
+/** A thread drawn on the canvas. Whole-story notes (and legacy docs without
+ *  a target) have no pin. */
+type PinThread = Thread & { target: ThreadTarget };
+const hasPin = (t: Thread): t is PinThread => t.pinned !== false && !!t.target;
 
 function uid(prefix: string): string {
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
@@ -131,7 +151,11 @@ export function CommunicadoLayer({ storyId, title, name, hotkeys, frozenView = t
   const [apiOk, setApiOk] = useState<boolean | null>(null);
   /** no thread fetches before the dev-server probe lands. */
   const [modeResolved, setModeResolved] = useState(false);
-  const [threads, setThreads] = useState<Thread[]>([]);
+  const [serverThreads, setThreads] = useState<Thread[]>([]);
+  const [outbox, setOutbox] = useState(loadOutbox);
+  /** Server threads with unsent notes/replies/status overlaid. */
+  const allThreads = useMemo(() => applyOutbox(serverThreads, outbox, storyId).threads, [serverThreads, outbox, storyId]);
+  const threads = useMemo(() => allThreads.filter(hasPin), [allThreads]);
   const [anchors, setAnchors] = useState<Map<string, ResolvedPin>>(new Map());
   const [visible, setVisible] = useState(true);
   const [mode, setMode] = useState<'idle' | 'pin' | 'region'>('idle');
@@ -466,7 +490,8 @@ export function CommunicadoLayer({ storyId, title, name, hotkeys, frozenView = t
         retryTimer.current = setTimeout(() => void refresh(), delay);
         return;
       }
-      setError(e instanceof Error ? e.message : String(e));
+      // offline is the panel's banner, not a canvas error
+      if (!isNetworkError(e)) setError(e instanceof Error ? e.message : String(e));
     }
   }, []);
 
@@ -482,8 +507,14 @@ export function CommunicadoLayer({ storyId, title, name, hotkeys, frozenView = t
       if (!payload?.storyId || payload.storyId === storyIdRef.current) void refresh();
     };
     ch.on(THREADS_CHANGED, onChange);
+    // the manager flushes the outbox; each sent op changes it here too
+    const offOutbox = onOutboxChange(() => {
+      setOutbox(loadOutbox());
+      void refresh();
+    });
     return () => {
       ch.removeListener(THREADS_CHANGED, onChange);
+      offOutbox();
     };
   }, [refresh]);
 
@@ -498,6 +529,7 @@ export function CommunicadoLayer({ storyId, title, name, hotkeys, frozenView = t
           if (!alive) return;
           if (m === 'dev') {
             setApiOk(true);
+            void refresh();
             setModeResolved(true);
           } else if (attempt < 4) {
             attempt++;
@@ -505,6 +537,8 @@ export function CommunicadoLayer({ storyId, title, name, hotkeys, frozenView = t
           } else {
             setApiOk(false); // honestly offline after 5 tries (~4s)
             setModeResolved(true);
+            attempt = 0;
+            window.setTimeout(tryProbe, 5000); // keep listening for the server
           }
         },
         () => {
@@ -515,6 +549,8 @@ export function CommunicadoLayer({ storyId, title, name, hotkeys, frozenView = t
           } else {
             setApiOk(false);
             setModeResolved(true);
+            attempt = 0;
+            window.setTimeout(tryProbe, 5000);
           }
         },
       );
@@ -618,9 +654,9 @@ export function CommunicadoLayer({ storyId, title, name, hotkeys, frozenView = t
   // v0.6.15 (55-c P3-4): unknown/legacy counts OPEN everywhere (the H-B-15
   // UI twin — the digest buckets already do; a legacy thread must not
   // vanish from every toolbar count).
-  const openCountMemo = threads.filter((t) => t.status !== 'fixed' && t.status !== 'rejected' && t.status !== 'resolved').length;
-  const fixedCountMemo = threads.filter((t) => t.status === 'fixed').length;
-  const rejectedCountMemo = threads.filter((t) => t.status === 'rejected').length;
+  const openCountMemo = allThreads.filter((t) => t.status !== 'fixed' && t.status !== 'rejected' && t.status !== 'resolved').length;
+  const fixedCountMemo = allThreads.filter((t) => t.status === 'fixed').length;
+  const rejectedCountMemo = allThreads.filter((t) => t.status === 'rejected').length;
   // v0.6.11 (S7-B): the unanchored count — the drawer's dot was the only
   // list-surface unanchored indicator; the panel's count line inherits it.
   // A thread with NO anchor entry counts as unanchored (never-resolved).
@@ -630,9 +666,11 @@ export function CommunicadoLayer({ storyId, title, name, hotkeys, frozenView = t
   // unanchored" on every story switch — never-resolved is NOT unanchored. Gate
   // until at least one anchor resolved (or there are no threads).
   const anchorsResolved = anchors.size > 0 || threads.length === 0;
-  const unanchoredCountMemo = anchorsResolved
-    ? threads.filter((t) => (anchors.get(t.id)?.status ?? 'unanchored') === 'unanchored').length
-    : 0;
+  const unanchoredIds = useMemo(
+    () => (anchorsResolved ? threads.filter((t) => t.target?.kind !== 'region' && (anchors.get(t.id)?.status ?? 'unanchored') === 'unanchored').map((t) => t.id) : []),
+    [anchorsResolved, threads, anchors],
+  );
+  const unanchoredCountMemo = unanchoredIds.length;
   useEffect(() => {
     const state: UiState = {
       apiOk,
@@ -642,7 +680,8 @@ export function CommunicadoLayer({ storyId, title, name, hotkeys, frozenView = t
       fixed: fixedCountMemo,
       rejected: rejectedCountMemo,
       unanchored: unanchoredCountMemo,
-      total: threads.length,
+      unanchoredIds,
+      total: allThreads.length,
       frozen: !!frozen,
       // v0.6.10 (S6-D3d/D7): the ACTIVE hotkey map rides UI_STATE so the
       // manager-side bridge + tool titles render the real config (null while
@@ -656,7 +695,7 @@ export function CommunicadoLayer({ storyId, title, name, hotkeys, frozenView = t
     } catch {
       /* ignore */
     }
-  }, [apiOk, visible, mode, openCountMemo, fixedCountMemo, rejectedCountMemo, unanchoredCountMemo, threads.length, frozen, hk, hotkeys, frozenView, anchors]);
+  }, [apiOk, visible, mode, openCountMemo, fixedCountMemo, rejectedCountMemo, unanchoredIds, allThreads.length, frozen, hk, hotkeys, frozenView, anchors]);
 
   /* ---- focus / flash ---- */
   const focusThread = useCallback(
@@ -1325,9 +1364,12 @@ export function CommunicadoLayer({ storyId, title, name, hotkeys, frozenView = t
    *  correctSource maps them through the module's inline sourcemap to the ORIGINAL
    *  TSX position (cached, failure-tolerant — falls back to the raw value). */
   const submitThread = useCallback(
-    async (body: string) => {
+    async (body: string, authorName?: string) => {
       if (!composer) return;
+      if (authorName?.trim()) saveAuthor(authorName.trim());
       setBusy(true);
+      let input: ThreadInput | null = null;
+      let snap: DomSnapshot | null = null;
       try {
         const fm = frozenMountRef.current;
         const frozenPin = !!fm && frozenRef.current?.kind === 'freeze';
@@ -1335,7 +1377,7 @@ export function CommunicadoLayer({ storyId, title, name, hotkeys, frozenView = t
         // story clone + portals — subtree-aware budget ladder, snapshot.ts);
         // a live pin keeps the existing story-root capture. Captured at
         // submit time, BEFORE the composer closes.
-        const snap = (
+        snap = (
           frozenPin && fm
             ? captureFrozenSnapshot(fm, composer.target.kind === 'pin' ? (composer.element ?? null) : null)
             : captureSnapshot(
@@ -1359,15 +1401,18 @@ export function CommunicadoLayer({ storyId, title, name, hotkeys, frozenView = t
         if (!draftIdRef.current || draftIdRef.current.composer !== composer) {
           draftIdRef.current = { composer, id: uid('th') };
         }
-        const created = await dataRef.current.create({
+        input = {
           id: draftIdRef.current.id,
           storyId,
           story,
           component,
           target: composer.target,
           comments: [comment],
+          pinned: true,
+          context: currentContext(),
           ...(frozenPin ? { transient: true } : {}),
-        });
+        };
+        const created = await dataRef.current.create(input);
         setComposer(null);
         // optimistic echo: the pin renders immediately from the server response;
         // refresh() below is just reconciliation (broadcast may also trigger it).
@@ -1376,24 +1421,41 @@ export function CommunicadoLayer({ storyId, title, name, hotkeys, frozenView = t
         if (snap) void dataRef.current.snapshot(created.id, snap).catch(() => undefined);
         void refresh();
       } catch (e) {
+        if (input && isNetworkError(e)) {
+          // offline: keep the note; the manager sends it on reconnect (the
+          // DOM snapshot is too large for localStorage and is dropped)
+          queueOp({ kind: 'create', threadId: tempThreadId(), input });
+          setComposer(null);
+          showHint('Offline — note saved as Unsent; it sends when the server is back');
+          return;
+        }
         setError(e instanceof Error ? e.message : String(e));
       } finally {
         setBusy(false);
       }
     },
-    [composer, storyId, title, name, refresh],
+    [composer, storyId, title, name, refresh, showHint],
   );
 
   const reply = useCallback(
     async (thread: Thread, body: string): Promise<boolean> => {
       if (!body.trim()) return false;
       setBusy(true);
+      const author = getAuthor();
       try {
-        const updated = await dataRef.current.comment(thread.id, body, getAuthor());
+        if (isTempId(thread.id)) {
+          queueOp({ kind: 'comment', threadId: thread.id, body, author });
+          return true;
+        }
+        const updated = await dataRef.current.comment(thread.id, body, author);
         setThreads((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
         void refresh();
         return true;
       } catch (e) {
+        if (isNetworkError(e)) {
+          queueOp({ kind: 'comment', threadId: thread.id, body, author });
+          return true;
+        }
         setError(e instanceof Error ? e.message : String(e));
         return false; // caller keeps the draft — failed replies must not vanish
       } finally {
@@ -1413,16 +1475,25 @@ export function CommunicadoLayer({ storyId, title, name, hotkeys, frozenView = t
   const setStatus = useCallback(
     async (thread: Thread, status: Thread['status']) => {
       setBusy(true);
+      const author = getAuthor();
       try {
+        if (isTempId(thread.id)) {
+          queueOp({ kind: 'status', threadId: thread.id, status, author });
+          return;
+        }
         const next: Thread = {
           ...thread,
           status,
           resolvedAt: status === 'resolved' ? (thread.resolvedAt ?? new Date().toISOString()) : undefined,
         };
-        const updated = await dataRef.current.patch(next, getAuthor());
+        const updated = await dataRef.current.patch(next, author);
         setThreads((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
         void refresh();
       } catch (e) {
+        if (isNetworkError(e)) {
+          queueOp({ kind: 'status', threadId: thread.id, status, author });
+          return;
+        }
         setError(e instanceof Error ? e.message : String(e));
       } finally {
         setBusy(false);
@@ -1440,7 +1511,7 @@ export function CommunicadoLayer({ storyId, title, name, hotkeys, frozenView = t
     // one-pin-at-a-time focused review (a screen full of pins is the problem).
     const soloId = frozen?.kind === 'recall' ? (frozen.threadId ?? null) : null;
     const out: Array<{
-      thread: Thread;
+      thread: PinThread;
       fixed: { x: number; y: number; w: number; h: number };
       render: { x: number; y: number };
       status: ResolvedPin['status'];
@@ -1706,7 +1777,8 @@ function ComposerCard(props: {
   error: string | null;
   component: ReturnType<typeof inspectComponent>;
   context: TargetContext;
-  onSubmit: (body: string) => void;
+  /** `author` is set when the reviewer named themselves in this card. */
+  onSubmit: (body: string, author?: string) => void;
   onCancel: () => void;
   /** C27 (H-D-03): mirrors the draft into the layer so the DOCUMENT Esc
    *  branch can run the same two-stage discard guard as this card's handler. */
@@ -1716,6 +1788,11 @@ function ComposerCard(props: {
   frozenView?: boolean;
 }): React.ReactElement {
   const [body, setBody] = React.useState('');
+  // asked once: the first note names its author, later ones reuse it
+  const [askName] = React.useState(() => !storedAuthor());
+  const [authorName, setAuthorName] = React.useState('');
+  const canSubmit = !!body.trim() && body.length <= MAX_BODY_CHARS && !props.busy && (!askName || !!authorName.trim());
+  const submit = (): void => props.onSubmit(body, askName ? authorName.trim() : undefined);
   // v0.6.1 (Track C P2-8): Esc on a NON-EMPTY draft used to discard it
   // instantly and irrecoverably. Two-stage now: first Esc arms a visible
   // "again to discard" hint, the second one discards. Typing resets the arm.
@@ -1759,6 +1836,16 @@ function ComposerCard(props: {
         </div>
       )}
       <div style={{ padding: '10px 12px' }}>
+        {askName && (
+          <input
+            className="communicado-input"
+            style={{ width: '100%', marginBottom: 6 }}
+            placeholder="Your name (asked once, remembered here)"
+            value={authorName}
+            maxLength={80}
+            onChange={(e) => setAuthorName(e.target.value)}
+          />
+        )}
         <textarea
           className="communicado-textarea"
           autoFocus
@@ -1774,9 +1861,9 @@ function ComposerCard(props: {
             // v0.6.7 (audit P1): the button gates on busy + MAX_BODY_CHARS —
             // this hotkey path gated on NEITHER, so Enter auto-repeat during
             // the in-flight create minted N duplicate threads.
-            if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && body.trim() && body.length <= MAX_BODY_CHARS && !props.busy) {
+            if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && canSubmit) {
               e.preventDefault();
-              props.onSubmit(body);
+              submit();
             }
             if (e.key === 'Escape') {
               // stop the document handler from also firing (it would discard
@@ -1801,7 +1888,7 @@ function ComposerCard(props: {
         <button className="communicado-btn" onClick={props.onCancel}>
           Cancel
         </button>
-        <button className="communicado-btn is-primary" disabled={!body.trim() || body.length > MAX_BODY_CHARS || props.busy} onClick={() => props.onSubmit(body)}>
+        <button className="communicado-btn is-primary" disabled={!canSubmit} onClick={submit}>
           Pin it
         </button>
       </div>
@@ -1810,7 +1897,7 @@ function ComposerCard(props: {
 }
 
 function ThreadCard(props: {
-  thread: Thread;
+  thread: PinThread;
   pin: { fixed: { x: number; y: number }; render: { x: number; y: number } } | null;
   busy: boolean;
   error: string | null;
@@ -1862,7 +1949,7 @@ function ThreadCard(props: {
     <div ref={ref} className="communicado-card" style={style}>
       <div className="communicado-card-header">
         <span className="communicado-grow">
-          #{t.number} {t.status === 'open' ? '' : t.status === 'fixed' ? '(fixed — awaiting your review)' : t.status === 'rejected' ? '(rejected — re-work expected)' : '(resolved)'}
+          #{t.number} {t.status === 'open' ? '' : t.status === 'fixed' ? '(ready to check)' : t.status === 'rejected' ? '(rejected)' : '(resolved)'}
         </span>
         {comp?.name && prettyName(comp.name) && <span className="communicado-chip is-component">{prettyName(comp.name)}</span>}
         {t.transient && (
@@ -1955,8 +2042,8 @@ function ThreadCard(props: {
             <button className="communicado-btn is-ok" disabled={props.busy} onClick={() => props.onSetStatus(t, 'resolved')} title="Confirm after all — you re-verified and accept the fix">
               ✓ Confirm
             </button>
-            <button className="communicado-btn is-danger" disabled={props.busy} onClick={() => props.onSetStatus(t, 'open')} title="Clear the rejection — back to plain open (the verdict is erased)">
-              ↩ Clear
+            <button className="communicado-btn is-danger" disabled={props.busy} onClick={() => props.onSetStatus(t, 'open')} title="Reopen — clears the rejection, back to open">
+              Reopen
             </button>
           </>
         )}

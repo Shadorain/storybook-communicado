@@ -4,6 +4,7 @@
  */
 
 import type { Hotkeys } from './hotkeys';
+import type { ThreadContext } from './types';
 
 /** Server → all clients (manager + every preview iframe) after any mutation. */
 export const THREADS_CHANGED = 'communicado/threads-changed';
@@ -77,6 +78,9 @@ export interface UiState {
   /** v0.6.9 (S3): a frozen view is mounted (freeze or recall) — drives the
    *  toolbar button's is-active styling. */
   frozen?: boolean;
+  /** Ids of pinned threads whose element is missing in the live DOM — the
+   *  panel tags them "Unpinned". */
+  unanchoredIds?: string[];
   /** v0.6.10 (S6-D3d): the ACTIVE hotkey map (six short strings) so the
    *  manager-side bridge + tool titles render the real config. null while
    *  hotkeys === false (the bridge goes inert). */
@@ -92,6 +96,16 @@ export interface ThreadsChangedPayload {
   threadId?: string;
   /** Listeners key on storyId only; `reason` is informational. */
   reason: 'created' | 'updated' | 'commented' | 'resolved' | 'reopened' | 'fixed' | 'rejected' | 'deleted' | 'snapshot';
+}
+
+/** Preview → manager: the current story's capture context (globals, viewport,
+ *  changed args), re-sent whenever it changes. Whole-story notes are created
+ *  in the manager and need it. */
+export const CONTEXT_STATE = 'communicado/context-state';
+
+export interface ContextState {
+  storyId: string;
+  context: ThreadContext;
 }
 
 /** API base path on the storybook dev server (same-origin). */

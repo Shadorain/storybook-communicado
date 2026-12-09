@@ -38,6 +38,9 @@ export default [
       recall: 'src/shared/recall.ts',
       snapshot: 'src/preview/snapshot.ts',
       anchor: 'src/preview/anchor.ts',
+      // the args diff / globals filter and the offline outbox — pure, unit-pinned
+      context: 'src/shared/context.ts',
+      outbox: 'src/shared/outbox.ts',
       restore: 'src/shared/restore.ts',
     },
     format: ['esm'],

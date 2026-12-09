@@ -708,6 +708,109 @@ console.log('pin cascade (57-a P3 — the corner case, three browser rounds in t
   }
 }
 
+/* ------------------- context capture (args diff, globals) ------------------- */
+
+{
+  const { diffArgs, filterGlobals, buildContext, sameCommit, openCounts } = await import('../dist/context.mjs');
+
+  check('diffArgs: only changed keys, removed keys as undefined', () =>
+    assert.deepStrictEqual(diffArgs({ label: 'Hi', size: 'md', gone: 1 }, { label: 'Hi', size: 'lg', added: true }), { size: 'lg', gone: undefined, added: true }));
+  check('diffArgs: deep-equal objects are unchanged, edited ones differ', () => {
+    assert.deepStrictEqual(diffArgs({ o: { a: [1, 2] } }, { o: { a: [1, 2] } }), {});
+    assert.deepStrictEqual(diffArgs({ o: { a: [1, 2] } }, { o: { a: [1, 3] } }), { o: { a: [1, 3] } });
+  });
+  check('diffArgs: functions (actions) never count as changes', () =>
+    assert.deepStrictEqual(diffArgs({ onClick: () => 1 }, { onClick: () => 2 }), {}));
+  check('diffArgs: missing initial/current', () => {
+    assert.deepStrictEqual(diffArgs(undefined, { a: 1 }), { a: 1 });
+    assert.deepStrictEqual(diffArgs(undefined, undefined), {});
+  });
+
+  check('filterGlobals: drops Storybook internals, keeps theme + custom', () =>
+    assert.deepStrictEqual(
+      filterGlobals({ theme: 'dark', measureEnabled: false, outline: false, backgrounds: { value: '#000' }, grid: false, locale: 'en', density: 'compact' }),
+      { theme: 'dark', density: 'compact' },
+    ));
+  check('filterGlobals: viewport only when set', () => {
+    assert.deepStrictEqual(filterGlobals({ viewport: { value: undefined, isRotated: false } }), {});
+    assert.deepStrictEqual(filterGlobals({ viewport: {} }), {});
+    assert.deepStrictEqual(filterGlobals({ viewport: '' }), {});
+    assert.deepStrictEqual(filterGlobals({ viewport: { value: 'mobile1', isRotated: false } }), { viewport: { value: 'mobile1', isRotated: false } });
+  });
+
+  check('buildContext: theme, globals, rounded viewport, changed args', () =>
+    assert.deepStrictEqual(
+      buildContext({ globals: { theme: 'dark', outline: true }, initialArgs: { a: 1 }, args: { a: 2 }, viewport: { width: 800.4, height: 600.6 } }),
+      { theme: 'dark', globals: { theme: 'dark' }, viewport: { width: 800, height: 601 }, args: { a: 2 } },
+    ));
+  check('buildContext: nothing changed → viewport only', () =>
+    assert.deepStrictEqual(buildContext({ globals: { outline: false }, initialArgs: { a: 1 }, args: { a: 1 }, viewport: { width: 1, height: 2 } }), { viewport: { width: 1, height: 2 } }));
+
+  check('sameCommit: short vs full hash, mismatch, unknown', () => {
+    assert.ok(sameCommit('abc1234', 'abc1234def567890'));
+    assert.ok(!sameCommit('abc1234', 'def5678'));
+    assert.ok(sameCommit(null, 'def5678'));
+  });
+
+  check('openCounts: open per story and per component; other statuses skipped', () => {
+    const m = openCounts([
+      { storyId: 'button--primary', status: 'open' },
+      { storyId: 'button--primary', status: 'open' },
+      { storyId: 'button--danger', status: 'open' },
+      { storyId: 'button--danger', status: 'fixed' },
+      { storyId: 'card--basic', status: 'resolved' },
+    ]);
+    assert.deepStrictEqual(Object.fromEntries(m), { 'button--primary': 2, button: 3, 'button--danger': 1 });
+  });
+}
+
+/* --------------------------- offline outbox queue --------------------------- */
+
+{
+  const { enqueue, nextOp, settle, discard, remapThreadId, applyOutbox, isTempId } = await import('../dist/outbox.mjs');
+  const input = { id: 'th_1', storyId: 's--a', comments: [{ id: 'c1', author: 'ann', body: 'hi', createdAt: 't0' }], pinned: false };
+  const create = { id: 'op1', kind: 'create', threadId: 'tmp-1', input, at: 't1' };
+  const reply = { id: 'op2', kind: 'comment', threadId: 'tmp-1', body: 'more', author: 'ann', at: 't2' };
+  const status = { id: 'op3', kind: 'status', threadId: 'tmp-1', status: 'resolved', author: 'ann', at: 't3' };
+  const other = { id: 'op4', kind: 'comment', threadId: 'real-9', body: 'x', author: 'bo', at: 't4' };
+  const q = [create, reply, status, other].reduce((acc, op) => enqueue(acc, op), []);
+
+  check('nextOp: strict FIFO — a reply waits behind its unsent thread', () => {
+    assert.strictEqual(nextOp(q).id, 'op1');
+    assert.strictEqual(nextOp([]), undefined);
+  });
+  check('settle(create): server id replaces the temp id on queued ops, order kept', () => {
+    const after = settle(q, 'op1', 'th_server');
+    assert.deepStrictEqual(after.map((o) => [o.id, o.threadId]), [['op2', 'th_server'], ['op3', 'th_server'], ['op4', 'real-9']]);
+  });
+  check('settle(create) with the same id is a plain removal', () =>
+    assert.deepStrictEqual(settle(q, 'op1', 'tmp-1').map((o) => o.threadId), ['tmp-1', 'tmp-1', 'real-9']));
+  check('settle(comment): removes only that op', () =>
+    assert.deepStrictEqual(settle(q, 'op2').map((o) => o.id), ['op1', 'op3', 'op4']));
+  check('discard(create): drops the ops that depended on it', () =>
+    assert.deepStrictEqual(discard(q, 'op1').map((o) => o.id), ['op4']));
+  check('discard(reply): drops only that op', () =>
+    assert.deepStrictEqual(discard(q, 'op2').map((o) => o.id), ['op1', 'op3', 'op4']));
+  check('remapThreadId: leaves the input queue untouched', () => {
+    remapThreadId(q, 'tmp-1', 'x');
+    assert.strictEqual(q[1].threadId, 'tmp-1');
+  });
+  check('isTempId', () => assert.ok(isTempId('tmp-abc') && !isTempId('th_abc')));
+
+  check('applyOutbox: unsent create becomes a row with its reply and last status', () => {
+    const real = { id: 'real-9', number: 3, storyId: 's--b', status: 'open', createdAt: 't', updatedAt: 't', author: 'bo', story: { storyId: 's--b' }, comments: [], pinned: true };
+    const { threads, unsent } = applyOutbox([real], q);
+    assert.deepStrictEqual(threads.map((t) => t.id), ['tmp-1', 'real-9']);
+    assert.strictEqual(threads[0].status, 'resolved');
+    assert.deepStrictEqual(threads[0].comments.map((c) => c.body), ['hi', 'more']);
+    assert.strictEqual(threads[0].pinned, false);
+    assert.deepStrictEqual(threads[1].comments.map((c) => c.body), ['x']);
+    assert.deepStrictEqual([...unsent].sort(), ['real-9', 'tmp-1']);
+  });
+  check('applyOutbox: story filter hides other stories’ unsent creates', () =>
+    assert.deepStrictEqual(applyOutbox([], q, 's--other').threads, []));
+}
+
 /* ------------------------------ total ------------------------------ */
 
 console.log(`\n${passed} passed, ${failed} failed (s6 unit suite)`);

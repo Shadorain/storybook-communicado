@@ -18,9 +18,13 @@ import { useTheme } from 'storybook/theming';
 import { BoxIcon, CameraIcon, CheckIcon, CommentIcon, CommentsIcon, EyeIcon, EyeCloseIcon, PinIcon } from '@storybook/icons';
 import { API_BASE, FOCUS_THREAD, RECALL_THREAD, THREADS_CHANGED, THREAD_FOCUSED, THREAD_RECALLED, TOGGLE_THREADS_PANEL, UI_COMMAND, UI_STATE, type ThreadsChangedPayload, type UiCommand, type UiState } from '../shared/events';
 import { DEFAULT_HOTKEYS, parseHotkey, hotkeyLabel, hotkeyMatches, isTypingTarget, type Hotkeys } from '../shared/hotkeys';
-import { probeMode, type KitMode } from '../shared/mode';
-import type { Thread } from '../shared/types';
+import { compactArgs, sameCommit } from '../shared/context';
+import { applyOutbox, discard, isNetworkError, isTempId, loadOutbox, onOutboxChange, queueOp, saveOutbox, tempThreadId } from '../shared/outbox';
+import { restoreSearch, unrestorable } from '../shared/restore';
+import type { MetaInfo, Thread, ThreadInput, ThreadStatus } from '../shared/types';
 import { MAX_BODY_CHARS } from '../shared/types';
+import { composeRequest, connection, contextFor, dataVersion, meta, pendingSelect, refreshCounts, rejectedOps, reportApiDown, startMonitor, useStore } from './state';
+import { installSidebarBadges } from './sidebar';
 
 const ADDON_ID = 'communicado';
 const PANEL_ID = `${ADDON_ID}/panel`;
@@ -132,7 +136,66 @@ function lastActivity(t: Thread): { author: string; body: string; createdAt: str
   return best;
 }
 
+const STATUS_LABEL: Record<ThreadStatus, string> = {
+  open: 'open',
+  fixed: 'ready to check',
+  resolved: 'resolved',
+  rejected: 'rejected',
+};
+
+type ManagerTheme = ReturnType<typeof useTheme>;
+
+/** Status tint from the manager theme. */
+function statusColor(theme: ManagerTheme, status: ThreadStatus): string {
+  if (status === 'fixed') return theme.color.secondary;
+  if (status === 'rejected') return theme.color.negative;
+  if (status === 'resolved') return theme.color.positive;
+  return theme.color.warning;
+}
+
+/** Reload the manager on the note's story with its theme/args, the panel
+ *  open on the note. */
+function restoreView(t: Thread): void {
+  window.location.assign(`${window.location.pathname}${restoreSearch(t, isTempId(t.id) ? undefined : { threadId: t.id })}`);
+}
+
+/** theme · viewport · changed args · branch@commit, plus the commit-mismatch
+ *  warning and the names Restore view cannot carry. */
+function ContextLine(props: { thread: Thread; meta: MetaInfo | null; theme: ManagerTheme }): React.ReactElement | null {
+  const { thread: t, meta: m, theme } = props;
+  const c = t.context;
+  if (!c) return null;
+  const parts: string[] = [];
+  if (c.theme) parts.push(`theme ${c.theme}`);
+  if (c.viewport) parts.push(`${c.viewport.width}×${c.viewport.height}`);
+  const args = compactArgs(c.args);
+  if (args) parts.push(args);
+  if (c.commit) parts.push(`${c.branch ?? '?'}@${c.commit.slice(0, 7)}`);
+  const mismatch = !!c.commit && !!m?.commit && !sameCommit(c.commit, m.commit);
+  const lost = unrestorable(c);
+  return (
+    <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap', marginTop: 3, fontSize: 10.5, color: theme.textMutedColor, fontFamily: theme.typography.fonts.mono }}>
+      {parts.length > 0 && <span>{parts.join(' · ')}</span>}
+      {mismatch && (
+        <span
+          title="This note was left on a different commit from the one running now; the code may have changed since."
+          style={{ padding: '0 6px', borderRadius: 999, background: `${theme.color.warning}22`, color: theme.color.warningText ?? theme.color.warning, fontWeight: 700, fontFamily: theme.typography.fonts.base }}
+        >
+          ⚠ left on {c.commit!.slice(0, 7)}, running {m!.commit!.slice(0, 7)}
+        </span>
+      )}
+      {lost.length > 0 && (
+        <span title="Restore view cannot put these in the URL (objects, functions, or unsafe text)" style={{ fontFamily: theme.typography.fonts.base }}>
+          not restorable: {lost.join(', ')}
+        </span>
+      )}
+    </div>
+  );
+}
 /* ------------------------------------ panel ----------------------------------- */
+
+/** Last toolbar "Note on story" request a panel instance acted on. */
+let composeHandled = 0;
 
 /** SB theme palette fields are NESTED (theme.color.positive) in current
  *  Storybook builds — the historical top-level names (theme.colorPositive…)
@@ -185,36 +248,36 @@ function ReviewPanel(): React.ReactElement {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [author, setAuthor] = useState('reviewer');
+  const [author, setAuthor] = useState('');
   const [activeThread, setActiveThread] = useState<string | null>(null);
   /** thread ids that carry a DOM snapshot (plan-b evidence, v0.5.0) */
   const [snapshotIds, setSnapshotIds] = useState<Set<string>>(new Set());
 
   useEffect(() => {
-    try {
-      const a = localStorage.getItem(AUTHOR_KEY);
-      if (a) setAuthor(a);
-    } catch {
-      /* ignore */
-    }
+    const load = (): void => {
+      try {
+        setAuthor(localStorage.getItem(AUTHOR_KEY) ?? '');
+      } catch {
+        /* ignore */
+      }
+    };
+    load();
+    // the preview composer names the author on the first pin
+    const onStorage = (e: StorageEvent): void => {
+      if (e.key === AUTHOR_KEY) load();
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
   }, []);
 
-  /* one-shot: dev-server probe FIRST — REST fetches start once it lands. */
-  const [modeResolved, setModeResolved] = useState(false);
-  /** v0.6.9: the probed mode, kept — 'down' drives the panel's honest
-   *  no-store notice (the canvas badge is gone by user directive). */
-  const [probeResult, setProbeResult] = useState<KitMode | null>(null);
-  useEffect(() => {
-    let alive = true;
-    void probeMode().then((m) => {
-      if (!alive) return;
-      setProbeResult(m);
-      setModeResolved(true); // dev/down: the REST path runs (and may error honestly)
-    });
-    return () => {
-      alive = false;
-    };
-  }, []);
+  const conn = useStore(connection);
+  const metaInfo = useStore(meta);
+  const version = useStore(dataVersion);
+  const pending = useStore(pendingSelect);
+  const composeReq = useStore(composeRequest);
+  const refused = useStore(rejectedOps);
+  const [outbox, setOutbox] = useState(loadOutbox);
+  useEffect(() => onOutboxChange(() => setOutbox(loadOutbox())), []);
 
   // v0.6.16 (56-b P2-2 twin): last-started-wins — the manager's refresh
   // shares the layer's stale-response erase class (an in-flight list landing
@@ -232,14 +295,50 @@ function ReviewPanel(): React.ReactElement {
       // v0.6.16 (57-a P4): a superseded refresh that rejects must not flash
       // an error over healthy state — a newer refresh owns the slot.
       if (seq !== fetchSeqRef.current) return;
-      setError(e instanceof Error ? e.message : String(e));
+      if (isNetworkError(e)) reportApiDown();
+      else setError(e instanceof Error ? e.message : String(e));
     }
   }, [scope, storyId]);
 
   useEffect(() => {
-    if (!modeResolved) return; // C29: never fetch REST before the mode probe lands
+    if (conn.api === null) return; // C29: never fetch REST before the probe lands
     void refresh();
-  }, [refresh, modeResolved]);
+  }, [refresh, conn.api === null, version]);
+
+  // without the server channel no THREADS_CHANGED arrives: poll instead
+  useEffect(() => {
+    if (conn.channel || !conn.api) return undefined;
+    const timer = window.setInterval(() => {
+      void refresh();
+      void refreshCounts();
+    }, 5000);
+    return () => window.clearInterval(timer);
+  }, [conn.channel, conn.api, refresh]);
+
+  /** The server's threads with unsent work overlaid. */
+  const view = useMemo(() => applyOutbox(threads, outbox, scope === 'story' ? storyId : undefined), [threads, outbox, scope, storyId]);
+
+  /* whole-story composer (panel + toolbar "Note on story") */
+  const [composing, setComposing] = useState(false);
+  const [draft, setDraft] = useState('');
+  const [draftName, setDraftName] = useState('');
+  useEffect(() => {
+    // the toolbar may have asked before this panel mounted
+    if (composeReq <= composeHandled) return;
+    composeHandled = composeReq;
+    setScope('story');
+    setComposing(true);
+  }, [composeReq]);
+
+  /* `?communicado=<id>`: select the note once it is listed */
+  useEffect(() => {
+    if (!pending) return;
+    const t = view.threads.find((x) => x.id === pending);
+    if (!t) return;
+    pendingSelect.set(null);
+    if (t.pinned !== false && t.target) focusThread(t);
+    else setActiveThread(t.id);
+  }, [pending, view.threads]);
 
   /* live updates: server WS broadcast (THREADS_CHANGED). */
   useEffect(() => {
@@ -260,6 +359,44 @@ function ReviewPanel(): React.ReactElement {
     } catch {
       /* ignore */
     }
+  };
+
+  /** The author for an action; '' until the reviewer named themselves. */
+  const actingAuthor = author.trim() || 'reviewer';
+
+  const canSaveNote = !busy && !!draft.trim() && !!(author.trim() || draftName.trim());
+  const submitStoryNote = async (): Promise<void> => {
+    if (!storyId || !draft.trim()) return;
+    const name = author.trim() || draftName.trim();
+    if (!name) return;
+    if (!author.trim()) saveAuthor(name);
+    const story = storybookApi.getCurrentStoryData() as { title?: string; name?: string; importPath?: string } | undefined;
+    const now = new Date().toISOString();
+    const input: ThreadInput = {
+      // client id: a retried POST replays instead of duplicating
+      id: `th_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`,
+      storyId,
+      story: { storyId, title: story?.title, name: story?.name, importPath: story?.importPath },
+      comments: [{ id: `c_${Date.now().toString(36)}`, author: name, body: draft, createdAt: now }],
+      pinned: false,
+      context: contextFor(storyId),
+    };
+    setBusy(true);
+    try {
+      await jfetch(`${API_BASE}/threads`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(input) });
+      await refresh();
+    } catch (e) {
+      if (!isNetworkError(e)) {
+        setError(e instanceof Error ? e.message : String(e));
+        return;
+      }
+      queueOp({ kind: 'create', threadId: tempThreadId(), input });
+      reportApiDown();
+    } finally {
+      setBusy(false);
+    }
+    setDraft('');
+    setComposing(false);
   };
 
   const focusThread = (t: Thread): void => {
@@ -351,14 +488,23 @@ function ReviewPanel(): React.ReactElement {
     if (!body.trim()) return false;
     setBusy(true);
     try {
+      if (isTempId(t.id)) {
+        queueOp({ kind: 'comment', threadId: t.id, body, author: actingAuthor });
+        return true;
+      }
       await jfetch(`${API_BASE}/threads/${encodeURIComponent(t.id)}/comments`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ body, author }),
+        body: JSON.stringify({ body, author: actingAuthor }),
       });
       await refresh();
       return true;
     } catch (e) {
+      if (isNetworkError(e)) {
+        queueOp({ kind: 'comment', threadId: t.id, body, author: actingAuthor });
+        reportApiDown();
+        return true;
+      }
       setError(e instanceof Error ? e.message : String(e));
       return false; // caller keeps the draft — failed replies must not vanish
     } finally {
@@ -368,20 +514,29 @@ function ReviewPanel(): React.ReactElement {
 
   /** v0.6.3 generalized status setter (was toggleResolve) — reviewer actions:
    *  confirm (fixed→resolved), reject (fixed→rejected — DURABLE, v0.6.11/S7-A),
-   *  direct resolve, reopen, clear (rejected→open). */
+   *  direct resolve, reopen (from resolved or rejected). */
   const setStatus = async (t: Thread, status: Thread['status']): Promise<void> => {
     setBusy(true);
     try {
+      if (isTempId(t.id)) {
+        queueOp({ kind: 'status', threadId: t.id, status, author: actingAuthor });
+        return;
+      }
       // v0.6.11 (S7-A): PARTIAL patch for status flips — strictly safer than
       // the stale full-doc form (no comments/status race), and statusAuthor
       // is a control field (never stored). The server stamps resolvedAt.
       await jfetch(`${API_BASE}/threads/${encodeURIComponent(t.id)}`, {
         method: 'PATCH',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ status, statusAuthor: author }),
+        body: JSON.stringify({ status, statusAuthor: actingAuthor }),
       });
       await refresh();
     } catch (e) {
+      if (isNetworkError(e)) {
+        queueOp({ kind: 'status', threadId: t.id, status, author: actingAuthor });
+        reportApiDown();
+        return;
+      }
       setError(e instanceof Error ? e.message : String(e));
     } finally {
       setBusy(false);
@@ -391,6 +546,13 @@ function ReviewPanel(): React.ReactElement {
   /** v0.6.7 (F15): delete a thread — the destructive escape hatch for junk
    *  feedback. */
   const del = async (t: Thread): Promise<boolean> => {
+    if (isTempId(t.id)) {
+      // never sent: dropping it from the outbox is the whole delete
+      const q = loadOutbox();
+      const create = q.find((op) => op.kind === 'create' && op.threadId === t.id);
+      if (create) saveOutbox(discard(q, create.id));
+      return true;
+    }
     setBusy(true);
     try {
       await jfetch(`${API_BASE}/threads/${encodeURIComponent(t.id)}`, { method: 'DELETE' });
@@ -434,21 +596,25 @@ function ReviewPanel(): React.ReactElement {
     URL.revokeObjectURL(url);
   };
 
+  const inbox = scope === 'all';
+  const merged = view.threads;
   const ordered = useMemo(
-    () => (sortMode === 'recent'
-      ? [...threads].sort((a, b) =>
+    () => (sortMode === 'recent' && !inbox
+      ? [...merged].sort((a, b) =>
           // v0.6.14: updatedAt falls back to createdAt (a thread never touched
           // since pinning is "as recent as it was born"); both-missing → ''
           // which already sorts LAST in this DESC comparator (legacy threads
           // sink, they never masquerade as freshest).
           String(b.updatedAt ?? b.createdAt ?? '').localeCompare(String(a.updatedAt ?? a.createdAt ?? '')))
-      : stableSort(threads)),
-    [threads, sortMode],
+      : stableSort(merged)),
+    [merged, sortMode, inbox],
   );
   const shown = useMemo(
     () =>
       ordered.filter((t) =>
-        filter === 'all'
+        inbox
+          ? t.status !== 'resolved' && t.status !== 'rejected' // the inbox: open + ready to check, grouped by story
+          : filter === 'all'
           ? true
           : filter === 'open'
             ? t.status !== 'fixed' && t.status !== 'rejected' && t.status !== 'resolved' // v0.6.15 (55-c P3-4, the H-B-15 UI twin): unknown/legacy counts OPEN — the digest buckets do
@@ -458,16 +624,14 @@ function ReviewPanel(): React.ReactElement {
                 ? t.status === 'fixed'
                 : t.status === 'rejected',
       ),
-    [ordered, filter],
+    [ordered, filter, inbox],
   );
+  const unpinnedIds = useMemo(() => new Set(scope === 'story' ? uiState?.unanchoredIds ?? [] : []), [scope, uiState]);
   // v0.6.15 (55-c P3-4): unknown → open (the count twin of the filter above)
   const openCount = ordered.filter((t) => t.status !== 'fixed' && t.status !== 'rejected' && t.status !== 'resolved').length;
   const fixedCount = ordered.filter((t) => t.status === 'fixed').length;
   const rejectedCount = ordered.filter((t) => t.status === 'rejected').length;
-  // v0.6.11 (S7-B): unanchored threads (anchor unresolvable in the live DOM) —
-  // the drawer's dot was the only list-surface indicator. The preview
-  // computes it per CURRENT story, so only show it in story scope.
-  const uiUnanchored = scope === 'story' ? uiState?.unanchored ?? 0 : 0;
+  const banner = (color: string): React.CSSProperties => ({ margin: '6px 0', padding: '6px 8px', fontSize: 11, borderRadius: 6, background: `${color}22`, color, whiteSpace: 'pre-wrap' });
   const chip = (bg: string, color: string): React.CSSProperties => ({
     background: bg,
     color,
@@ -496,11 +660,22 @@ function ReviewPanel(): React.ReactElement {
           <button style={miniBtn(theme.colorSecondary, scope === 'story')} aria-pressed={scope === 'story'} onClick={() => setScope('story')}>
             This story
           </button>
-          <button style={miniBtn(theme.colorSecondary, scope === 'all')} aria-pressed={scope === 'all'} onClick={() => setScope('all')}>
-            All stories
+          <button style={miniBtn(theme.colorSecondary, inbox)} aria-pressed={inbox} onClick={() => setScope('all')} title="Open and ready-to-check notes across every story; click one to restore its view">
+            Inbox
           </button>
         </div>
-        <div style={{ display: 'flex', gap: 0, border: `1px solid ${theme.appBorderColor}`, borderRadius: 7, overflow: 'hidden' }}>
+        <button
+          style={{ ...miniBtn(theme.colorSecondary, false), border: `1px solid ${theme.appBorderColor}`, borderRadius: 7 }}
+          disabled={!storyId}
+          onClick={() => {
+            setScope('story');
+            setComposing((v) => !v);
+          }}
+          title="A note about the whole story, not one element"
+        >
+          + Note on story
+        </button>
+        <div style={{ display: inbox ? 'none' : 'flex', gap: 0, border: `1px solid ${theme.appBorderColor}`, borderRadius: 7, overflow: 'hidden' }}>
           <button style={miniBtn(theme.colorSecondary, filter === 'all')} aria-pressed={filter === 'all'} onClick={() => setFilter('all')} title="Show everything">
             all
           </button>
@@ -510,14 +685,14 @@ function ReviewPanel(): React.ReactElement {
           <button style={miniBtn(theme.colorSecondary, filter === 'active')} aria-pressed={filter === 'active'} onClick={() => setFilter('active')} title="Everything unresolved — open + to review + rejected (resolved excluded): the full outstanding-work view">
             active
           </button>
-          <button style={miniBtn(theme.colorSecondary, filter === 'review')} aria-pressed={filter === 'review'} onClick={() => setFilter('review')} title="Threads the agent marked fixed — awaiting your verification (the check-latest-batch view)">
-            to review
+          <button style={miniBtn(theme.colorSecondary, filter === 'review')} aria-pressed={filter === 'review'} onClick={() => setFilter('review')} title="Notes the agent marked fixed — awaiting your check">
+            ready to check
           </button>
           <button style={miniBtn(theme.colorSecondary, filter === 'rejected')} aria-pressed={filter === 'rejected'} onClick={() => setFilter('rejected')} title="Fixes you rejected — awaiting the agent's re-work (the verdict is durable)">
             rejected
           </button>
         </div>
-        <div style={{ display: 'flex', gap: 0, border: `1px solid ${theme.appBorderColor}`, borderRadius: 7, overflow: 'hidden' }}>
+        <div style={{ display: inbox ? 'none' : 'flex', gap: 0, border: `1px solid ${theme.appBorderColor}`, borderRadius: 7, overflow: 'hidden' }}>
           <button style={miniBtn(theme.colorSecondary, sortMode === 'story')} aria-pressed={sortMode === 'story'} onClick={() => changeSort('story')} title="Stable order: story title, then thread number — resolving never reorders the list">
             by story
           </button>
@@ -526,31 +701,84 @@ function ReviewPanel(): React.ReactElement {
           </button>
         </div>
         <span style={{ fontSize: 11, color: theme.textMutedColor }}>
-          {threads.length
-            ? `${openCount} open${fixedCount > 0 ? ` · ${fixedCount} to review` : ''}${rejectedCount > 0 ? ` · ${rejectedCount} rejected` : ''}${uiUnanchored > 0 ? ` · ${uiUnanchored} unanchored` : ''} / ${threads.length} threads`
-            : 'no threads'}
+          {merged.length
+            ? `${openCount} open${fixedCount > 0 ? ` · ${fixedCount} ready to check` : ''}${rejectedCount > 0 ? ` · ${rejectedCount} rejected` : ''}${unpinnedIds.size > 0 ? ` · ${unpinnedIds.size} unpinned` : ''} / ${merged.length} notes`
+            : 'no notes'}
         </span>
         <span style={{ flex: 1 }} />
         <input
-          style={{ padding: '3px 8px', fontSize: 11, borderRadius: 6, border: `1px solid ${theme.inputBorder || theme.appBorderColor}`, background: theme.inputBackground || 'transparent', color: theme.textColor, width: 110 }}
+          style={{ padding: '3px 8px', fontSize: 11, borderRadius: 6, border: `1px solid ${theme.input.border}`, background: theme.input.background, color: theme.input.color, width: 110 }}
           value={author}
           onChange={(e) => saveAuthor(e.target.value)}
           placeholder="your name"
-          title="Author name (shared with the preview composer)"
+          title="Your name on notes and replies (remembered in this browser)"
         />
       </div>
 
+      {conn.api === false && (
+        <div role="alert" style={banner(negativeColor)}>
+          <b>Offline</b> — the notes API is unreachable. New notes, replies and status changes are kept in this browser as <b>Unsent</b> and go out in order when it is back.
+          {outbox.length > 0 && ` (${outbox.length} queued)`}
+        </div>
+      )}
+      {conn.api !== false && !conn.channel && (
+        <div role="status" style={banner(theme.color.warning)}>
+          Live updates are disconnected (Storybook's server channel dropped); the list refreshes every few seconds. Reload the page to reconnect.
+        </div>
+      )}
+      {refused.length > 0 && (
+        <div style={banner(negativeColor)}>
+          The server refused {refused.length} queued change{refused.length === 1 ? '' : 's'}: {refused.join('; ')}{' '}
+          <MiniButton theme={theme} onClick={() => rejectedOps.set([])}>dismiss</MiniButton>
+        </div>
+      )}
+
       {error && (
-        <div style={{ margin: '6px 0', padding: '5px 8px', fontSize: 11, borderRadius: 6, background: `${negativeColor}22`, color: negativeColor, whiteSpace: 'pre-wrap' }}>
+        <div style={banner(negativeColor)}>
           {error}
         </div>
       )}
-      {/* v0.6.9 (user directive "not block my actual view"): the down state
-          moved OFF the canvas (the old 📌 badge is gone) — the panel is where
-          the state + fix live now. */}
-      {probeResult === 'down' && (
-        <div style={{ margin: '6px 0', padding: '6px 8px', fontSize: 11, borderRadius: 6, background: `${negativeColor}22`, color: negativeColor, whiteSpace: 'pre-wrap' }}>
-          Notes API unreachable — pinning is paused. Notes need <b>storybook dev</b> (the API lives on the dev server).
+      {composing && storyId && (
+        <div style={{ margin: '6px 0', padding: 8, borderRadius: 7, border: `1px solid ${theme.color.secondary}`, display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <div style={{ fontSize: 11, color: theme.textMutedColor }}>
+            Note on the whole story · {(() => {
+              const c = contextFor(storyId);
+              return c ? [c.theme && `theme ${c.theme}`, c.viewport && `${c.viewport.width}×${c.viewport.height}`, compactArgs(c.args)].filter(Boolean).join(' · ') || 'default view' : 'context not reported yet';
+            })()}
+          </div>
+          {!author.trim() && (
+            <input
+              style={{ padding: '3px 8px', fontSize: 12, borderRadius: 6, border: `1px solid ${theme.input.border}`, background: theme.input.background, color: theme.input.color }}
+              placeholder="Your name (asked once, remembered here)"
+              value={draftName}
+              maxLength={80}
+              onChange={(e) => setDraftName(e.target.value)}
+            />
+          )}
+          <textarea
+            autoFocus
+            rows={3}
+            style={{ padding: '5px 8px', fontSize: 12, borderRadius: 6, border: `1px solid ${theme.input.border}`, background: theme.input.background, color: theme.input.color, fontFamily: 'inherit', resize: 'vertical' }}
+            placeholder="What's wrong with this story? (⌘/Ctrl+Enter to save)"
+            value={draft}
+            maxLength={MAX_BODY_CHARS}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) void submitStoryNote();
+              if (e.key === 'Escape') setComposing(false);
+            }}
+          />
+          <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
+            <MiniButton theme={theme} onClick={() => setComposing(false)}>cancel</MiniButton>
+            <button
+              style={{ padding: '2px 8px', fontSize: 10.5, fontWeight: 600, borderRadius: 6, border: `1px solid ${theme.color.secondary}`, background: theme.color.secondary, color: theme.color.lightest, cursor: 'pointer', opacity: canSaveNote ? 1 : 0.5 }}
+              disabled={!canSaveNote}
+              title={author.trim() || draftName.trim() ? undefined : 'Enter your name first'}
+              onClick={() => void submitStoryNote()}
+            >
+              {busy ? 'saving…' : 'save note'}
+            </button>
+          </div>
         </div>
       )}
       {notice && (
@@ -562,7 +790,7 @@ function ReviewPanel(): React.ReactElement {
       {/* thread list */}
       {shown.length === 0 && (
         <div style={{ padding: '12px 4px', fontSize: 12, color: theme.textMutedColor }}>
-          {threads.length === 0
+          {merged.length === 0
             ? scope === 'story'
               ? hotkeysOnMap
                 ? <>No threads for this story. Press <b>{hotkeyLabel(hkMap.pin, DEFAULT_HOTKEYS.pin)}</b> in the canvas and click an element — or <b>{hotkeyLabel(hkMap.region, DEFAULT_HOTKEYS.region)}</b> to drag a region. Everything saves automatically to the dev-server store.</>
@@ -570,6 +798,8 @@ function ReviewPanel(): React.ReactElement {
               : hotkeysOnMap
                 ? <>No threads yet. Press <b>{hotkeyLabel(hkMap.pin, DEFAULT_HOTKEYS.pin)}</b> in the canvas and click an element.</>
                 : <>No threads yet. Use the toolbar Pin button, then click an element in the canvas.</>
+            : inbox
+              ? <>Inbox empty: no open or ready-to-check notes on any story.</>
             : filter === 'open'
               ? <>Nothing open — everything is fixed (awaiting review), rejected (awaiting re-work) or resolved. Switch the filter to “to review”, “rejected” or “all”.</>
               : filter === 'active'
@@ -585,39 +815,48 @@ function ReviewPanel(): React.ReactElement {
                      * threads.length > 0 cannot hold. Removed. */ null}
         </div>
       )}
-      {shown.map((t) => {
+      {shown.map((t, i) => {
         const active = t.id === activeThread;
+        const unsent = view.unsent.has(t.id);
+        const color = statusColor(theme, t.status);
+        const groupHead = inbox && (i === 0 || shown[i - 1].storyId !== t.storyId);
         return (
+          <React.Fragment key={t.id}>
+          {groupHead && (
+            <div style={{ marginTop: i === 0 ? 6 : 12, fontSize: 11, fontWeight: 700, color: theme.textMutedColor }}>
+              {[t.story.title, t.story.name].filter(Boolean).join(' › ') || t.storyId}
+            </div>
+          )}
           <div
-            key={t.id}
             style={{
               padding: '6px 6px 6px 8px',
               margin: '5px 0',
               borderRadius: 7,
-              border: `1px solid ${active ? theme.colorSecondary : theme.appBorderColor}`,
-              background: active ? `${theme.colorSecondary}11` : 'transparent',
+              border: `1px ${unsent ? 'dashed' : 'solid'} ${active ? theme.color.secondary : theme.appBorderColor}`,
+              background: active ? `${theme.color.secondary}11` : 'transparent',
               cursor: 'pointer',
               opacity: t.status === 'resolved' ? 0.75 : 1,
             }}
-            onClick={() => focusThread(t)}
+            onClick={() => (inbox ? restoreView(t) : t.pinned === false || !t.target ? setActiveThread(t.id) : focusThread(t))}
+            title={inbox ? 'Restore this note’s view (story, theme, args)' : undefined}
           >
-            <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+            <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
               <span
-                style={chip(
-                  t.status === 'open' ? '#f59e0b22' : t.status === 'fixed' ? '#2563eb22' : t.status === 'rejected' ? '#dc262622' : '#16a34a22',
-                  t.status === 'open' ? '#b45309' : t.status === 'fixed' ? '#1d4ed8' : t.status === 'rejected' ? '#b91c1c' : '#15803d',
-                )}
+                style={chip(`${color}22`, color)}
                 title={
                   t.status === 'fixed'
-                    ? 'addressed by the agent — awaiting your verification'
+                    ? 'addressed by the agent — ready for you to check'
                     : t.status === 'rejected'
-                      ? 'you rejected the fix — re-work expected (durable verdict)'
-                      : t.status
+                      ? 'you rejected the fix — re-work expected'
+                      : STATUS_LABEL[t.status] ?? t.status
                 }
               >
-                #{t.number} {t.status === 'open' ? 'open' : t.status === 'fixed' ? 'fixed' : t.status === 'rejected' ? 'rejected' : 'resolved'}
+                {t.number ? `#${t.number} ` : ''}{STATUS_LABEL[t.status] ?? 'open'}
               </span>
-              {t.component?.name && <span style={chip(`${theme.colorSecondary}18`, theme.colorSecondary)}>{t.component.name}</span>}
+              {unsent && <span style={chip(`${theme.color.warning}22`, theme.color.warning)} title="Saved in this browser; sends when the API is reachable">Unsent</span>}
+              {(t.pinned === false || !t.target) && <span style={chip(`${theme.color.secondary}18`, theme.color.secondary)} title="A note on the whole story, not one element">Whole story</span>}
+              {unpinnedIds.has(t.id) && <span style={chip(`${theme.textMutedColor}22`, theme.textMutedColor)} title="Its element is not in the story right now; the note stays on the story">Unpinned</span>}
+              {t.component?.name && <span style={chip(`${theme.color.secondary}18`, theme.color.secondary)}>{t.component.name}</span>}
               {t.transient && (
                 <span
                   style={chip('#0c4a6e18', '#0369a1')}
@@ -655,7 +894,18 @@ function ReviewPanel(): React.ReactElement {
                   <EyeIcon width={10} height={10} /> view
                 </button>
               )}
-              {scope === 'all' && t.story.name && <span style={chip('#64748b18', theme.textMutedColor)}>{t.story.name}</span>}
+              {!inbox && (
+                <button
+                  title="Restore view: reopen this story with the note's theme and args"
+                  style={{ ...chip(`${theme.color.secondary}18`, theme.color.secondary), fontFamily: 'inherit', cursor: 'pointer' }}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    restoreView(t);
+                  }}
+                >
+                  ↺ restore view
+                </button>
+              )}
               <span style={{ flex: 1 }} />
               {/* v0.6.14 (sweep 53-d P2-1): in latest mode the row's date is
                   the LAST TOUCH (relative — the sort key made visible); the
@@ -678,17 +928,26 @@ function ReviewPanel(): React.ReactElement {
             <div style={{ fontSize: 12, marginTop: 3, color: sortMode === 'recent' && lastActivity(t) ? theme.textMutedColor : theme.textColor, textDecoration: t.status === 'resolved' ? 'line-through' : 'none' }}>
               {t.comments[0]?.body?.split('\n')[0]?.slice(0, 140) ?? '(no text)'}
             </div>
+            <ContextLine thread={t} meta={metaInfo} theme={theme} />
             {t.component?.source && (
               <div style={{ fontSize: 10.5, color: theme.textMutedColor, fontFamily: theme.fontMonospace, marginTop: 2 }}>
                 {t.component.source.file}
                 {t.component.source.line ? `:${t.component.source.line}` : ''}
               </div>
             )}
-            {t.comments.length > 1 && (
-              <div style={{ fontSize: 10.5, color: theme.textMutedColor, marginTop: 2 }}>+{t.comments.length - 1} replies</div>
-            )}
+            {active
+              ? t.comments.slice(1).map((c) => (
+                  <div key={c.id} style={{ fontSize: 11.5, marginTop: 3, paddingLeft: 8, borderLeft: `2px solid ${theme.appBorderColor}` }}>
+                    <b>{c.author}</b> <span style={{ fontSize: 10, color: theme.textMutedColor }}>{ago(c.createdAt)}</span>
+                    <div style={{ whiteSpace: 'pre-wrap' }}>{c.body}</div>
+                  </div>
+                ))
+              : t.comments.length > 1 && (
+                  <div style={{ fontSize: 10.5, color: theme.textMutedColor, marginTop: 2 }}>+{t.comments.length - 1} replies</div>
+                )}
             <ThreadActions thread={t} busy={busy} onReply={reply} onSetStatus={setStatus} onDelete={del} active={active} />
           </div>
+          </React.Fragment>
         );
       })}
 
@@ -800,9 +1059,9 @@ function ThreadActions(props: {
             style={{ padding: '3px 9px', fontSize: 11, fontWeight: 600, cursor: props.busy ? 'default' : 'pointer', borderRadius: 6, border: '1px solid #fecaca', background: 'transparent', color: '#b91c1c', display: 'inline-flex', gap: 4, alignItems: 'center' }}
             disabled={props.busy}
             onClick={() => props.onSetStatus(props.thread, 'open')}
-            title="Clear the rejection — back to plain open (the verdict is erased)"
+            title="Reopen — clears the rejection, back to open"
           >
-            ↩ clear
+            reopen
           </button>
         </>
       )}
@@ -1032,6 +1291,19 @@ function CommunicadoTool(): React.ReactElement {
           () => emit('freeze'),
         )}
       <button
+        key="communicado-story-note"
+        title="Note on story — a note about the whole story, not one element"
+        aria-label="Note on story"
+        style={{ background: 'transparent', border: 'none', padding: 4, display: 'inline-flex', alignItems: 'center', cursor: 'pointer', ...armed(false) }}
+        onClick={() => {
+          composeRequest.set(composeRequest.get() + 1);
+          storybookApi.setSelectedPanel(PANEL_ID);
+          storybookApi.togglePanel(true);
+        }}
+      >
+        <CommentIcon width={14} height={14} />
+      </button>
+      <button
         key="communicado-threads"
         title={
           apiDown
@@ -1102,6 +1374,13 @@ addons.register(ADDON_ID, (api: Parameters<typeof toggleThreadsPanel>[0] & { get
   void addons.ready().then((ch: { on: (ev: string, fn: () => void) => void }) => {
     ch.on(TOGGLE_THREADS_PANEL, () => toggleThreadsPanel(api));
   });
+  startMonitor();
+  installSidebarBadges();
+  // `?communicado=<id>` (Restore view, shared links): open the panel on it
+  if (pendingSelect.get()) {
+    api.setSelectedPanel(PANEL_ID);
+    api.togglePanel(true);
+  }
   addons.add(PANEL_ID, {
     type: types.PANEL,
     title: 'Notes',
