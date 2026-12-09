@@ -10,6 +10,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import { CURRENT_STORY_WAS_SET, DOCS_RENDERED } from 'storybook/internal/core-events';
 import type { Hotkeys } from '../shared/hotkeys';
 import { CommunicadoLayer } from './layer';
+import { THEME_STATE, type ThemeState } from '../shared/events';
+import { setThemeBase } from './dom';
 import { trackDocsContext, trackStoryContext } from './context';
 import { addons } from 'storybook/preview-api';
 
@@ -74,6 +76,7 @@ function mountDocsLayer(docsId: string): void {
 }
 
 void addons.ready().then((ch) => {
+  ch.on(THEME_STATE, (t: ThemeState) => t?.base && setThemeBase(t.base));
   ch.on(DOCS_RENDERED, (docsId: string) => mountDocsLayer(docsId));
   ch.on(CURRENT_STORY_WAS_SET, (sel: { viewMode?: string }) => {
     if (sel?.viewMode !== 'docs') unmountDocsLayer();

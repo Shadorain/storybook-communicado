@@ -2,13 +2,12 @@
 
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { elementSummary } from '../shared/describe';
-import { AUTHOR_KEY } from '../shared/events';
 import { DEFAULT_HOTKEYS, hotkeyLabel, type Hotkeys } from '../shared/hotkeys';
 import { uploadAttachment } from '../shared/api';
 import { isNetworkError } from '../shared/outbox';
 import { ATTACHMENT_MIMES, MAX_ATTACHMENT_BYTES, MAX_BODY_CHARS, type AttachmentInfo, type Comment, type ComponentRef, type TargetContext, type Thread } from '../shared/types';
 import { Attachments, Byline, Markdown, StatusDot } from './content';
-import { clamp, newestFirstPref, saveAuthor, saveNewestFirst, storedAuthor } from './dom';
+import { clamp, newestFirstPref, saveNewestFirst, storedAuthor } from './dom';
 import type { PinThread } from './pins';
 
 /** Keeps a fixed card inside the iframe viewport using its measured size. */
@@ -117,21 +116,11 @@ export function ComposerCard(props: {
   onDraftChange: (body: string) => void;
 }): React.ReactElement {
   const [body, setBody] = useState('');
-  // shared with the manager's note forms; a name typed there while this is open applies here too
-  const [askName, setAskName] = useState(() => !storedAuthor());
-  const [authorName, setAuthorName] = useState('');
-  useEffect(() => {
-    const onStorage = (e: StorageEvent): void => {
-      if (e.key === AUTHOR_KEY && e.newValue?.trim() && !authorName.trim()) setAskName(false);
-    };
-    window.addEventListener('storage', onStorage);
-    return () => window.removeEventListener('storage', onStorage);
-  }, [authorName]);
   const [discardArmed, setDiscardArmed] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
   const files = useAttachments(setLocalError);
   const { ref, style } = useClampedPosition(props.x, props.y);
-  const canSubmit = !!body.trim() && body.length <= MAX_BODY_CHARS && !props.busy && !files.uploading && (!askName || !!authorName.trim());
+  const canSubmit = !!body.trim() && body.length <= MAX_BODY_CHARS && !props.busy && !files.uploading;
   const submit = (): void => props.onSubmit(body, files.ids);
   const componentName = prettyName(props.component?.name);
   const error = localError ?? props.error;
@@ -162,20 +151,6 @@ export function ComposerCard(props: {
         </div>
       )}
       <div style={{ padding: '8px 12px' }}>
-        {askName && (
-          <input
-            className="communicado-input"
-            style={{ marginBottom: 8 }}
-            placeholder="Your name (asked once, remembered here)"
-            aria-label="Your name"
-            value={authorName}
-            maxLength={80}
-            onChange={(e) => {
-              setAuthorName(e.target.value);
-              saveAuthor(e.target.value.trim());
-            }}
-          />
-        )}
         <textarea
           className="communicado-textarea"
           autoFocus

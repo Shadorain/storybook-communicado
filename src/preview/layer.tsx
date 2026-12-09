@@ -12,6 +12,10 @@ import {
   TOGGLE_THREADS_PANEL,
   UI_COMMAND,
   UI_STATE,
+  AUTHOR_SET,
+  REQUEST_AUTHOR,
+  type AuthorRequest,
+  type AuthorSet,
   PINS_STATE,
   type PinsMode,
   type PinsState,
@@ -23,7 +27,7 @@ import type { ComponentRef, DomSnapshot, ThreadInput } from '../shared/types';
 import { resolveAnchor } from './anchor';
 import { ComposerCard, FirstRunHint, HelpCard, ThreadCard } from './cards';
 import { currentContext } from './context';
-import { channel, dismissFirstRunHint, embeddedStoryId, emit, firstRunHintSeen, getAuthor, prefersDark, savePinsMode, storedPinsMode, inertOutside, liftInert, reviewRoot, uid } from './dom';
+import { channel, dismissFirstRunHint, embeddedStoryId, emit, currentTheme, firstRunHintSeen, getAuthor, onThemeChange, storedAuthor, savePinsMode, storedPinsMode, inertOutside, liftInert, reviewRoot, uid } from './dom';
 import { correctSource, inspectComponent } from './fiber';
 import { useFrozenView } from './frozen';
 import { GreyedGate } from './hittest';
@@ -136,6 +140,40 @@ export function CommunicadoLayer({ storyId, title, name, hotkeys, frozenView = t
   const gate = useMemo(() => new GreyedGate(), []);
 
   useEffect(injectOverlayCss, []);
+
+  const [theme, setTheme] = useState(currentTheme);
+  useEffect(() => onThemeChange(() => setTheme(currentTheme())), []);
+
+  /* ---- name gate: the manager asks for a name; the action resumes once it is set ---- */
+  const authorWaits = useRef(new Map<string, (ok: boolean) => void>());
+  useEffect(() => {
+    const ch = channel();
+    const onSet = (p: AuthorSet): void => {
+      const id = p?.requestId;
+      const done = id ? authorWaits.current.get(id) : undefined;
+      if (!id || !done) return;
+      authorWaits.current.delete(id);
+      done(!!p.name);
+    };
+    ch.on(AUTHOR_SET, onSet);
+    const waits = authorWaits.current;
+    return () => {
+      ch.removeListener(AUTHOR_SET, onSet);
+      waits.forEach((done) => done(false));
+      waits.clear();
+    };
+  }, []);
+  /** Resolves true once a name is stored; false when the reviewer cancelled. */
+  const ensureAuthor = useCallback((): Promise<boolean> => {
+    if (storedAuthor()) return Promise.resolve(true);
+    const requestId = uid('ask');
+    return new Promise((resolve) => {
+      authorWaits.current.set(requestId, resolve);
+      emit(REQUEST_AUTHOR, { requestId } satisfies AuthorRequest);
+    });
+  }, []);
+  const gated = <A extends unknown[], R>(fn: (...args: A) => Promise<R>, cancelled: R) =>
+    async (...args: A): Promise<R> => ((await ensureAuthor()) ? fn(...args) : cancelled);
 
   /* ---- pick mode ---- */
   const pick = usePickMode({
@@ -317,6 +355,15 @@ export function CommunicadoLayer({ storyId, title, name, hotkeys, frozenView = t
     setComposer(null);
   }, [showHint]);
 
+  /** Canvas hotkeys arm through the name gate; the manager gates its own buttons. */
+  const armGated = useCallback(
+    (m: 'pin' | 'region') => {
+      if (pick.mode === m) return armPick(m);
+      void ensureAuthor().then((ok) => ok && armPick(m));
+    },
+    [pick.mode, armPick, ensureAuthor],
+  );
+
   const escape = useCallback(() => {
     if (pick.mode !== 'idle') {
       repinning.current = null;
@@ -370,8 +417,8 @@ export function CommunicadoLayer({ storyId, title, name, hotkeys, frozenView = t
       if (e.key === 'Escape') return escape();
       if (hotkeys === false) return;
       if (hotkeyMatches(e, keys.help)) setHelpOpen((h) => !h);
-      else if (altMatches(e, keys.pin)) armPick('pin');
-      else if (altMatches(e, keys.region)) armPick('region');
+      else if (altMatches(e, keys.pin)) armGated('pin');
+      else if (altMatches(e, keys.region)) armGated('region');
       else if (altMatches(e, keys.layer)) setVisible((v) => !v);
       else if (altMatches(e, keys.drawer)) !e.repeat && emit(TOGGLE_THREADS_PANEL);
       else if (altMatches(e, keys.freeze)) toggleFreeze();
@@ -426,7 +473,7 @@ export function CommunicadoLayer({ storyId, title, name, hotkeys, frozenView = t
   /* ---- create ---- */
   const submitThread = useCallback(
     async (body: string, attachments: string[]) => {
-      if (!composer) return;
+      if (!composer || !(await ensureAuthor())) return;
       const m = mountRef.current;
       const frozenPin = !!m && frozenRef.current?.kind === 'freeze';
       const el = composer.target.kind === 'pin' ? composer.element : null;
@@ -457,7 +504,7 @@ export function CommunicadoLayer({ storyId, title, name, hotkeys, frozenView = t
         data.setError(e instanceof Error ? e.message : String(e));
       }
     },
-    [composer, storyId, title, name, docs, liveRoot, data, showHint, frozenRef],
+    [composer, storyId, title, name, docs, liveRoot, data, showHint, frozenRef, ensureAuthor],
   );
 
   /* ---- render ---- */
@@ -479,7 +526,7 @@ export function CommunicadoLayer({ storyId, title, name, hotkeys, frozenView = t
   const { hoverBox, dragRect } = pick;
 
   return (
-    <div data-communicado-overlay="1" className={`communicado-root${prefersDark(liveRoot()) ? ' is-dark' : ''}`}>
+    <div data-communicado-overlay="1" className={`communicado-root${theme === 'dark' ? ' is-dark' : ''}`}>
       {visible && <PinMarkers views={views} activeId={activeThread} onOpen={openThread} />}
       {hintEl}
       {hoverBox && <div className="communicado-hover-box" style={{ left: hoverBox.x, top: hoverBox.y, width: hoverBox.w, height: hoverBox.h }} />}
@@ -515,10 +562,10 @@ export function CommunicadoLayer({ storyId, title, name, hotkeys, frozenView = t
           near={activeView?.at ?? null}
           busy={data.busy}
           error={data.error}
-          onReply={data.reply}
-          onReject={data.reject}
-          onEdit={data.editBody}
-          onSetStatus={data.setStatus}
+          onReply={gated(data.reply, false)}
+          onReject={gated(data.reject, false)}
+          onEdit={gated(data.editBody, false)}
+          onSetStatus={gated(data.setStatus, undefined)}
           onClose={() => setActiveThread(null)}
         />
       )}

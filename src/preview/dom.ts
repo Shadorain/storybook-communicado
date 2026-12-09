@@ -52,7 +52,6 @@ const PINS_MODE_KEY = 'communicado:pinsMode';
 /** The stored author, or '' when the reviewer has not named themselves yet. */
 export const storedAuthor = (): string => readPref(AUTHOR_KEY)?.trim() ?? '';
 export const getAuthor = (): string => storedAuthor() || 'reviewer';
-export const saveAuthor = (name: string): void => writePref(AUTHOR_KEY, name);
 
 export const newestFirstPref = (): boolean => readPref(COMMENT_ORDER_KEY) !== 'oldest';
 export const saveNewestFirst = (v: boolean): void => writePref(COMMENT_ORDER_KEY, v ? 'newest' : 'oldest');
@@ -68,16 +67,24 @@ export const dismissFirstRunHint = (): void => writePref(HINT_SEEN_KEY, '1');
 
 /* --------------------------------- DOM ----------------------------------- */
 
-/** Dark when the first opaque background behind `el` is dark (docs pages, themed stories); otherwise the OS preference. */
-export function prefersDark(el: Element): boolean {
-  for (let n: Element | null = el; n; n = n.parentElement) {
-    const m = /rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)/.exec(getComputedStyle(n).backgroundColor);
-    if (m && (m[4] === undefined || Number(m[4]) > 0.5)) {
-      const [r, g, b] = [m[1], m[2], m[3]].map(Number);
-      return 0.2126 * r + 0.7152 * g + 0.0722 * b < 128;
-    }
-  }
-  return window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false;
+export type ThemeBase = 'light' | 'dark';
+
+/** The manager's theme, sent over THEME; the OS preference until it arrives. Module-level because it outlives each story's layer. */
+let themeBase: ThemeBase | null = null;
+const themeListeners = new Set<() => void>();
+
+export function setThemeBase(base: ThemeBase): void {
+  themeBase = base;
+  themeListeners.forEach((l) => l());
+}
+
+export function currentTheme(): ThemeBase {
+  return themeBase ?? (window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+}
+
+export function onThemeChange(l: () => void): () => void {
+  themeListeners.add(l);
+  return () => themeListeners.delete(l);
 }
 
 /** The element notes anchor to: the story canvas, or the docs page. */
