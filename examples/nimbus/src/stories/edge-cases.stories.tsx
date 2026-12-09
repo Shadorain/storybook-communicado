@@ -24,7 +24,7 @@ const btn: React.CSSProperties = {
   font: '600 13px system-ui',
 };
 
-/** Recall neutralizes frames: the sandboxed srcdoc frame renders without running its script; embed/object become placeholders. Freeze keeps all three live. */
+/** Recall drops all three frames (the snapshot sanitizer removes iframe, embed and object). Freeze keeps them live. */
 export const FramesStory: Story = {
   name: 'Frames — srcdoc + embed + object',
   render: () => (
@@ -113,7 +113,7 @@ export const PortalCollisionStory: Story = {
 };
 
 /** Remapped hotkeys in the spaced spelling: labels read ⌥K and the chord fires. */
-function RemapKit() {
+function RemapHotkeys() {
   const [note, setNote] = useState(true);
   return (
     <div style={wrap}>
@@ -140,7 +140,7 @@ const REMAP_PARAMS = { communicado: { hotkeys: { pin: 'alt + k', region: 'alt+g'
 
 export const RemapStory: Story = {
   name: 'Remapped Hotkeys',
-  render: () => <RemapKit />,
+  render: () => <RemapHotkeys />,
   parameters: REMAP_PARAMS,
 };
 
@@ -212,7 +212,7 @@ export const NoHotkeysStory: Story = {
 };
 
 const meta = {
-  title: 'Nimbus/E2E Gates',
+  title: 'Nimbus/Edge Cases',
   parameters: { layout: 'fullscreen' },
 } satisfies Meta;
 

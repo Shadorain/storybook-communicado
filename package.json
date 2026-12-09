@@ -19,8 +19,7 @@
   "files": [
     "preset.js",
     "bin",
-    "dist",
-    "AGENTS.md"
+    "dist"
   ],
   "engines": {
     "node": ">=22.13"

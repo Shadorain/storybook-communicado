@@ -1,5 +1,5 @@
 /**
- * storybook-communicado — anchor engine.
+ * Anchor engine.
  *
  * Capture a multi-signal anchor for a DOM element and re-resolve it after UI
  * changes. Resolution order (trust-but-verify):
@@ -12,8 +12,7 @@
 
 import { finder } from '@medv/finder';
 import type { AnchorSelector, BBox, ElementFingerprint, TargetContext, TextQuote } from '../shared/types';
-
-export const OVERLAY_ATTR = 'data-communicado-overlay';
+import { inOverlay } from './hittest';
 
 const FINGERPRINT_ATTRS = [
   'aria-label',
@@ -32,16 +31,16 @@ const WIDTH_TOLERANCE = 2;
 
 /* ---------------------------------- text utils --------------------------------- */
 
-export function normalizeText(s: string): string {
+function normalizeText(s: string): string {
   return s.replace(/\s+/g, ' ').trim().toLowerCase();
 }
 
-export function clip(s: string, max: number): string {
+function clip(s: string, max: number): string {
   const t = s.trim();
   return t.length <= max ? t : `${t.slice(0, max - 1)}…`;
 }
 
-export function tokenJaccard(a: string, b: string): number {
+function tokenJaccard(a: string, b: string): number {
   const ta = new Set(normalizeText(a).split(' ').filter(Boolean));
   const tb = new Set(normalizeText(b).split(' ').filter(Boolean));
   if (ta.size === 0 && tb.size === 0) return 1;
@@ -64,12 +63,7 @@ export function iou(a: BBox, b: BBox): number {
 /* ---------------------------------- dom helpers -------------------------------- */
 
 function isSkippable(node: Node): boolean {
-  if (!(node instanceof HTMLElement)) return false;
-  return (
-    node.hasAttribute(OVERLAY_ATTR) ||
-    node.closest(`[${OVERLAY_ATTR}]`) != null ||
-    ['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE'].includes(node.tagName)
-  );
+  return node instanceof HTMLElement && (inOverlay(node) || ['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE'].includes(node.tagName));
 }
 
 function collectTextNodes(root: HTMLElement): Text[] {
@@ -91,7 +85,7 @@ function collectTextNodes(root: HTMLElement): Text[] {
   return out;
 }
 
-export function bboxOf(el: HTMLElement, root: HTMLElement): BBox {
+function bboxOf(el: HTMLElement, root: HTMLElement): BBox {
   const r = el.getBoundingClientRect();
   const rr = root.getBoundingClientRect();
   return {
@@ -107,7 +101,7 @@ function rootWidth(root: HTMLElement): number {
 }
 
 /** Robust CSS path via @medv/finder, canvas-rooted; unstable ids excluded. */
-export function cssPath(el: HTMLElement, root: HTMLElement): string | undefined {
+function cssPath(el: HTMLElement, root: HTMLElement): string | undefined {
   try {
     return finder(el, {
       root,
@@ -287,11 +281,9 @@ export interface AnchorLike {
 export interface AnchorResolution {
   element: HTMLElement | null;
   status: 'resolved' | 'approx' | 'unanchored';
-  strategy: 'css' | 'text' | 'attr' | 'none';
 }
 
 function attrsMatch(cand: HTMLElement, fp: ElementFingerprint): boolean {
-  // Legacy fingerprints carry no attrs key.
   if (!fp.attrs?.length) return false;
   return fp.attrs.some(({ name, value }) => cand.getAttribute(name) === value);
 }
@@ -311,10 +303,6 @@ function scoreCandidate(cand: HTMLElement, ann: AnchorLike, root: HTMLElement): 
   return true;
 }
 
-function withinOverlay(el: Element): boolean {
-  return el.closest(`[${OVERLAY_ATTR}]`) != null;
-}
-
 /** textQuote acceptance gate: at the same capture width the bbox must agree
  *  (IoU ≥ threshold), else a colliding text match (e.g. portal labels) steals the pin. */
 export function textQuoteGate(bboxNow: BBox, bboxThen: BBox, widthNow: number, widthThen: number): boolean {
@@ -322,9 +310,9 @@ export function textQuoteGate(bboxNow: BBox, bboxThen: BBox, widthNow: number, w
   return iou(bboxNow, bboxThen) >= IOU_THRESHOLD;
 }
 
-/** Neighbor-rung own-text check; recorded `ownText` undefined (legacy/textless) always passes. */
+/** Neighbor-rung own-text check; an anchor without recorded `ownText` always passes. */
 export function fingerprintOwnTextOk(candidateText: string | null, recordedOwnText: string | undefined): boolean {
-  if (recordedOwnText === undefined) return true; // legacy/textless — no signal
+  if (recordedOwnText === undefined) return true;
   return clip(normalizeText(candidateText ?? ''), 60) === recordedOwnText;
 }
 
@@ -365,27 +353,26 @@ function findByTextQuote(ann: AnchorLike, root: HTMLElement): HTMLElement | null
   }
 
   let el: HTMLElement | null = chosen.parentElement;
-  if (!el || withinOverlay(el)) return null;
+  if (!el || inOverlay(el)) return null;
   const wantTag = ann.fingerprint?.tag ?? ann.context.tag;
   let hops = 0;
   while (el && el !== root && el.tagName.toLowerCase() !== wantTag && hops < 3) {
     el = el.parentElement;
     hops++;
   }
-  if (!el || el === root || withinOverlay(el)) return null;
+  if (!el || el === root || inOverlay(el)) return null;
   return el;
 }
 
 function findByFingerprint(ann: AnchorLike, root: HTMLElement): HTMLElement | null {
   const fp = ann.fingerprint;
-  // Legacy fingerprints carry no attrs key.
   if (!fp?.attrs?.length) return null;
   for (const { name, value } of fp.attrs) {
     if (name === 'name' || name === 'type' || name === 'href' || name === 'src') continue;
     try {
       const hits = root.querySelectorAll<HTMLElement>(`[${name}="${CSS.escape(value)}"]`);
       for (const hit of hits) {
-        if (withinOverlay(hit)) continue;
+        if (inOverlay(hit)) continue;
         if (hit.tagName.toLowerCase() === fp.tag) return hit;
       }
     } catch {
@@ -397,7 +384,7 @@ function findByFingerprint(ann: AnchorLike, root: HTMLElement): HTMLElement | nu
     for (const t of collectTextNodes(root)) {
       if (normalizeText(t.data).includes(needle.slice(0, 24))) {
         const parent = t.parentElement;
-        if (!parent || withinOverlay(parent)) continue;
+        if (!parent || inOverlay(parent)) continue;
         let el: HTMLElement | null = parent;
         let hops = 0;
         while (el && el !== root && el.tagName.toLowerCase() !== fp.tag && hops < 3) {
@@ -405,7 +392,7 @@ function findByFingerprint(ann: AnchorLike, root: HTMLElement): HTMLElement | nu
           hops++;
         }
         // Must land on the recorded tag, not a hops-exhausted ancestor.
-        if (!el || el === root || el.tagName.toLowerCase() !== fp.tag || withinOverlay(el)) continue;
+        if (!el || el === root || el.tagName.toLowerCase() !== fp.tag || inOverlay(el)) continue;
         // Deleting a list row shifts the next row into the recorded bbox; identifying attrs reject it.
         const idAttr = fp.attrs.find((a) => a.name === 'id' || a.name === 'data-testid');
         if (idAttr && el.getAttribute(idAttr.name) !== idAttr.value) continue;
@@ -426,8 +413,8 @@ export function resolveAnchor(ann: AnchorLike, root: HTMLElement): AnchorResolut
   if (ann.selector.cssSelector) {
     try {
       const cand = root.querySelector<HTMLElement>(ann.selector.cssSelector);
-      if (cand && !withinOverlay(cand) && scoreCandidate(cand, ann, root)) {
-        return { element: cand, status: 'resolved', strategy: 'css' };
+      if (cand && !inOverlay(cand) && scoreCandidate(cand, ann, root)) {
+        return { element: cand, status: 'resolved' };
       }
     } catch {
       /* fall through */
@@ -437,9 +424,9 @@ export function resolveAnchor(ann: AnchorLike, root: HTMLElement): AnchorResolut
   // secondary pass (frozen container) take over.
   const byText = findByTextQuote(ann, root);
   if (byText && textQuoteGate(bboxOf(byText, root), ann.bbox, rootWidth(root), ann.captureViewportWidth)) {
-    return { element: byText, status: 'approx', strategy: 'text' };
+    return { element: byText, status: 'approx' };
   }
   const byAttr = findByFingerprint(ann, root);
-  if (byAttr) return { element: byAttr, status: 'approx', strategy: 'attr' };
-  return { element: null, status: 'unanchored', strategy: 'none' };
+  if (byAttr) return { element: byAttr, status: 'approx' };
+  return { element: null, status: 'unanchored' };
 }

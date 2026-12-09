@@ -3,8 +3,4 @@ node_modules/
 .DS_Store
 *.tgz
 # dist/ is tracked: installs from a git ref need no build step.
-examples/nimbus/node_modules/
-examples/nimbus/dist-storybook/
-examples/nimbus/.storybook/communicado/
-examples/nimbus/*.log
 test/.build/

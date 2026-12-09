@@ -1,5 +1,6 @@
 import {
   API_BASE,
+  AUTHOR_KEY,
   CONTEXT_STATE,
   DEFAULT_HOTKEYS,
   FOCUS_THREAD,
@@ -12,6 +13,9 @@ import {
   TOGGLE_THREADS_PANEL,
   UI_COMMAND,
   UI_STATE,
+  apiFetch,
+  apiHealthy,
+  apiSend,
   applyOutbox,
   compactArgs,
   discard,
@@ -28,12 +32,13 @@ import {
   queueOp,
   sameCommit,
   saveOutbox,
-  tempThreadId
-} from "./chunk-VTUDYIE5.mjs";
+  tempThreadId,
+  threadPath
+} from "./chunk-C45O75WL.mjs";
 
 // src/manager/index.tsx
 import React10 from "react";
-import { addons as addons7, types } from "storybook/manager-api";
+import { addons as addons6, types } from "storybook/manager-api";
 
 // src/shared/panelToggle.ts
 function isPanelShownFromLayout(layout) {
@@ -57,7 +62,7 @@ function toggleThreadsPanel(api, panelId) {
 // src/manager/DocsPopover.tsx
 import React6, { useEffect as useEffect4, useLayoutEffect, useRef as useRef2, useState as useState5 } from "react";
 import { createPortal } from "react-dom";
-import { addons as addons3, useStorybookApi } from "storybook/manager-api";
+import { useStorybookApi } from "storybook/manager-api";
 import { useTheme as useTheme5 } from "storybook/theming";
 import { PinIcon } from "@storybook/icons";
 
@@ -114,7 +119,7 @@ var STATUS_LABEL = {
   resolved: "resolved",
   rejected: "rejected"
 };
-var isOpen = (t) => t.status !== "fixed" && t.status !== "rejected" && t.status !== "resolved";
+var isOpen = (t) => t.status === "open";
 function ago(iso) {
   const t = new Date(iso).getTime();
   if (!Number.isFinite(t)) return "";
@@ -158,6 +163,7 @@ import { useTheme } from "storybook/theming";
 
 // src/manager/ui.tsx
 import React from "react";
+import { addons as addons2 } from "storybook/manager-api";
 
 // src/manager/state.ts
 import { useSyncExternalStore } from "react";
@@ -200,14 +206,9 @@ function contextFor(storyId) {
   const c = previewContext.get();
   return c && c.storyId === storyId ? c.context : void 0;
 }
-async function fetchJson(path) {
-  const res = await fetch(`${API_BASE}${path}`, { cache: "no-store", signal: AbortSignal.timeout(8e3) });
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return res.json();
-}
 async function refreshMeta() {
   try {
-    const body = await fetchJson("/meta");
+    const body = await apiFetch("/meta");
     if (body && typeof body === "object" && "version" in body) meta.set(body);
   } catch {
   }
@@ -216,7 +217,7 @@ var countSeq = 0;
 async function refreshCounts() {
   const seq = ++countSeq;
   try {
-    const body = await fetchJson("/threads");
+    const body = await apiFetch("/threads");
     const list = body && typeof body === "object" && "threads" in body && Array.isArray(body.threads) ? body.threads : [];
     if (seq === countSeq) counts.set(openCounts(applyOutbox(list, loadOutbox()).threads));
   } catch {
@@ -243,13 +244,7 @@ async function flush() {
   }
 }
 async function probe() {
-  let ok = false;
-  try {
-    const body = await fetchJson("/health");
-    ok = !!body && typeof body === "object" && "ok" in body && body.ok === true;
-  } catch {
-    ok = false;
-  }
+  const ok = await apiHealthy();
   const was = connection.get().api;
   if (was !== ok) connection.set({ ...connection.get(), api: ok });
   if (ok && was !== true) {
@@ -298,6 +293,10 @@ function openNotesPanel(api, threadId) {
   if (threadId) pendingSelect.set(threadId);
   api.setSelectedPanel(PANEL_ID);
   api.togglePanel(true);
+}
+function sendUiCommand(command) {
+  const cmd = { command };
+  addons2.getChannel().emit(UI_COMMAND, cmd);
 }
 var chip = (bg, color) => ({
   background: bg,
@@ -424,32 +423,14 @@ function ConnectionBanner() {
 
 // src/manager/hooks.ts
 import { useCallback, useEffect as useEffect2, useMemo, useRef, useState as useState3 } from "react";
-import { addons as addons2 } from "storybook/manager-api";
+import { addons as addons3 } from "storybook/manager-api";
 
 // src/manager/api.ts
-async function jfetch(url, init) {
-  const res = await fetch(url, init);
-  const text = await res.text();
-  let body = null;
-  try {
-    body = text ? JSON.parse(text) : null;
-  } catch {
-    body = null;
-  }
-  if (!res.ok) {
-    throw new Error(
-      body && typeof body === "object" && "error" in body ? String(body.error) : `HTTP ${res.status}${text ? `: ${text.slice(0, 120)}` : ""}`
-    );
-  }
-  return body;
-}
-var sendJson = (url, method, body) => jfetch(url, { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-var threadUrl = (id) => `${API_BASE}/threads/${encodeURIComponent(id)}`;
 var storyQuery = (storyId) => storyId ? `storyId=${encodeURIComponent(storyId)}` : "";
 async function fetchThreads(storyId) {
   const q = storyQuery(storyId);
-  const o = await jfetch(`${API_BASE}/threads${q ? `?${q}` : ""}`);
-  return { threads: o.threads ?? [], snapshots: new Set(o.snapshots ?? []) };
+  const o = await apiFetch(`/threads${q ? `?${q}` : ""}`);
+  return { threads: o?.threads ?? [], snapshots: new Set(o?.snapshots ?? []) };
 }
 async function fetchExport(format, storyId) {
   const q = [`format=${format}`, format === "md" && "mode=full", storyQuery(storyId)].filter(Boolean).join("&");
@@ -459,12 +440,11 @@ async function fetchExport(format, storyId) {
 }
 
 // src/manager/hooks.ts
-var AUTHOR_KEY = "communicado:author";
 var lastUiState = null;
 function usePreviewUi() {
   const [ui, setUi] = useState3(lastUiState);
   useEffect2(() => {
-    const ch = addons2.getChannel();
+    const ch = addons3.getChannel();
     const onState = (s) => {
       if (!s || typeof s !== "object") return;
       lastUiState = s;
@@ -552,7 +532,7 @@ function useThreads(storyId, author) {
     return () => window.clearInterval(timer);
   }, [conn.channel, conn.api, refresh]);
   useEffect2(() => {
-    const ch = addons2.getChannel();
+    const ch = addons3.getChannel();
     const onChange = (p) => {
       if (!storyId || !p?.storyId || p.storyId === storyId) void refresh();
     };
@@ -593,7 +573,7 @@ function useThreads(storyId, author) {
       context: n.context
     };
     return write(
-      () => sendJson(`${API_BASE}/threads`, "POST", input),
+      () => apiSend("/threads", "POST", input),
       () => queueOp({ kind: "create", threadId: tempThreadId(), input })
     );
   };
@@ -605,7 +585,7 @@ function useThreads(storyId, author) {
       queue();
       return Promise.resolve(true);
     }
-    return write(() => sendJson(`${threadUrl(t.id)}/comments`, "POST", { body, author: actingAuthor }), queue);
+    return write(() => apiSend(`${threadPath(t.id)}/comments`, "POST", { body, author: actingAuthor }), queue);
   };
   const setStatus = (t, status) => {
     const queue = () => {
@@ -615,7 +595,7 @@ function useThreads(storyId, author) {
       queue();
       return Promise.resolve(true);
     }
-    return write(() => sendJson(threadUrl(t.id), "PATCH", { status, statusAuthor: actingAuthor }), queue);
+    return write(() => apiSend(threadPath(t.id), "PATCH", { status, statusAuthor: actingAuthor }), queue);
   };
   const remove = async (t) => {
     if (isTempId(t.id)) {
@@ -624,7 +604,7 @@ function useThreads(storyId, author) {
       if (op) saveOutbox(discard(q, op.id));
       return true;
     }
-    const ok = await write(() => jfetch(threadUrl(t.id), { method: "DELETE" }));
+    const ok = await write(() => apiFetch(threadPath(t.id), { method: "DELETE" }));
     if (ok) setNotice(`note #${t.number} deleted`, 4e3);
     return ok;
   };
@@ -703,7 +683,7 @@ function ThreadCard(props) {
       onClick: props.onClick,
       title: props.rowTitle
     },
-    /* @__PURE__ */ React5.createElement("div", { style: { display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" } }, /* @__PURE__ */ React5.createElement("span", { style: chip(`${color}22`, color), title: STATUS_TITLE[t.status] ?? STATUS_LABEL[t.status] ?? t.status }, t.number ? `#${t.number} ` : "", STATUS_LABEL[t.status] ?? "open"), props.unsent && /* @__PURE__ */ React5.createElement("span", { style: chip(`${theme.color.warning}22`, theme.color.warning), title: "Saved in this browser; sends when the API is reachable" }, "Unsent"), isWholeEntry(t) && /* @__PURE__ */ React5.createElement("span", { style: chip(`${theme.color.secondary}18`, theme.color.secondary), title: "A note on the whole entry, not one element" }, canvas ? "Whole story" : "Whole page"), canvas?.unpinned && /* @__PURE__ */ React5.createElement("span", { style: chip(`${theme.textMutedColor}22`, theme.textMutedColor), title: "Its element is not in the story right now; the note stays on the story" }, "Unpinned"), t.component?.name && /* @__PURE__ */ React5.createElement("span", { style: chip(`${theme.color.secondary}18`, theme.color.secondary) }, t.component.name), t.transient && /* @__PURE__ */ React5.createElement("span", { style: chip("#0c4a6e18", "#0369a1"), title: "Pinned inside a frozen view; \u201Cview\u201D shows the exact state" }, "\u2744"), canvas?.hasSnapshot && /* @__PURE__ */ React5.createElement(React5.Fragment, null, /* @__PURE__ */ React5.createElement(
+    /* @__PURE__ */ React5.createElement("div", { style: { display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" } }, /* @__PURE__ */ React5.createElement("span", { style: chip(`${color}22`, color), title: STATUS_TITLE[t.status] ?? STATUS_LABEL[t.status] }, t.number ? `#${t.number} ` : "", STATUS_LABEL[t.status]), props.unsent && /* @__PURE__ */ React5.createElement("span", { style: chip(`${theme.color.warning}22`, theme.color.warning), title: "Saved in this browser; sends when the API is reachable" }, "Unsent"), isWholeEntry(t) && /* @__PURE__ */ React5.createElement("span", { style: chip(`${theme.color.secondary}18`, theme.color.secondary), title: "A note on the whole entry, not one element" }, canvas ? "Whole story" : "Whole page"), canvas?.unpinned && /* @__PURE__ */ React5.createElement("span", { style: chip(`${theme.textMutedColor}22`, theme.textMutedColor), title: "Its element is not in the story right now; the note stays on the story" }, "Unpinned"), t.component?.name && /* @__PURE__ */ React5.createElement("span", { style: chip(`${theme.color.secondary}18`, theme.color.secondary) }, t.component.name), t.transient && /* @__PURE__ */ React5.createElement("span", { style: chip("#0c4a6e18", "#0369a1"), title: "Pinned inside a frozen view; \u201Cview\u201D shows the exact state" }, "\u2744"), canvas?.hasSnapshot && /* @__PURE__ */ React5.createElement(React5.Fragment, null, /* @__PURE__ */ React5.createElement(
       "a",
       {
         href: `${API_BASE}/threads/${encodeURIComponent(t.id)}/snapshot?format=html`,
@@ -790,7 +770,7 @@ function ThreadActions(props) {
         void actions.reply(t, body).then((ok) => ok && setBody(""));
       }
     }
-  ), (STATUS_ACTIONS[t.status] ?? STATUS_ACTIONS.open).map((a) => /* @__PURE__ */ React5.createElement(
+  ), STATUS_ACTIONS[t.status].map((a) => /* @__PURE__ */ React5.createElement(
     "button",
     {
       key: a.to,
@@ -892,8 +872,7 @@ function DocsNotes(props) {
         style: buttonStyle(theme),
         title: "Click an element on the page to leave a note on it",
         onClick: () => {
-          const cmd = { command: "pin" };
-          addons3.getChannel().emit(UI_COMMAND, cmd);
+          sendUiCommand("pin");
           close();
         }
       },
@@ -1214,13 +1193,9 @@ function installSidebarBadges() {
 
 // src/manager/Toolbar.tsx
 import React9, { useEffect as useEffect6, useMemo as useMemo3, useRef as useRef3 } from "react";
-import { addons as addons6, useStorybookApi as useStorybookApi3, useStorybookState as useStorybookState2 } from "storybook/manager-api";
+import { useStorybookApi as useStorybookApi3, useStorybookState as useStorybookState2 } from "storybook/manager-api";
 import { useTheme as useTheme8 } from "storybook/theming";
 import { BoxIcon, CommentIcon as CommentIcon2, EyeCloseIcon, EyeIcon as EyeIcon2 } from "@storybook/icons";
-var emit = (command) => {
-  const cmd = { command };
-  addons6.getChannel().emit(UI_COMMAND, cmd);
-};
 function IconButton(props) {
   return /* @__PURE__ */ React9.createElement(
     "button",
@@ -1267,11 +1242,11 @@ function Toolbar() {
     if (!hotkeysOn) return void 0;
     const onKey = (e) => {
       if (!e.isTrusted || isTypingTarget(e.target)) return;
-      if (hotkeyMatches(e, keys.pin)) emit("pin");
-      else if (hotkeyMatches(e, keys.region)) emit("region");
-      else if (hotkeyMatches(e, keys.layer)) emit("layer");
+      if (hotkeyMatches(e, keys.pin)) sendUiCommand("pin");
+      else if (hotkeyMatches(e, keys.region)) sendUiCommand("region");
+      else if (hotkeyMatches(e, keys.layer)) sendUiCommand("layer");
       else if (!e.repeat && hotkeyMatches(e, keys.drawer)) docs ? openDocsPopover({}) : toggleThreadsPanel(api, PANEL_ID);
-      else if (frozenViewEnabled && hotkeyMatches(e, keys.freeze)) emit("freeze");
+      else if (frozenViewEnabled && hotkeyMatches(e, keys.freeze)) sendUiCommand("freeze");
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
@@ -1286,7 +1261,7 @@ function Toolbar() {
   const picking = mode === "pin";
   const comment = () => {
     if (docs) return popover.open ? docsPopover.set({ ...popover, open: false }) : openDocsPopover({ composing: true, threadId: null });
-    emit("pin");
+    sendUiCommand("pin");
     openNotesPanel(api);
   };
   const showList = () => {
@@ -1353,14 +1328,14 @@ function Toolbar() {
       },
       openCount
     )
-  ), !docs && /* @__PURE__ */ React9.createElement(React9.Fragment, null, /* @__PURE__ */ React9.createElement(IconButton, { theme, label: `Mark a region${key(hk.region, DEFAULT_HOTKEYS.region)}`, on: mode === "region", disabled: apiDown, onClick: () => emit("region") }, /* @__PURE__ */ React9.createElement(BoxIcon, { width: 14, height: 14 })), frozenViewEnabled && /* @__PURE__ */ React9.createElement(
+  ), !docs && /* @__PURE__ */ React9.createElement(React9.Fragment, null, /* @__PURE__ */ React9.createElement(IconButton, { theme, label: `Mark a region${key(hk.region, DEFAULT_HOTKEYS.region)}`, on: mode === "region", disabled: apiDown, onClick: () => sendUiCommand("region") }, /* @__PURE__ */ React9.createElement(BoxIcon, { width: 14, height: 14 })), frozenViewEnabled && /* @__PURE__ */ React9.createElement(
     IconButton,
     {
       theme,
       label: ui?.frozen ? "Thaw the frozen view (Esc)" : `Freeze the current view to comment on it${key(hk.freeze, DEFAULT_HOTKEYS.freeze)}; the hotkey is more reliable, since moving the mouse can close hover UI`,
       on: ui?.frozen === true,
       disabled: apiDown,
-      onClick: () => emit("freeze")
+      onClick: () => sendUiCommand("freeze")
     },
     /* @__PURE__ */ React9.createElement("span", { style: { fontSize: 14, lineHeight: "14px" }, "aria-hidden": true }, "\u2744")
   ), /* @__PURE__ */ React9.createElement(
@@ -1369,7 +1344,7 @@ function Toolbar() {
       theme,
       label: `${ui?.visible === false ? "Show" : "Hide"} note pins${key(hk.layer, DEFAULT_HOTKEYS.layer)}`,
       on: ui?.visible !== false,
-      onClick: () => emit("layer")
+      onClick: () => sendUiCommand("layer")
     },
     ui?.visible === false ? /* @__PURE__ */ React9.createElement(EyeCloseIcon, { width: 14, height: 14 }) : /* @__PURE__ */ React9.createElement(EyeIcon2, { width: 14, height: 14 })
   )), docs && entryId && /* @__PURE__ */ React9.createElement(DocsPopover, { anchor, entryId }));
@@ -1380,8 +1355,8 @@ function PanelTitle(props) {
   const n = useStore(counts).get(props.storyId ?? "") ?? 0;
   return /* @__PURE__ */ React10.createElement(React10.Fragment, null, n ? `Notes (${n})` : "Notes");
 }
-addons7.register(ADDON_ID, (api) => {
-  void addons7.ready().then((ch) => {
+addons6.register(ADDON_ID, (api) => {
+  void addons6.ready().then((ch) => {
     ch.on(TOGGLE_THREADS_PANEL, () => toggleThreadsPanel(api, PANEL_ID));
     ch.on(THREAD_SELECTED, (id) => {
       if (typeof id !== "string") return;
@@ -1392,13 +1367,13 @@ addons7.register(ADDON_ID, (api) => {
   startMonitor();
   installSidebarBadges();
   if (pendingSelect.get()) openNotesPanel(api);
-  addons7.add(PANEL_ID, {
+  addons6.add(PANEL_ID, {
     type: types.PANEL,
     title: () => /* @__PURE__ */ React10.createElement(PanelTitle, { storyId: api.getUrlState().storyId }),
     match: ({ viewMode }) => viewMode === "story",
     render: ({ active }) => active ? /* @__PURE__ */ React10.createElement(NotesPanel, null) : null
   });
-  addons7.add(TOOL_ID, {
+  addons6.add(TOOL_ID, {
     type: types.TOOL,
     title: "Comment",
     match: ({ viewMode }) => viewMode === "story" || viewMode === "docs",

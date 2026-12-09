@@ -9,25 +9,6 @@ import type { DomSnapshot } from '../shared/types';
 const CAP = 32_768;
 const MARK = 'data-communicado-snap';
 
-/** Measures are queryable via performance.getEntriesByName('communicado:<name>');
- *  environments without a perf timeline are tolerated. */
-function perfMark(name: string, fn: () => void): void {
-  const start = `${name}:start`;
-  const end = `${name}:end`;
-  try {
-    performance.mark(start);
-  } catch {
-    /* no perf timeline */
-  }
-  fn();
-  try {
-    performance.mark(end);
-    performance.measure(name, start, end);
-  } catch {
-    /* no perf timeline */
-  }
-}
-
 /** React renders defaultValue as a real `value` attribute, so secrets would
  *  otherwise serialize in cleartext. */
 function stripSecretValueAttrs(el: Element | DocumentFragment): void {
@@ -87,8 +68,6 @@ export interface FrozenMount {
   container: HTMLElement;
   /** The cloned #storybook-root — has the live root's exact box/structure. */
   storyClone: HTMLElement;
-  /** Cloned body-level portals (context menus, tooltips, toasts). */
-  portalClones: HTMLElement[];
   teardown(): void;
 }
 
@@ -164,14 +143,6 @@ function buildFrozenContainer(liveRoot: HTMLElement): HTMLElement {
 /** Freeze the current view. The live DOM is never written, so focus-driven UI
  *  survives exactly as-is. */
 export function captureFrozenView(liveRoot: HTMLElement): FrozenMount {
-  let mount: FrozenMount;
-  perfMark('communicado:freeze', () => {
-    mount = captureFrozenViewInner(liveRoot);
-  });
-  return mount!;
-}
-
-function captureFrozenViewInner(liveRoot: HTMLElement): FrozenMount {
   const rect = liveRoot.getBoundingClientRect();
 
   const storyClone = liveRoot.cloneNode(true) as HTMLElement;
@@ -187,8 +158,7 @@ function captureFrozenViewInner(liveRoot: HTMLElement): FrozenMount {
 
   // Body-level portals (context menus, tooltips, toasts), skipping SB chrome,
   // our own surfaces and zero-area children.
-  const portalClones: HTMLElement[] = [];
-  const portalPairs: Array<[HTMLElement, HTMLElement]> = []; // [live, clone]
+  const portals: Array<[live: HTMLElement, clone: HTMLElement]> = [];
   for (const child of Array.from(document.body.children)) {
     if (!(child instanceof HTMLElement)) continue;
     if (child === liveRoot) continue;
@@ -202,23 +172,22 @@ function captureFrozenViewInner(liveRoot: HTMLElement): FrozenMount {
     if (cr.width < 1 || cr.height < 1) continue;
     const pc = child.cloneNode(true) as HTMLElement;
     cleanCloneTree(pc);
-    portalClones.push(pc);
-    portalPairs.push([child, pc]);
+    portals.push([child, pc]);
   }
 
   const container = buildFrozenContainer(liveRoot);
   container.appendChild(storyClone);
-  for (const pc of portalClones) container.appendChild(pc);
+  for (const [, pc] of portals) container.appendChild(pc);
   document.body.appendChild(container);
   unsqueezeContainer(container, storyClone);
 
   copyDynamicState(liveRoot, storyClone);
-  for (const [livePortal, pc] of portalPairs) copyDynamicState(livePortal, pc);
+  for (const [livePortal, pc] of portals) copyDynamicState(livePortal, pc);
 
   // scroll assignments before layout clamp to 0
   requestAnimationFrame(() => copyScroll(liveRoot, storyClone));
 
-  return { container, storyClone, portalClones, teardown: () => container.remove() };
+  return { container, storyClone, teardown: () => container.remove() };
 }
 
 function copyScroll(liveRoot: HTMLElement, cloneRoot: HTMLElement): void {
@@ -353,14 +322,6 @@ function copyDynamicState(liveRoot: HTMLElement, cloneRoot: HTMLElement): void {
 /** Serialize the mounted frozen view. The ladder runs on a temp clone:
  *  drop story-descendant styles → drop unpinned portals from the tail → clip. */
 export function captureFrozenSnapshot(mount: FrozenMount, pinned: HTMLElement | null): DomSnapshot {
-  let snap: DomSnapshot;
-  perfMark('communicado:frozen-snapshot', () => {
-    snap = captureFrozenSnapshotInner(mount, pinned);
-  });
-  return snap!;
-}
-
-function captureFrozenSnapshotInner(mount: FrozenMount, pinned: HTMLElement | null): DomSnapshot {
   const rect = mount.storyClone.getBoundingClientRect();
   let marked = false;
   if (pinned) {
@@ -515,17 +476,9 @@ function parseRecalled(html: string): DocumentFragment {
 }
 
 /** Mount a stored snapshot as the frozen surface. 'frozen' snapshots carry
- *  their own positioning; legacy story-root snapshots are placed at the live
+ *  their own positioning; story-root snapshots are placed at the live
  *  root's rect as the best proxy for the original box. */
 export function mountRecalledView(snap: DomSnapshot, liveRoot: HTMLElement): FrozenMount {
-  let mount: FrozenMount;
-  perfMark('communicado:recall', () => {
-    mount = mountRecalledViewInner(snap, liveRoot);
-  });
-  return mount!;
-}
-
-function mountRecalledViewInner(snap: DomSnapshot, liveRoot: HTMLElement): FrozenMount {
   const rect = liveRoot.getBoundingClientRect();
   const container = buildFrozenContainer(liveRoot);
   const content = parseRecalled(snap.html);
@@ -544,11 +497,6 @@ function mountRecalledViewInner(snap: DomSnapshot, liveRoot: HTMLElement): Froze
     container.querySelector<HTMLElement>('#storybook-root') ??
     (container.firstElementChild as HTMLElement | null) ??
     container;
-  // Older snapshots serialized the container itself; that nested frozen div is not a portal.
-  const portalClones = Array.from(container.children).filter(
-    (c): c is HTMLElement =>
-      c instanceof HTMLElement && c !== storyClone && !c.hasAttribute('data-communicado-frozen'),
-  );
   unsqueezeContainer(container, storyClone);
-  return { container, storyClone, portalClones, teardown: () => container.remove() };
+  return { container, storyClone, teardown: () => container.remove() };
 }

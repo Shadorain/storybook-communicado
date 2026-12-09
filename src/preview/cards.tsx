@@ -2,9 +2,10 @@
 
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { elementSummary } from '../shared/describe';
+import { AUTHOR_KEY } from '../shared/events';
 import { DEFAULT_HOTKEYS, hotkeyLabel, type Hotkeys } from '../shared/hotkeys';
 import { MAX_BODY_CHARS, type ComponentRef, type TargetContext, type Thread } from '../shared/types';
-import { AUTHOR_KEY, clamp, newestFirstPref, saveAuthor, saveNewestFirst, storedAuthor } from './dom';
+import { clamp, newestFirstPref, saveAuthor, saveNewestFirst, storedAuthor } from './dom';
 import type { PinThread } from './pins';
 
 /** Keeps a fixed card inside the iframe viewport using its measured size. */
@@ -31,7 +32,7 @@ function useClampedPosition(x: number, y: number): { ref: React.RefObject<HTMLDi
 }
 
 /** Minified production names ("E", "KJ") read as bugs; hide them in the UI. */
-export function prettyName(name: string | undefined): string | null {
+function prettyName(name: string | undefined): string | null {
   if (!name) return null;
   return /^[A-Za-z$_][A-Za-z0-9$_]?$/.test(name) ? null : name;
 }

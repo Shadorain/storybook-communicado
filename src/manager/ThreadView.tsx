@@ -101,9 +101,9 @@ export function ThreadCard(props: {
       title={props.rowTitle}
     >
       <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
-        <span style={chip(`${color}22`, color)} title={STATUS_TITLE[t.status] ?? STATUS_LABEL[t.status] ?? t.status}>
+        <span style={chip(`${color}22`, color)} title={STATUS_TITLE[t.status] ?? STATUS_LABEL[t.status]}>
           {t.number ? `#${t.number} ` : ''}
-          {STATUS_LABEL[t.status] ?? 'open'}
+          {STATUS_LABEL[t.status]}
         </span>
         {props.unsent && <span style={chip(`${theme.color.warning}22`, theme.color.warning)} title="Saved in this browser; sends when the API is reachable">Unsent</span>}
         {isWholeEntry(t) && <span style={chip(`${theme.color.secondary}18`, theme.color.secondary)} title="A note on the whole entry, not one element">{canvas ? "Whole story" : "Whole page"}</span>}
@@ -238,7 +238,7 @@ function ThreadActions(props: { thread: Thread; actions: ThreadsApi }): React.Re
           void actions.reply(t, body).then((ok) => ok && setBody(''));
         }}
       />
-      {(STATUS_ACTIONS[t.status] ?? STATUS_ACTIONS.open).map((a) => (
+      {STATUS_ACTIONS[t.status].map((a) => (
         <button
           key={a.to}
           style={a.positive ? button('#15803d', '#86efac') : button('#b91c1c', '#fecaca')}

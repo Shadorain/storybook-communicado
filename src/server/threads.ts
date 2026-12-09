@@ -82,13 +82,12 @@ export function validateThreadInput(body: Record<string, unknown>): ThreadInput 
   return body as unknown as ThreadInput;
 }
 
-export const STATUSES = new Set<ThreadStatus>(['open', 'fixed', 'rejected', 'resolved']);
 const STATUS_RANK: Record<ThreadStatus, number> = { open: 0, fixed: 1, rejected: 2, resolved: 3 };
 const PATCH_FIELDS = ['status', 'story', 'component', 'target', 'author', 'comments', 'pinned'] as const;
 
 export function parseStatus(v: unknown): ThreadStatus {
   const s = String(v).toLowerCase() as ThreadStatus;
-  if (!STATUSES.has(s)) throw new HttpError(400, `status must be one of open, fixed, rejected, resolved (got ${JSON.stringify(v)})`);
+  if (!Object.hasOwn(STATUS_RANK, s)) throw new HttpError(400, `status must be one of open, fixed, rejected, resolved (got ${JSON.stringify(v)})`);
   return s;
 }
 

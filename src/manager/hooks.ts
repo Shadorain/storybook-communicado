@@ -1,14 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { addons } from 'storybook/manager-api';
-import { THREADS_CHANGED, UI_STATE, type ThreadsChangedPayload, type UiState } from '../shared/events';
+import { AUTHOR_KEY, THREADS_CHANGED, UI_STATE, type ThreadsChangedPayload, type UiState } from '../shared/events';
 import { DEFAULT_HOTKEYS, type Hotkeys } from '../shared/hotkeys';
 import { applyOutbox, discard, isNetworkError, isTempId, loadOutbox, onOutboxChange, queueOp, saveOutbox, tempThreadId } from '../shared/outbox';
 import type { Thread, ThreadInput } from '../shared/types';
-import { API_BASE } from '../shared/events';
-import { fetchThreads, jfetch, sendJson, threadUrl } from './api';
+import { apiFetch, apiSend, threadPath } from '../shared/api';
+import { fetchThreads } from './api';
 import { connection, dataVersion, refreshCounts, reportApiDown, useStore } from './state';
-
-const AUTHOR_KEY = 'communicado:author';
 
 /** Module-level so a remounted panel (it unmounts on every addon-tab switch)
  *  starts from the last state instead of the defaults: a quiet canvas sends
@@ -75,7 +73,7 @@ export function useAuthor(): [string, (name: string) => void] {
 
 const message = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
-export interface NewNote {
+interface NewNote {
   storyId: string;
   story: ThreadInput['story'];
   body: string;
@@ -200,7 +198,7 @@ export function useThreads(storyId: string | undefined, author: string): Threads
       context: n.context,
     };
     return write(
-      () => sendJson(`${API_BASE}/threads`, 'POST', input),
+      () => apiSend('/threads', 'POST', input),
       () => queueOp({ kind: 'create', threadId: tempThreadId(), input }),
     );
   };
@@ -213,7 +211,7 @@ export function useThreads(storyId: string | undefined, author: string): Threads
       queue();
       return Promise.resolve(true);
     }
-    return write(() => sendJson(`${threadUrl(t.id)}/comments`, 'POST', { body, author: actingAuthor }), queue);
+    return write(() => apiSend(`${threadPath(t.id)}/comments`, 'POST', { body, author: actingAuthor }), queue);
   };
 
   const setStatus = (t: Thread, status: Thread['status']): Promise<boolean> => {
@@ -225,7 +223,7 @@ export function useThreads(storyId: string | undefined, author: string): Threads
       return Promise.resolve(true);
     }
     // a partial patch: never races comments with a stale full document
-    return write(() => sendJson(threadUrl(t.id), 'PATCH', { status, statusAuthor: actingAuthor }), queue);
+    return write(() => apiSend(threadPath(t.id), 'PATCH', { status, statusAuthor: actingAuthor }), queue);
   };
 
   const remove = async (t: Thread): Promise<boolean> => {
@@ -236,7 +234,7 @@ export function useThreads(storyId: string | undefined, author: string): Threads
       if (op) saveOutbox(discard(q, op.id));
       return true;
     }
-    const ok = await write(() => jfetch(threadUrl(t.id), { method: 'DELETE' }));
+    const ok = await write(() => apiFetch(threadPath(t.id), { method: 'DELETE' }));
     if (ok) setNotice(`note #${t.number} deleted`, 4000);
     return ok;
   };

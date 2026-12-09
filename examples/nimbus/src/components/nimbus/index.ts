@@ -5,7 +5,7 @@
  * Leaf components: Sidebar, Topbar, KpiCard, RevenueChart, StatusBadge,
  * OrdersTable, TopProducts, ProfileForm, NotificationList, ApiKeysTable,
  * DangerZone.
- * Data + types are re-exported for stories and the canvas registry.
+ * Data + types are re-exported for stories.
  */
 
 export * from './types'
@@ -24,7 +24,5 @@ export { default as OrdersTable } from './OrdersTable'
 export { default as TopProducts } from './TopProducts'
 export { default as ProfileForm } from './ProfileForm'
 export { default as NotificationList } from './NotificationList'
-export { ModalHost } from './ModalHost';
 export { default as ApiKeysTable } from './ApiKeysTable'
 export { default as DangerZone } from './DangerZone'
-export { DisabledKit } from './DisabledKit';

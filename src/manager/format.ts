@@ -9,8 +9,7 @@ export const STATUS_LABEL: Record<ThreadStatus, string> = {
   rejected: 'rejected',
 };
 
-/** Unknown or legacy statuses count as open, matching the digest buckets. */
-export const isOpen = (t: Thread): boolean => t.status !== 'fixed' && t.status !== 'rejected' && t.status !== 'resolved';
+export const isOpen = (t: Thread): boolean => t.status === 'open';
 
 export function ago(iso: string): string {
   const t = new Date(iso).getTime();

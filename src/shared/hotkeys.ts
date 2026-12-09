@@ -31,11 +31,11 @@ function chordLabel(alt: boolean, key: string): string {
   return alt ? `⌥${shown}` : shown;
 }
 
-const warnedLegacyKeys = new Set<string>();
-function warnLegacyHotkey(userSpec: string | undefined, raw: string, withAlt: boolean): void {
+const warnedPlainKeys = new Set<string>();
+function warnPlainKeyHotkey(userSpec: string | undefined, raw: string, withAlt: boolean): void {
   if (!userSpec || withAlt || raw === '?' || !raw) return;
-  if (warnedLegacyKeys.has(raw)) return;
-  warnedLegacyKeys.add(raw);
+  if (warnedPlainKeys.has(raw)) return;
+  warnedPlainKeys.add(raw);
   console.info(
     `[storybook-communicado] hotkey "${userSpec}" is a plain-key spec: plain keys collide with story interactions, so it fires with ⌥/Alt held — "${raw}" now means ⌥${raw.toUpperCase()}. Set parameters.communicado.hotkeys to "alt+${raw}" to make the intent explicit (this fires on the physical key via e.code, so macOS Option composition is fine).`,
   );
@@ -55,7 +55,7 @@ const isCollidable = (key: string): boolean => /^[a-z0-9]$/.test(key);
 
 export function parseHotkey(spec: string | undefined, fallback: string): HotkeySpec {
   const { raw, alt, key } = splitSpec(spec || fallback);
-  warnLegacyHotkey(spec, raw, alt);
+  warnPlainKeyHotkey(spec, raw, alt);
   if (!key) {
     // 'alt+' or bare 'alt': bind the fallback's chord rather than an unmatchable key.
     const fb = splitSpec(fallback || '');
@@ -68,7 +68,7 @@ export function parseHotkey(spec: string | undefined, fallback: string): HotkeyS
   return { key: key || fallback, alt: alt || isCollidable(key) };
 }
 
-export function isLetterSpecKey(key: string): boolean {
+function isLetterSpecKey(key: string): boolean {
   return key.length === 1 && key >= 'a' && key <= 'z';
 }
 

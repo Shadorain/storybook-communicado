@@ -122,13 +122,18 @@ function where(t) {
   return `${c.name ?? '?'}${src}`;
 }
 
+/** The note was left on another commit than the one running. */
+function mismatch(t, commit) {
+  return Boolean(commit && t.context?.commit && t.context.commit !== commit);
+}
+
 function contextBits(t, commit) {
   const c = t.context ?? {};
   const bits = [];
   if (c.theme) bits.push(`theme=${c.theme}`);
   if (c.viewport) bits.push(`${c.viewport.width}x${c.viewport.height}`);
   for (const [k, v] of Object.entries(c.args ?? {})) bits.push(`${k}=${typeof v === 'string' ? v : JSON.stringify(v)}`);
-  if (commit && c.commit && c.commit !== commit) bits.push(`!commit ${c.commit.slice(0, 8)}≠${commit.slice(0, 8)}`);
+  if (mismatch(t, commit)) bits.push(`!commit ${c.commit.slice(0, 8)}≠${commit.slice(0, 8)}`);
   return bits;
 }
 
@@ -152,7 +157,7 @@ function printThread(t, commit) {
   const ctx = contextBits(t, commit);
   if (ctx.length) lines.push(`context: ${ctx.join(' ')}`);
   const at = [t.context?.branch, t.context?.commit?.slice(0, 12)].filter(Boolean).join('@');
-  if (at) lines.push(`left at: ${at}${commit && t.context?.commit && t.context.commit !== commit ? `  (running ${commit.slice(0, 12)} — code may have moved)` : ''}`);
+  if (at) lines.push(`left at: ${at}${mismatch(t, commit) ? `  (running ${commit.slice(0, 12)} — code may have moved)` : ''}`);
   lines.push('');
   for (const c of t.comments) {
     lines.push(`— ${c.author} · ${c.createdAt}`);
@@ -193,7 +198,7 @@ async function main(argv) {
           author: t.author,
           where: where(t) || null,
           context: t.context ?? {},
-          commitMismatch: Boolean(commit && t.context?.commit && t.context.commit !== commit),
+          commitMismatch: mismatch(t, commit),
           comments: t.comments.length,
           text: t.comments[0]?.body ?? '',
         }));

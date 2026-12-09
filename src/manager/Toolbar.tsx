@@ -1,19 +1,13 @@
 import React, { useEffect, useMemo, useRef } from 'react';
-import { addons, useStorybookApi, useStorybookState } from 'storybook/manager-api';
+import { useStorybookApi, useStorybookState } from 'storybook/manager-api';
 import { useTheme } from 'storybook/theming';
 import { BoxIcon, CommentIcon, EyeCloseIcon, EyeIcon } from '@storybook/icons';
-import { UI_COMMAND, type UiCommand } from '../shared/events';
 import { DEFAULT_HOTKEYS, hotkeyLabel, hotkeyMatches, isTypingTarget, parseHotkey } from '../shared/hotkeys';
 import { panelShownNow, toggleThreadsPanel, type PanelLayoutState } from '../shared/panelToggle';
 import { DocsPopover, docsPopover, openDocsPopover } from './DocsPopover';
 import { usePreviewUi } from './hooks';
 import { counts, useStore } from './state';
-import { PANEL_ID, openNotesPanel, type ManagerTheme } from './ui';
-
-const emit = (command: UiCommand['command']): void => {
-  const cmd: UiCommand = { command };
-  addons.getChannel().emit(UI_COMMAND, cmd);
-};
+import { PANEL_ID, openNotesPanel, sendUiCommand, type ManagerTheme } from './ui';
 
 function IconButton(props: { theme: ManagerTheme; label: string; on: boolean; disabled?: boolean; onClick: () => void; children: React.ReactNode }): React.ReactElement {
   return (
@@ -71,12 +65,12 @@ export function Toolbar(): React.ReactElement {
     if (!hotkeysOn) return undefined;
     const onKey = (e: KeyboardEvent): void => {
       if (!e.isTrusted || isTypingTarget(e.target)) return;
-      if (hotkeyMatches(e, keys.pin)) emit('pin');
-      else if (hotkeyMatches(e, keys.region)) emit('region');
-      else if (hotkeyMatches(e, keys.layer)) emit('layer');
+      if (hotkeyMatches(e, keys.pin)) sendUiCommand('pin');
+      else if (hotkeyMatches(e, keys.region)) sendUiCommand('region');
+      else if (hotkeyMatches(e, keys.layer)) sendUiCommand('layer');
       // a held key must not flap the panel
       else if (!e.repeat && hotkeyMatches(e, keys.drawer)) docs ? openDocsPopover({}) : toggleThreadsPanel(api, PANEL_ID);
-      else if (frozenViewEnabled && hotkeyMatches(e, keys.freeze)) emit('freeze');
+      else if (frozenViewEnabled && hotkeyMatches(e, keys.freeze)) sendUiCommand('freeze');
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
@@ -95,7 +89,7 @@ export function Toolbar(): React.ReactElement {
 
   const comment = (): void => {
     if (docs) return popover.open ? docsPopover.set({ ...popover, open: false }) : openDocsPopover({ composing: true, threadId: null });
-    emit('pin');
+    sendUiCommand('pin');
     openNotesPanel(api);
   };
   const showList = (): void => {
@@ -170,7 +164,7 @@ export function Toolbar(): React.ReactElement {
       </button>
       {!docs && (
         <>
-          <IconButton theme={theme} label={`Mark a region${key(hk.region, DEFAULT_HOTKEYS.region)}`} on={mode === 'region'} disabled={apiDown} onClick={() => emit('region')}>
+          <IconButton theme={theme} label={`Mark a region${key(hk.region, DEFAULT_HOTKEYS.region)}`} on={mode === 'region'} disabled={apiDown} onClick={() => sendUiCommand('region')}>
             <BoxIcon width={14} height={14} />
           </IconButton>
           {frozenViewEnabled && (
@@ -183,7 +177,7 @@ export function Toolbar(): React.ReactElement {
               }
               on={ui?.frozen === true}
               disabled={apiDown}
-              onClick={() => emit('freeze')}
+              onClick={() => sendUiCommand('freeze')}
             >
               <span style={{ fontSize: 14, lineHeight: '14px' }} aria-hidden>
                 ❄
@@ -194,7 +188,7 @@ export function Toolbar(): React.ReactElement {
             theme={theme}
             label={`${ui?.visible === false ? 'Show' : 'Hide'} note pins${key(hk.layer, DEFAULT_HOTKEYS.layer)}`}
             on={ui?.visible !== false}
-            onClick={() => emit('layer')}
+            onClick={() => sendUiCommand('layer')}
           >
             {ui?.visible === false ? <EyeCloseIcon width={14} height={14} /> : <EyeIcon width={14} height={14} />}
           </IconButton>

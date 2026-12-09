@@ -1,9 +1,8 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { addons, useStorybookApi } from 'storybook/manager-api';
+import { useStorybookApi } from 'storybook/manager-api';
 import { useTheme } from 'storybook/theming';
 import { PinIcon } from '@storybook/icons';
-import { UI_COMMAND, type UiCommand } from '../shared/events';
 import { byRecent } from './format';
 import { Composer } from './Composer';
 import { ConnectionBanner } from './ConnectionBanner';
@@ -11,7 +10,7 @@ import { useAuthor, usePreviewUi, useThreads } from './hooks';
 import { createStore, meta, useStore } from './state';
 import { ThreadList } from './ThreadList';
 import { ThreadCard } from './ThreadView';
-import { banner, buttonStyle } from './ui';
+import { banner, buttonStyle, sendUiCommand } from './ui';
 
 const POPOVER_WIDTH = 420;
 
@@ -111,8 +110,7 @@ function DocsNotes(props: { entryId: string; state: DocsPopoverState }): React.R
               style={buttonStyle(theme)}
               title="Click an element on the page to leave a note on it"
               onClick={() => {
-                const cmd: UiCommand = { command: 'pin' };
-                addons.getChannel().emit(UI_COMMAND, cmd);
+                sendUiCommand('pin');
                 close();
               }}
             >

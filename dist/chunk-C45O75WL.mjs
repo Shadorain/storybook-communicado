@@ -2,16 +2,44 @@
 var THREADS_CHANGED = "communicado/threads-changed";
 var FOCUS_THREAD = "communicado/focus-thread";
 var THREAD_FOCUSED = "communicado/thread-focused";
-var TOGGLE_LAYER = "communicado/toggle-layer";
 var RECALL_THREAD = "communicado/recall-thread";
 var THREAD_RECALLED = "communicado/thread-recalled";
-var LAYER_STATE = "communicado/layer-state";
 var UI_COMMAND = "communicado/ui-command";
 var TOGGLE_THREADS_PANEL = "communicado/toggle-threads-panel";
 var THREAD_SELECTED = "communicado/thread-selected";
 var UI_STATE = "communicado/ui-state";
 var CONTEXT_STATE = "communicado/context-state";
 var API_BASE = "/communicado/api";
+var AUTHOR_KEY = "communicado:author";
+
+// src/shared/api.ts
+var TIMEOUT_MS = 1e4;
+var threadPath = (id) => `/threads/${encodeURIComponent(id)}`;
+async function apiFetch(path, init = {}) {
+  const res = await fetch(`${API_BASE}${path}`, { cache: "no-store", signal: AbortSignal.timeout(TIMEOUT_MS), ...init });
+  const text = await res.text();
+  let body = null;
+  try {
+    body = text ? JSON.parse(text) : null;
+  } catch {
+    body = null;
+  }
+  if (!res.ok) {
+    throw new Error(body && typeof body === "object" && "error" in body ? String(body.error) : `HTTP ${res.status}${text ? `: ${text.slice(0, 120)}` : ""}`);
+  }
+  return body;
+}
+function apiSend(path, method, body) {
+  return apiFetch(path, { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+}
+async function apiHealthy() {
+  try {
+    const body = await apiFetch("/health");
+    return !!body && typeof body === "object" && "ok" in body && body.ok === true;
+  } catch {
+    return false;
+  }
+}
 
 // src/shared/outbox.ts
 var OUTBOX_KEY = "communicado:outbox";
@@ -121,8 +149,7 @@ async function send(op) {
       throw new OfflineError(e instanceof Error ? e.message : String(e));
     }
   );
-  const tid = encodeURIComponent(op.threadId);
-  const res = op.kind === "create" ? await req("/threads", "POST", op.input) : op.kind === "comment" ? await req(`/threads/${tid}/comments`, "POST", { body: op.body, author: op.author, createdAt: op.at }) : await req(`/threads/${tid}`, "PATCH", { status: op.status, statusAuthor: op.author });
+  const res = op.kind === "create" ? await req("/threads", "POST", op.input) : op.kind === "comment" ? await req(`${threadPath(op.threadId)}/comments`, "POST", { body: op.body, author: op.author, createdAt: op.at }) : await req(threadPath(op.threadId), "PATCH", { status: op.status, statusAuthor: op.author });
   if (res.status >= 500 || res.status === 0) throw new OfflineError(`HTTP ${res.status}`);
   const body = await res.json().catch(() => null);
   if (!res.ok) {
@@ -232,7 +259,7 @@ function compactArgs(args, max = 80) {
 function openCounts(threads) {
   const m = /* @__PURE__ */ new Map();
   for (const t of threads) {
-    if (t.status === "resolved" || t.status === "fixed" || t.status === "rejected") continue;
+    if (t.status !== "open") continue;
     m.set(t.storyId, (m.get(t.storyId) ?? 0) + 1);
     const cut = t.storyId.indexOf("--");
     if (cut > 0) {
@@ -254,11 +281,11 @@ function chordLabel(alt, key) {
   const shown = key.length === 1 ? key.toUpperCase() : key;
   return alt ? `\u2325${shown}` : shown;
 }
-var warnedLegacyKeys = /* @__PURE__ */ new Set();
-function warnLegacyHotkey(userSpec, raw, withAlt) {
+var warnedPlainKeys = /* @__PURE__ */ new Set();
+function warnPlainKeyHotkey(userSpec, raw, withAlt) {
   if (!userSpec || withAlt || raw === "?" || !raw) return;
-  if (warnedLegacyKeys.has(raw)) return;
-  warnedLegacyKeys.add(raw);
+  if (warnedPlainKeys.has(raw)) return;
+  warnedPlainKeys.add(raw);
   console.info(
     `[storybook-communicado] hotkey "${userSpec}" is a plain-key spec: plain keys collide with story interactions, so it fires with \u2325/Alt held \u2014 "${raw}" now means \u2325${raw.toUpperCase()}. Set parameters.communicado.hotkeys to "alt+${raw}" to make the intent explicit (this fires on the physical key via e.code, so macOS Option composition is fine).`
   );
@@ -274,7 +301,7 @@ function noteDegenerateHotkey(userSpec, raw, fbKey, fbAlt) {
 var isCollidable = (key) => /^[a-z0-9]$/.test(key);
 function parseHotkey(spec, fallback) {
   const { raw, alt, key } = splitSpec(spec || fallback);
-  warnLegacyHotkey(spec, raw, alt);
+  warnPlainKeyHotkey(spec, raw, alt);
   if (!key) {
     const fb = splitSpec(fallback || "");
     if (fb.key) {
@@ -323,16 +350,19 @@ export {
   THREADS_CHANGED,
   FOCUS_THREAD,
   THREAD_FOCUSED,
-  TOGGLE_LAYER,
   RECALL_THREAD,
   THREAD_RECALLED,
-  LAYER_STATE,
   UI_COMMAND,
   TOGGLE_THREADS_PANEL,
   THREAD_SELECTED,
   UI_STATE,
   CONTEXT_STATE,
   API_BASE,
+  AUTHOR_KEY,
+  threadPath,
+  apiFetch,
+  apiSend,
+  apiHealthy,
   isTempId,
   discard,
   applyOutbox,

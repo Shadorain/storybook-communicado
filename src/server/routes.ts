@@ -8,7 +8,7 @@ import { renderInbox, INBOX_CSP } from './inbox';
 import { gitInfo, setGitRoot } from './git';
 import { HttpError, MAX_SNAPSHOT_BYTES, ROOT, header, plainObject, readBody, sendJson } from './http';
 import { applyCors, authorize, readConfig, type Caller, type CommunicadoConfig } from './trust';
-import { checkBody, normalizeComment, parseStatus, patchThread, sanitizeContext, STATUSES, transitionReason, validateThreadInput } from './threads';
+import { checkBody, normalizeComment, parseStatus, patchThread, sanitizeContext, transitionReason, validateThreadInput } from './threads';
 import { schemaDoc } from './schema';
 import { restoreSearch } from '../shared/restore';
 import { API_BASE, THREADS_CHANGED, type ThreadsChangedPayload } from '../shared/events';
@@ -77,11 +77,10 @@ function groupByStory(threads: Thread[], origin: string, currentCommit: string |
     }
     const exported: ExportedThread = { ...t, restoreUrl: `${origin}/${restoreSearch(t, { threadId: t.id })}`, commitMismatch: commitMismatch(t, currentCommit) };
     entry.threads.push(exported);
-    entry.counts[STATUSES.has(t.status) ? t.status : 'open']++;
+    entry.counts[t.status]++;
   }
   return [...map.values()];
 }
-
 
 async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL, rt: Runtime, caller: Caller, origin: string): Promise<boolean> {
   const { store } = rt;
@@ -333,5 +332,4 @@ export function devServerHook(app: ServerAppLike, options?: { configDir?: string
   app.use(createMiddleware(configDir));
 }
 
-export { renderDigest } from './digest';
 export { setGitRoot } from './git';

@@ -2,15 +2,15 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
 /**
- * PortalKit — deliberately STANDARD body-portal UI (the radix/floating-ui
+ * PortalOverlays — deliberately STANDARD body-portal UI (the radix/floating-ui
  * pattern) for exercising the frozen view: a context menu that closes on
  * outside interaction, a hover tooltip, and a hover popover. All three PORTAL
  * to document.body — outside #storybook-root, so they are exactly the class
  * of surface that vanishes the moment the cursor moves toward pin
- * affordances. The ONLY way to pin them is to freeze the view first (⌥F) —
+ * affordances. The ONLY way to pin them is to freeze the view first (⌥I) —
  * the capture's body-portal sweep is the whole point of this story.
  */
-export function PortalKit() {
+export function PortalOverlays() {
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const [tip, setTip] = useState<{ x: number; y: number } | null>(null);
   const [pop, setPop] = useState<{ x: number; y: number } | null>(null);
@@ -41,7 +41,7 @@ export function PortalKit() {
       <h3 style={{ margin: 0 }}>Portal surfaces — context menu, tooltip, popover</h3>
       <p style={{ margin: 0, color: '#555', maxWidth: 520 }}>
         Open the context menu or hover a trigger, then move the cursor toward the toolbar — the surface closes before
-        you can pin it. Freeze the view first (⌥F) and it stays exactly as captured; pin it inside the frozen view.
+        you can pin it. Freeze the view first (⌥I) and it stays exactly as captured; pin it inside the frozen view.
       </p>
       <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
         <button

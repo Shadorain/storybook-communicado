@@ -2,12 +2,9 @@
 
 /** open → fixed (agent) → resolved | rejected (people). Agents may set only open/fixed. */
 export type ThreadStatus = 'open' | 'fixed' | 'rejected' | 'resolved';
-export type ThreadKind = 'pin' | 'region';
 
 /** Cap on one comment body; markdown digests clip further, the store keeps the full body. */
 export const MAX_BODY_CHARS = 64_000;
-
-export const DIGEST_CLIP_CHARS = 200;
 
 export interface StoryRef {
   /** Storybook entry id: a story (`button--primary`) or a docs page (`button--docs`). */
@@ -45,13 +42,7 @@ export interface TextQuote {
   occurrenceIndex?: number;
 }
 
-export interface Fragment {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}
-
+/** A box in CSS px. */
 export interface BBox {
   x: number;
   y: number;
@@ -62,20 +53,15 @@ export interface BBox {
 export interface AnchorSelector {
   cssSelector?: string;
   textQuote?: TextQuote;
-  fragment?: Fragment;
-}
-
-export interface AttrFingerprint {
-  name: string;
-  value: string;
+  fragment?: BBox;
 }
 
 export interface ElementFingerprint {
   tag: string;
-  /** Missing on older stored threads. */
-  attrs?: AttrFingerprint[];
+  /** Optional on API-created threads. */
+  attrs?: Array<{ name: string; value: string }>;
   neighborText?: string;
-  /** The element's own text, so a neighbouring row sliding into the recorded box is not mistaken for it. Missing on older anchors. */
+  /** The element's own text, so a neighbouring row sliding into the recorded box is not mistaken for it. */
   ownText?: string;
 }
 
@@ -115,7 +101,7 @@ export interface DomSnapshot {
 }
 
 export interface ThreadTarget {
-  kind: ThreadKind;
+  kind: 'pin' | 'region';
   selector: AnchorSelector;
   fingerprint?: ElementFingerprint;
   context: TargetContext;

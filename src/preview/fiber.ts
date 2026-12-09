@@ -1,37 +1,34 @@
 /**
- * React component metadata for a pinned element (dev builds only).
+ * React component metadata for a pinned element (dev builds only): the
+ * nearest component's name and small prop values, the component chain up to
+ * the story root, and the JSX creation site (file:line:col).
  *
- * For a pinned DOM element, recovers:
- *   - nearest React component (display) name + its prop values (small ones)
- *   - the component chain up to the story root
- *   - the JSX creation site (file:line:col)
+ * React 19 drops `findFiberByHostInstance` and `_debugSource`, so the fiber
+ * comes from the `__reactFiber$<suffix>` key on the DOM node (as react-dom's
+ * getClosestInstanceFromNode does) and the source from `fiber._debugStack`.
+ * React 18 falls back to the DevTools hook and `_debugSource`.
  *
- * React 19:
- *   - `findFiberByHostInstance` is GONE in React 19 (DevTools hook has no
- *     renderer internals) → use the `__reactFiber$<suffix>` instance key on
- *     the DOM node (walking up ancestors), which mirrors react-dom's own
- *     getClosestInstanceFromNode.
- *   - `_debugSource` is GONE in React 19 → parse `fiber._debugStack` (an
- *     Error whose frame 2 is `at <Component> (http://…/src/File.tsx:12:8)`).
- *   - React ≤ 18 fallback: `_debugSource` object + hook findFiberByHostInstance.
- *
- * Everything is guarded: in production builds fibers/stacks are pruned and this
- * returns null — DOM selectors + story metadata still anchor the thread.
+ * Production builds prune fibers and stacks; then this returns null and DOM
+ * selectors plus story metadata still anchor the thread.
  */
 
 import type { ComponentRef, ComponentSource } from '../shared/types';
 
-/* eslint-disable @typescript-eslint/no-explicit-any */
+interface FiberType {
+  displayName?: unknown;
+  name?: unknown;
+  /** forwardRef's inner render function. */
+  render?: unknown;
+}
 
 interface FiberLike {
   tag?: number;
-  type?: any;
+  type?: FiberType | string | null;
   key?: string | null;
   return?: FiberLike | null;
-  memoizedProps?: any;
+  memoizedProps?: Record<string, unknown>;
   _debugStack?: { stack?: string };
   _debugSource?: { fileName?: string; lineNumber?: number; columnNumber?: number };
-  [key: string]: unknown;
 }
 
 // Fiber tags we treat as "components" (HostText=6, HostComponent=5, Root=3 are skipped).
@@ -57,11 +54,9 @@ function isAppComponentName(name: string): boolean {
 
 function componentName(fiber: FiberLike): string | null {
   const t = fiber.type;
-  if (!t) return null;
-  if (typeof t === 'string') return null; // host component
+  if (!t || typeof t === 'string') return null; // host component
   // forwardRef's type is a nameless wrapper; the inner render function carries the name
-  const render = (t as { render?: unknown }).render;
-  const name = t.displayName || t.name || (typeof render === 'function' ? render.name : undefined);
+  const name = t.displayName || t.name || (typeof t.render === 'function' ? t.render.name : undefined);
   return typeof name === 'string' && name ? name : null;
 }
 
@@ -83,20 +78,25 @@ function closestFiber(el: HTMLElement): FiberLike | null {
   return key ? ((node as unknown as Record<string, unknown>)[key] as FiberLike) : null;
 }
 
+interface DevtoolsHook {
+  renderers?: Map<unknown, { findFiberByHostInstance?: (el: Element) => FiberLike | null }>;
+}
+
+declare global {
+  interface Window {
+    __REACT_DEVTOOLS_GLOBAL_HOOK__?: DevtoolsHook;
+  }
+}
+
 function react18Fallback(el: HTMLElement): FiberLike | null {
   try {
-    const hook = (window as any).__REACT_DEVTOOLS_GLOBAL_HOOK__;
-    const renderers = hook?.renderers;
-    if (!renderers) return null;
-    for (const renderer of renderers.values()) {
-      const found =
-        typeof renderer?.findFiberByHostInstance === 'function'
-          ? renderer.findFiberByHostInstance(el)
-          : null;
-      if (found) return found as FiberLike;
+    const hook = window.__REACT_DEVTOOLS_GLOBAL_HOOK__;
+    for (const renderer of hook?.renderers?.values() ?? []) {
+      const found = renderer?.findFiberByHostInstance?.(el);
+      if (found) return found;
     }
   } catch {
-    /* ignore */
+    /* a broken devtools hook must not fail the pin */
   }
   return null;
 }
@@ -126,45 +126,22 @@ function isInternalFrame(frame: StackFrame): boolean {
 }
 
 /**
- * HOST fiber stack strategy (React 19): the clicked element's own _debugStack
- * contains `at <Component> (…/src/Component.tsx:12:25)` — the exact component
- * whose render CREATED this DOM element. That is the definition site the
- * reviewer wants, not the story file that instantiated the component.
+ * First app frame of a fiber's `_debugStack`. A host fiber's stack (React 19)
+ * names the component whose render created the element, `at <Component>
+ * (…/src/Component.tsx:12:25)`: the definition site the reviewer wants, so
+ * `preferNamed` picks that frame. A component fiber's stack points at the JSX
+ * instantiation site, usually the story file.
  */
-function sourceFromHostStack(hostFiber: FiberLike): ComponentSource | undefined {
-  const stack = hostFiber._debugStack?.stack;
-  if (!stack) return undefined;
-  const appFrames = parseStack(stack).filter((f) => !isInternalFrame(f));
-  const named = appFrames.find((f) => f.name);
-  const chosen = named ?? appFrames[0];
-  if (!chosen) return undefined;
-  return { file: toRelativePath(chosen.file), line: chosen.line, column: chosen.column };
+function sourceFromStack(fiber: FiberLike, preferNamed: boolean): ComponentSource | undefined {
+  const frames = parseStack(fiber._debugStack?.stack ?? '').filter((f) => !isInternalFrame(f));
+  const chosen = (preferNamed ? frames.find((f) => f.name) : undefined) ?? frames[0];
+  return chosen && { file: toRelativePath(chosen.file), line: chosen.line, column: chosen.column };
 }
 
-/**
- * Component-fiber stack strategy: points at the JSX *instantiation* site
- * (usually the story file) — a useful fallback when the host stack is absent.
- */
-function parseDebugSource(fiber: FiberLike): ComponentSource | undefined {
-  const stack = fiber._debugStack?.stack;
-  if (!stack) return undefined;
-  const appFrames = parseStack(stack).filter((f) => !isInternalFrame(f));
-  const chosen = appFrames[0];
-  if (!chosen) return undefined;
-  return { file: toRelativePath(chosen.file), line: chosen.line, column: chosen.column };
-}
-
-/** http://localhost:6006/.storybook/../src/X.tsx → src/X.tsx (strip dev origin + config noise + ?t= cache-bust queries). */
+/** http://localhost:6006/.storybook/../src/X.tsx?t=1 → src/X.tsx */
 function toRelativePath(file: string): string {
   try {
-    if (typeof location !== 'undefined') {
-      if (file.startsWith(location.origin)) {
-        const u = new URL(file);
-        return decodeURIComponent(u.pathname.replace(/^\//, ''));
-      }
-    }
-    const url = new URL(file);
-    return decodeURIComponent(url.pathname.replace(/^\//, ''));
+    return decodeURIComponent(new URL(file).pathname.replace(/^\//, ''));
   } catch {
     return file.split('?')[0] ?? file;
   }
@@ -372,21 +349,15 @@ function inspectComponentRaw(el: HTMLElement): ComponentRef | null {
   if (!nearest) return null;
 
   let name = componentName(nearest);
-  // F3: when the closest component is a Storybook render wrapper (the reviewer
-  // clicked DOM authored by the story itself, e.g. story layout padding), report
-  // a self-explaining name instead of raw internals like "unboundStoryFn" —
-  // agents reading the digest immediately know this is story-level DOM, not app
-  // code, and story-level props (componentId/kind/viewMode…) are noise: drop them.
+  // DOM authored by the story itself (e.g. layout padding) has a Storybook
+  // render wrapper as its nearest component: name it plainly instead of
+  // "unboundStoryFn", and drop its props (componentId, kind, viewMode…).
   let storyOwned = false;
   if (name && !isAppComponentName(name)) {
     name = 'story render (Storybook wrapper)';
     storyOwned = true;
   }
-  // React 19: host-fiber stack points at the component's own file (definition
-  // site); component-fiber stack points at the instantiation site (story file).
-  // React ≤18: _debugSource object. Try all three.
-  const source =
-    sourceFromHostStack(fiber) ?? parseDebugSource(nearest) ?? fromDebugSourceObject(nearest);
+  const source = sourceFromStack(fiber, true) ?? sourceFromStack(nearest, false) ?? fromDebugSourceObject(nearest);
 
   const ref: ComponentRef = {
     name: name ?? undefined,

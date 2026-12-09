@@ -1,5 +1,7 @@
 import React from 'react';
+import { addons } from 'storybook/manager-api';
 import type { useTheme } from 'storybook/theming';
+import { UI_COMMAND, type UiCommand } from '../shared/events';
 import type { PanelToggleApi } from '../shared/panelToggle';
 import { pendingSelect } from './state';
 
@@ -14,6 +16,12 @@ export function openNotesPanel(api: PanelToggleApi, threadId?: string): void {
   if (threadId) pendingSelect.set(threadId);
   api.setSelectedPanel(PANEL_ID);
   api.togglePanel(true);
+}
+
+/** Ask the preview layer to run a UI action. */
+export function sendUiCommand(command: UiCommand['command']): void {
+  const cmd: UiCommand = { command };
+  addons.getChannel().emit(UI_COMMAND, cmd);
 }
 
 export const chip = (bg: string, color: string): React.CSSProperties => ({

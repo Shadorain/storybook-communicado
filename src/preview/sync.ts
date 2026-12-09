@@ -5,7 +5,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { THREADS_CHANGED, type ThreadsChangedPayload } from '../shared/events';
-import { probeMode } from '../shared/mode';
+import { apiHealthy } from '../shared/api';
 import { applyOutbox, isNetworkError, isTempId, loadOutbox, onOutboxChange, queueOp, tempThreadId } from '../shared/outbox';
 import type { DomSnapshot, Thread, ThreadInput } from '../shared/types';
 import { addComment, createThread, getThreads, patchThread, postSnapshot } from './api';
@@ -79,9 +79,7 @@ export function useThreads(storyId: string) {
       attempt = 0;
       timer = window.setTimeout(tryProbe, 5000);
     };
-    const tryProbe = (): void => {
-      probeMode().then((m) => settle(m === 'dev'), () => settle(false));
-    };
+    const tryProbe = (): void => void apiHealthy().then(settle);
     tryProbe();
     return () => {
       alive = false;

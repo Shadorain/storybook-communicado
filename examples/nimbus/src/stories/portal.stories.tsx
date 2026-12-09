@@ -1,11 +1,11 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 
-import { PortalKit } from '../components/nimbus/PortalKit';
+import { PortalOverlays } from '../components/nimbus/PortalOverlays';
 
-const meta: Meta<typeof PortalKit> = {
+const meta: Meta<typeof PortalOverlays> = {
   title: 'Nimbus/Portals',
-  component: PortalKit,
+  component: PortalOverlays,
 };
 export default meta;
 
-export const PortalStory: StoryObj<typeof PortalKit> = {};
+export const PortalStory: StoryObj<typeof PortalOverlays> = {};

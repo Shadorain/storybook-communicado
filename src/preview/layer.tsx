@@ -6,11 +6,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   FOCUS_THREAD,
-  LAYER_STATE,
   RECALL_THREAD,
   THREAD_FOCUSED,
   THREAD_SELECTED,
-  TOGGLE_LAYER,
   TOGGLE_THREADS_PANEL,
   UI_COMMAND,
   UI_STATE,
@@ -32,8 +30,6 @@ import { captureFrozenSnapshot, captureSnapshot, type FrozenMount } from './snap
 import { buildStoryRef } from './story-meta';
 import { injectOverlayCss } from './styles';
 import { useThreads } from './sync';
-
-export type { Hotkeys } from '../shared/hotkeys';
 
 export interface CommunicadoLayerProps {
   /** Story or docs entry id the notes belong to. */
@@ -309,7 +305,6 @@ export function CommunicadoLayer({ storyId, title, name, hotkeys, frozenView = t
   /* ---- manager commands ---- */
   useEffect(() => {
     const ch = channel();
-    const onToggle = (state: unknown): void => setVisible((v) => (typeof state === 'boolean' ? state : !v));
     const onCommand = (cmd: UiCommand | undefined): void => {
       switch (cmd?.command) {
         case 'pin':
@@ -327,12 +322,10 @@ export function CommunicadoLayer({ storyId, title, name, hotkeys, frozenView = t
       if (typeof id === 'string' && id) void frozenView$.recall(id);
     };
     ch.on(FOCUS_THREAD, focusThread);
-    ch.on(TOGGLE_LAYER, onToggle);
     ch.on(UI_COMMAND, onCommand);
     ch.on(RECALL_THREAD, onRecall);
     return () => {
       ch.removeListener(FOCUS_THREAD, focusThread);
-      ch.removeListener(TOGGLE_LAYER, onToggle);
       ch.removeListener(UI_COMMAND, onCommand);
       ch.removeListener(RECALL_THREAD, onRecall);
     };
@@ -359,38 +352,25 @@ export function CommunicadoLayer({ storyId, title, name, hotkeys, frozenView = t
   }, [escape, hotkeys, keys, armPick, toggleFreeze]);
 
   /* ---- state → manager ---- */
-  useEffect(() => emit(LAYER_STATE, visible), [visible]);
-
   // Before the first resolve pass every thread would read as unanchored.
   const anchorsResolved = anchors.size > 0 || threads.length === 0;
   const unanchoredIds = useMemo(
     () => (anchorsResolved ? threads.filter((t) => t.target.kind !== 'region' && (anchors.get(t.id)?.status ?? 'unanchored') === 'unanchored').map((t) => t.id) : []),
     [anchorsResolved, threads, anchors],
   );
-  const counts = useMemo(() => {
-    const c = { open: 0, fixed: 0, rejected: 0 };
-    for (const t of allThreads) {
-      if (t.status === 'fixed' || t.status === 'rejected') c[t.status]++;
-      else if (t.status !== 'resolved') c.open++; // unknown legacy statuses count as open
-    }
-    return c;
-  }, [allThreads]);
   useEffect(() => {
     const state: UiState = {
       storyId,
       apiOk,
       visible,
       mode: pick.mode,
-      ...counts,
-      unanchored: unanchoredIds.length,
       unanchoredIds,
-      total: allThreads.length,
       frozen: !!frozen,
       hotkeys: hotkeys === false ? null : hk,
       frozenViewEnabled: frozenView,
     };
     emit(UI_STATE, state);
-  }, [storyId, apiOk, visible, pick.mode, counts, unanchoredIds, allThreads.length, frozen, hk, hotkeys, frozenView]);
+  }, [storyId, apiOk, visible, pick.mode, unanchoredIds, frozen, hk, hotkeys, frozenView]);
 
   /* ---- modal surfaces ---- */
   // An open composer or card makes the story inert: story focus traps would

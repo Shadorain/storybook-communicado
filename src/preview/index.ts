@@ -2,23 +2,14 @@
  * Preview entry, wired in by the preset. Every story gets the review layer
  * through one global decorator; docs pages get their own layer mounted on
  * DOCS_RENDERED, since Storybook renders no decorator around a docs page.
- *
- * Per-story options:
- *
- *   parameters: {
- *     communicado: {
- *       disabled: true,                       // opt this story out
- *       hotkeys: { pin: 'k', region: 'x' },   // customize shortcuts
- *       hotkeys: false,                       // disable shortcuts (UI only)
- *       frozenView: false,                    // no freeze entry points
- *     },
- *   }
+ * Per-story options (`parameters.communicado`) are documented in the README.
  */
 
 import React from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { CURRENT_STORY_WAS_SET, DOCS_RENDERED } from 'storybook/internal/core-events';
-import { CommunicadoLayer, type Hotkeys } from './layer';
+import type { Hotkeys } from '../shared/hotkeys';
+import { CommunicadoLayer } from './layer';
 import { trackDocsContext, trackStoryContext } from './context';
 import { addons } from 'storybook/preview-api';
 

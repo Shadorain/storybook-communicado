@@ -1,14 +1,15 @@
 /**
- * Manager-wide state that outlives the panel (it
- * unmounts on every addon-tab switch): connection health, the running
- * checkout's meta, the preview's capture context, open-note counts for the
- * sidebar, and the note a URL asks the panel to select.
+ * Manager-wide state that outlives the panel (it unmounts on every addon-tab
+ * switch): connection health, the running checkout's meta, the preview's
+ * capture context, open-note counts for the sidebar, and the note a URL asks
+ * the panel to select.
  */
 
 import { useSyncExternalStore } from 'react';
 import { addons } from 'storybook/manager-api';
 import { CHANNEL_CREATED, CHANNEL_WS_DISCONNECT } from 'storybook/internal/core-events';
-import { API_BASE, CONTEXT_STATE, THREADS_CHANGED, type ContextState } from '../shared/events';
+import { apiFetch, apiHealthy } from '../shared/api';
+import { CONTEXT_STATE, THREADS_CHANGED, type ContextState } from '../shared/events';
 import { openCounts } from '../shared/context';
 import { applyOutbox, flushOutbox, loadOutbox, onOutboxChange } from '../shared/outbox';
 import type { MetaInfo, Thread, ThreadContext } from '../shared/types';
@@ -53,7 +54,7 @@ export const meta = createStore<MetaInfo | null>(null);
 /** Open notes per story id and per component id (its stories summed). */
 export const counts = createStore<Map<string, number>>(new Map());
 /** Latest capture context per story, as the preview reported it. */
-export const previewContext = createStore<ContextState | null>(null);
+const previewContext = createStore<ContextState | null>(null);
 /** Thread to select once the panel has it (from `?communicado=<id>`). */
 export const pendingSelect = createStore<string | null>(readUrlThread());
 /** Bumped after a reconnect or a flush: the panel refetches. */
@@ -74,15 +75,9 @@ export function contextFor(storyId: string | undefined): ThreadContext | undefin
   return c && c.storyId === storyId ? c.context : undefined;
 }
 
-async function fetchJson(path: string): Promise<unknown> {
-  const res = await fetch(`${API_BASE}${path}`, { cache: 'no-store', signal: AbortSignal.timeout(8000) });
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return res.json();
-}
-
-export async function refreshMeta(): Promise<void> {
+async function refreshMeta(): Promise<void> {
   try {
-    const body = await fetchJson('/meta');
+    const body = await apiFetch('/meta');
     if (body && typeof body === 'object' && 'version' in body) meta.set(body as MetaInfo);
   } catch {
     /* the probe owns the down state */
@@ -93,7 +88,7 @@ let countSeq = 0;
 export async function refreshCounts(): Promise<void> {
   const seq = ++countSeq;
   try {
-    const body = await fetchJson('/threads');
+    const body = await apiFetch('/threads');
     const list: Thread[] = body && typeof body === 'object' && 'threads' in body && Array.isArray(body.threads) ? body.threads : [];
     if (seq === countSeq) counts.set(openCounts(applyOutbox(list, loadOutbox()).threads));
   } catch {
@@ -126,13 +121,7 @@ async function flush(): Promise<void> {
 }
 
 async function probe(): Promise<void> {
-  let ok = false;
-  try {
-    const body = await fetchJson('/health');
-    ok = !!body && typeof body === 'object' && 'ok' in body && body.ok === true;
-  } catch {
-    ok = false;
-  }
+  const ok = await apiHealthy();
   const was = connection.get().api;
   if (was !== ok) connection.set({ ...connection.get(), api: ok });
   if (ok && was !== true) {

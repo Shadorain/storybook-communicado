@@ -18,9 +18,7 @@
   "name": "nimbus-storybook-demo",
   "private": true,
   "scripts": {
-    "storybook": "storybook dev -p 6006",
-    "preview": "storybook dev -p 3000 --ci",
-    "build": "storybook build -o dist-storybook"
+    "storybook": "storybook dev -p 6006"
   },
   "type": "module",
   "version": "0.1.0"

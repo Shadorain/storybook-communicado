@@ -4,7 +4,8 @@
  */
 
 import { addons } from 'storybook/preview-api';
-import { OVERLAY_ATTR } from './anchor';
+import { AUTHOR_KEY } from '../shared/events';
+import { OVERLAY_ATTR } from './hittest';
 
 interface Channel {
   on<A extends unknown[]>(event: string, cb: (...args: A) => void): void;
@@ -44,8 +45,6 @@ function writePref(key: string, value: string): void {
   }
 }
 
-/** Shared with the manager. */
-export const AUTHOR_KEY = 'communicado:author';
 const COMMENT_ORDER_KEY = 'communicado:commentOrder';
 const HINT_SEEN_KEY = 'communicado:firstRunHintSeen';
 

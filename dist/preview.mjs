@@ -1,20 +1,21 @@
 import {
-  API_BASE,
+  AUTHOR_KEY,
   CONTEXT_STATE,
   DEFAULT_HOTKEYS,
   FOCUS_THREAD,
-  LAYER_STATE,
   MAX_BODY_CHARS,
   RECALL_THREAD,
   THREADS_CHANGED,
   THREAD_FOCUSED,
   THREAD_RECALLED,
   THREAD_SELECTED,
-  TOGGLE_LAYER,
   TOGGLE_THREADS_PANEL,
   UI_COMMAND,
   UI_STATE,
   altMatches,
+  apiFetch,
+  apiHealthy,
+  apiSend,
   applyOutbox,
   buildContext,
   hotkeyLabel,
@@ -26,8 +27,9 @@ import {
   onOutboxChange,
   parseHotkey,
   queueOp,
-  tempThreadId
-} from "./chunk-VTUDYIE5.mjs";
+  tempThreadId,
+  threadPath
+} from "./chunk-C45O75WL.mjs";
 
 // src/preview/index.ts
 import React4 from "react";
@@ -318,8 +320,96 @@ function* optimize(path, input, config, rootDocument, startTime) {
   }
 }
 
-// src/preview/anchor.ts
+// src/preview/hittest.ts
 var OVERLAY_ATTR = "data-communicado-overlay";
+function defaultGetRect(el) {
+  const r = el.getBoundingClientRect();
+  return { x: r.left, y: r.top, w: r.width, h: r.height };
+}
+function inOverlay(el) {
+  return !!el && el.closest(`[${OVERLAY_ATTR}]`) != null;
+}
+var GreyedGate = class {
+  has = /* @__PURE__ */ new WeakMap();
+  deps;
+  constructor(deps = {}) {
+    this.deps = deps;
+  }
+  invalidate() {
+    this.has = /* @__PURE__ */ new WeakMap();
+  }
+  /** True when scopeEl contains at least one non-overlay pe:none element
+   *  (and is worth walking). */
+  check(scopeEl) {
+    const cached = this.has.get(scopeEl);
+    if (cached !== void 0) return cached;
+    let found = false;
+    const pe = this.deps.getPointerEvents ?? ((el) => getComputedStyle(el).pointerEvents);
+    for (const el of Array.from(scopeEl.querySelectorAll("*"))) {
+      if (inOverlay(el)) continue;
+      if (pe(el) === "none") {
+        found = true;
+        break;
+      }
+    }
+    this.has.set(scopeEl, found);
+    return found;
+  }
+};
+function deepestGreyedAt(x, y, scopeEl, stack, deps = {}) {
+  const getRect = deps.getRect ?? defaultGetRect;
+  const pe = deps.getPointerEvents ?? ((el) => getComputedStyle(el).pointerEvents);
+  const visible = deps.isVisible ?? ((el) => {
+    const cs = getComputedStyle(el);
+    return cs.display !== "none" && cs.visibility !== "hidden";
+  });
+  const stackSet = new Set(stack);
+  const top = stack[0] ?? null;
+  if (!top) return null;
+  let best = null;
+  let bestDepth = -1;
+  let bestArea = Number.POSITIVE_INFINITY;
+  const depthOf = (el) => {
+    let d = 0;
+    let cur = el;
+    while (cur && cur !== scopeEl) {
+      d++;
+      cur = cur.parentElement;
+    }
+    return d;
+  };
+  for (const el of Array.from(scopeEl.querySelectorAll("*"))) {
+    if (inOverlay(el)) continue;
+    if (stackSet.has(el)) continue;
+    if (!top.contains(el)) continue;
+    const r = getRect(el);
+    if (r.w < 1 || r.h < 1) continue;
+    if (x < r.x || x >= r.x + r.w || y < r.y || y >= r.y + r.h) continue;
+    if (pe(el) !== "none") continue;
+    if (!visible(el)) continue;
+    const depth = depthOf(el);
+    const area = r.w * r.h;
+    if (depth > bestDepth || depth === bestDepth && area < bestArea) {
+      best = el;
+      bestDepth = depth;
+      bestArea = area;
+    }
+  }
+  return best;
+}
+function isPinnableTarget(target, scopeEl) {
+  return !!target && target !== scopeEl && scopeEl.contains(target);
+}
+function hitTest(x, y, scopeEl, gate, deps = {}) {
+  const efp = deps.elementsFromPoint ?? ((px, py) => document.elementsFromPoint(px, py));
+  const stack = efp(x, y).filter((el) => !inOverlay(el));
+  const top = stack[0] ?? null;
+  if (!gate.check(scopeEl)) return top;
+  const greyed = deepestGreyedAt(x, y, scopeEl, stack, deps);
+  return greyed ?? top;
+}
+
+// src/preview/anchor.ts
 var FINGERPRINT_ATTRS = [
   "aria-label",
   "title",
@@ -359,8 +449,7 @@ function iou(a, b) {
   return union <= 0 ? 0 : inter / union;
 }
 function isSkippable(node) {
-  if (!(node instanceof HTMLElement)) return false;
-  return node.hasAttribute(OVERLAY_ATTR) || node.closest(`[${OVERLAY_ATTR}]`) != null || ["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE"].includes(node.tagName);
+  return node instanceof HTMLElement && (inOverlay(node) || ["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE"].includes(node.tagName));
 }
 function collectTextNodes(root) {
   const out = [];
@@ -543,9 +632,6 @@ function scoreCandidate(cand, ann, root) {
   }
   return true;
 }
-function withinOverlay(el) {
-  return el.closest(`[${OVERLAY_ATTR}]`) != null;
-}
 function textQuoteGate(bboxNow, bboxThen, widthNow, widthThen) {
   if (Math.abs(widthNow - widthThen) > WIDTH_TOLERANCE) return true;
   return iou(bboxNow, bboxThen) >= IOU_THRESHOLD;
@@ -586,14 +672,14 @@ function findByTextQuote(ann, root) {
     }
   }
   let el = chosen.parentElement;
-  if (!el || withinOverlay(el)) return null;
+  if (!el || inOverlay(el)) return null;
   const wantTag = ann.fingerprint?.tag ?? ann.context.tag;
   let hops = 0;
   while (el && el !== root && el.tagName.toLowerCase() !== wantTag && hops < 3) {
     el = el.parentElement;
     hops++;
   }
-  if (!el || el === root || withinOverlay(el)) return null;
+  if (!el || el === root || inOverlay(el)) return null;
   return el;
 }
 function findByFingerprint(ann, root) {
@@ -604,7 +690,7 @@ function findByFingerprint(ann, root) {
     try {
       const hits = root.querySelectorAll(`[${name}="${CSS.escape(value)}"]`);
       for (const hit of hits) {
-        if (withinOverlay(hit)) continue;
+        if (inOverlay(hit)) continue;
         if (hit.tagName.toLowerCase() === fp.tag) return hit;
       }
     } catch {
@@ -615,14 +701,14 @@ function findByFingerprint(ann, root) {
     for (const t of collectTextNodes(root)) {
       if (normalizeText(t.data).includes(needle.slice(0, 24))) {
         const parent = t.parentElement;
-        if (!parent || withinOverlay(parent)) continue;
+        if (!parent || inOverlay(parent)) continue;
         let el = parent;
         let hops = 0;
         while (el && el !== root && el.tagName.toLowerCase() !== fp.tag && hops < 3) {
           el = el.parentElement;
           hops++;
         }
-        if (!el || el === root || el.tagName.toLowerCase() !== fp.tag || withinOverlay(el)) continue;
+        if (!el || el === root || el.tagName.toLowerCase() !== fp.tag || inOverlay(el)) continue;
         const idAttr = fp.attrs.find((a) => a.name === "id" || a.name === "data-testid");
         if (idAttr && el.getAttribute(idAttr.name) !== idAttr.value) continue;
         if (fp.ownText !== void 0 && fingerprintOwnTextOk(el.textContent, fp.ownText) === false) continue;
@@ -637,19 +723,19 @@ function resolveAnchor(ann, root) {
   if (ann.selector.cssSelector) {
     try {
       const cand = root.querySelector(ann.selector.cssSelector);
-      if (cand && !withinOverlay(cand) && scoreCandidate(cand, ann, root)) {
-        return { element: cand, status: "resolved", strategy: "css" };
+      if (cand && !inOverlay(cand) && scoreCandidate(cand, ann, root)) {
+        return { element: cand, status: "resolved" };
       }
     } catch {
     }
   }
   const byText = findByTextQuote(ann, root);
   if (byText && textQuoteGate(bboxOf(byText, root), ann.bbox, rootWidth(root), ann.captureViewportWidth)) {
-    return { element: byText, status: "approx", strategy: "text" };
+    return { element: byText, status: "approx" };
   }
   const byAttr = findByFingerprint(ann, root);
-  if (byAttr) return { element: byAttr, status: "approx", strategy: "attr" };
-  return { element: null, status: "unanchored", strategy: "none" };
+  if (byAttr) return { element: byAttr, status: "approx" };
+  return { element: null, status: "unanchored" };
 }
 
 // src/preview/cards.tsx
@@ -706,7 +792,6 @@ function writePref(key, value) {
   } catch {
   }
 }
-var AUTHOR_KEY = "communicado:author";
 var COMMENT_ORDER_KEY = "communicado:commentOrder";
 var HINT_SEEN_KEY = "communicado:firstRunHintSeen";
 var storedAuthor = () => readPref(AUTHOR_KEY)?.trim() ?? "";
@@ -992,10 +1077,8 @@ function isAppComponentName(name) {
 }
 function componentName(fiber) {
   const t = fiber.type;
-  if (!t) return null;
-  if (typeof t === "string") return null;
-  const render = t.render;
-  const name = t.displayName || t.name || (typeof render === "function" ? render.name : void 0);
+  if (!t || typeof t === "string") return null;
+  const name = t.displayName || t.name || (typeof t.render === "function" ? t.render.name : void 0);
   return typeof name === "string" && name ? name : null;
 }
 function fiberKeyOf(el) {
@@ -1016,10 +1099,8 @@ function closestFiber(el) {
 function react18Fallback(el) {
   try {
     const hook = window.__REACT_DEVTOOLS_GLOBAL_HOOK__;
-    const renderers = hook?.renderers;
-    if (!renderers) return null;
-    for (const renderer of renderers.values()) {
-      const found = typeof renderer?.findFiberByHostInstance === "function" ? renderer.findFiberByHostInstance(el) : null;
+    for (const renderer of hook?.renderers?.values() ?? []) {
+      const found = renderer?.findFiberByHostInstance?.(el);
       if (found) return found;
     }
   } catch {
@@ -1039,33 +1120,14 @@ function parseStack(stack) {
 function isInternalFrame(frame) {
   return frame.file.includes("node_modules") || frame.file.includes("/sb-vite/");
 }
-function sourceFromHostStack(hostFiber) {
-  const stack = hostFiber._debugStack?.stack;
-  if (!stack) return void 0;
-  const appFrames = parseStack(stack).filter((f) => !isInternalFrame(f));
-  const named = appFrames.find((f) => f.name);
-  const chosen = named ?? appFrames[0];
-  if (!chosen) return void 0;
-  return { file: toRelativePath(chosen.file), line: chosen.line, column: chosen.column };
-}
-function parseDebugSource(fiber) {
-  const stack = fiber._debugStack?.stack;
-  if (!stack) return void 0;
-  const appFrames = parseStack(stack).filter((f) => !isInternalFrame(f));
-  const chosen = appFrames[0];
-  if (!chosen) return void 0;
-  return { file: toRelativePath(chosen.file), line: chosen.line, column: chosen.column };
+function sourceFromStack(fiber, preferNamed) {
+  const frames = parseStack(fiber._debugStack?.stack ?? "").filter((f) => !isInternalFrame(f));
+  const chosen = (preferNamed ? frames.find((f) => f.name) : void 0) ?? frames[0];
+  return chosen && { file: toRelativePath(chosen.file), line: chosen.line, column: chosen.column };
 }
 function toRelativePath(file) {
   try {
-    if (typeof location !== "undefined") {
-      if (file.startsWith(location.origin)) {
-        const u = new URL(file);
-        return decodeURIComponent(u.pathname.replace(/^\//, ""));
-      }
-    }
-    const url = new URL(file);
-    return decodeURIComponent(url.pathname.replace(/^\//, ""));
+    return decodeURIComponent(new URL(file).pathname.replace(/^\//, ""));
   } catch {
     return file.split("?")[0] ?? file;
   }
@@ -1238,7 +1300,7 @@ function inspectComponentRaw(el) {
     name = "story render (Storybook wrapper)";
     storyOwned = true;
   }
-  const source = sourceFromHostStack(fiber) ?? parseDebugSource(nearest) ?? fromDebugSourceObject(nearest);
+  const source = sourceFromStack(fiber, true) ?? sourceFromStack(nearest, false) ?? fromDebugSourceObject(nearest);
   const ref = {
     name: name ?? void 0,
     chain: chain.slice().reverse(),
@@ -1278,110 +1340,34 @@ function applyRecallScroll(snap, container, liveScroll) {
 }
 
 // src/preview/api.ts
-var FETCH_TIMEOUT_MS = 1e4;
-var fetchTimeout = () => ({ signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
-async function json(res) {
-  const text = await res.text();
-  let body = null;
-  try {
-    body = text ? JSON.parse(text) : null;
-  } catch {
-    throw new Error(`communicado: non-JSON response (${res.status})`);
-  }
-  if (!res.ok) {
-    const message = body && typeof body === "object" && "error" in body ? String(body.error) : `communicado: HTTP ${res.status}`;
-    throw new Error(message);
-  }
-  return body;
-}
-function asThreadsEnvelope(body) {
-  if (body && typeof body === "object" && Array.isArray(body.threads)) {
-    return body.threads;
-  }
-  throw new Error("communicado: malformed threads envelope (expected {threads: []})");
-}
 function asThread(body, what) {
-  if (body && typeof body === "object" && typeof body.id === "string") {
-    return body;
-  }
+  if (body && typeof body === "object" && "id" in body && typeof body.id === "string") return body;
   throw new Error(`communicado: malformed ${what} response (expected a thread document)`);
 }
 async function getThreads(storyId) {
-  const url = storyId ? `${API_BASE}/threads?storyId=${encodeURIComponent(storyId)}` : `${API_BASE}/threads`;
-  const body = await json(await fetch(url, { cache: "no-store", ...fetchTimeout() }));
-  return asThreadsEnvelope(body);
+  const body = await apiFetch(`/threads?storyId=${encodeURIComponent(storyId)}`);
+  if (body && typeof body === "object" && "threads" in body && Array.isArray(body.threads)) return body.threads;
+  throw new Error("communicado: malformed threads envelope (expected {threads: []})");
 }
 async function createThread(input) {
-  return asThread(
-    await json(
-      await fetch(`${API_BASE}/threads`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(input),
-        ...fetchTimeout()
-      })
-    ),
-    "createThread"
-  );
+  return asThread(await apiSend("/threads", "POST", input), "createThread");
 }
 async function patchThread(thread, statusAuthor) {
-  return asThread(
-    await json(
-      await fetch(`${API_BASE}/threads/${encodeURIComponent(thread.id)}`, {
-        method: "PATCH",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(statusAuthor ? { ...thread, statusAuthor } : thread),
-        ...fetchTimeout()
-      })
-    ),
-    "patchThread"
-  );
+  return asThread(await apiSend(threadPath(thread.id), "PATCH", { ...thread, statusAuthor }), "patchThread");
 }
 async function addComment(threadId, body, author) {
-  return asThread(
-    await json(
-      await fetch(`${API_BASE}/threads/${encodeURIComponent(threadId)}/comments`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        // createdAt is the idempotency key: an identical retry replays server-side
-        body: JSON.stringify({ body, author, createdAt: (/* @__PURE__ */ new Date()).toISOString() }),
-        ...fetchTimeout()
-      })
-    ),
-    "addComment"
-  );
+  return asThread(await apiSend(`${threadPath(threadId)}/comments`, "POST", { body, author, createdAt: (/* @__PURE__ */ new Date()).toISOString() }), "addComment");
 }
 async function postSnapshot(threadId, snapshot) {
-  await json(
-    await fetch(`${API_BASE}/threads/${encodeURIComponent(threadId)}/snapshot`, {
-      method: "PUT",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(snapshot),
-      ...fetchTimeout()
-    })
-  );
+  await apiSend(`${threadPath(threadId)}/snapshot`, "PUT", snapshot);
 }
 async function getSnapshot(threadId) {
-  return await json(await fetch(`${API_BASE}/threads/${encodeURIComponent(threadId)}/snapshot`, { cache: "no-store", ...fetchTimeout() }));
+  return await apiFetch(`${threadPath(threadId)}/snapshot`);
 }
 
 // src/preview/snapshot.ts
 var CAP = 32768;
 var MARK = "data-communicado-snap";
-function perfMark(name, fn) {
-  const start = `${name}:start`;
-  const end = `${name}:end`;
-  try {
-    performance.mark(start);
-  } catch {
-  }
-  fn();
-  try {
-    performance.mark(end);
-    performance.measure(name, start, end);
-  } catch {
-  }
-}
 function stripSecretValueAttrs(el) {
   el.querySelectorAll("input[type=password], input[type=hidden]").forEach((n) => n.removeAttribute("value"));
 }
@@ -1475,13 +1461,6 @@ function buildFrozenContainer(liveRoot) {
   return container;
 }
 function captureFrozenView(liveRoot) {
-  let mount;
-  perfMark("communicado:freeze", () => {
-    mount = captureFrozenViewInner(liveRoot);
-  });
-  return mount;
-}
-function captureFrozenViewInner(liveRoot) {
   const rect = liveRoot.getBoundingClientRect();
   const storyClone = liveRoot.cloneNode(true);
   cleanCloneTree(storyClone);
@@ -1492,8 +1471,7 @@ function captureFrozenViewInner(liveRoot) {
   storyClone.style.width = `${Math.max(1, liveRoot.clientWidth || Math.round(rect.width))}px`;
   storyClone.style.height = `${Math.max(1, rect.height)}px`;
   storyClone.style.margin = "0";
-  const portalClones = [];
-  const portalPairs = [];
+  const portals = [];
   for (const child of Array.from(document.body.children)) {
     if (!(child instanceof HTMLElement)) continue;
     if (child === liveRoot) continue;
@@ -1507,18 +1485,17 @@ function captureFrozenViewInner(liveRoot) {
     if (cr.width < 1 || cr.height < 1) continue;
     const pc = child.cloneNode(true);
     cleanCloneTree(pc);
-    portalClones.push(pc);
-    portalPairs.push([child, pc]);
+    portals.push([child, pc]);
   }
   const container = buildFrozenContainer(liveRoot);
   container.appendChild(storyClone);
-  for (const pc of portalClones) container.appendChild(pc);
+  for (const [, pc] of portals) container.appendChild(pc);
   document.body.appendChild(container);
   unsqueezeContainer(container, storyClone);
   copyDynamicState(liveRoot, storyClone);
-  for (const [livePortal, pc] of portalPairs) copyDynamicState(livePortal, pc);
+  for (const [livePortal, pc] of portals) copyDynamicState(livePortal, pc);
   requestAnimationFrame(() => copyScroll(liveRoot, storyClone));
-  return { container, storyClone, portalClones, teardown: () => container.remove() };
+  return { container, storyClone, teardown: () => container.remove() };
 }
 function copyScroll(liveRoot, cloneRoot) {
   try {
@@ -1627,13 +1604,6 @@ function copyDynamicState(liveRoot, cloneRoot) {
   }
 }
 function captureFrozenSnapshot(mount, pinned) {
-  let snap;
-  perfMark("communicado:frozen-snapshot", () => {
-    snap = captureFrozenSnapshotInner(mount, pinned);
-  });
-  return snap;
-}
-function captureFrozenSnapshotInner(mount, pinned) {
   const rect = mount.storyClone.getBoundingClientRect();
   let marked = false;
   if (pinned) {
@@ -1963,13 +1933,6 @@ function parseRecalled(html) {
   return tpl.content;
 }
 function mountRecalledView(snap, liveRoot) {
-  let mount;
-  perfMark("communicado:recall", () => {
-    mount = mountRecalledViewInner(snap, liveRoot);
-  });
-  return mount;
-}
-function mountRecalledViewInner(snap, liveRoot) {
   const rect = liveRoot.getBoundingClientRect();
   const container = buildFrozenContainer(liveRoot);
   const content = parseRecalled(snap.html);
@@ -1983,11 +1946,8 @@ function mountRecalledViewInner(snap, liveRoot) {
   }
   document.body.appendChild(container);
   const storyClone = container.querySelector("[data-communicado-frozen-story]") ?? container.querySelector("#storybook-root") ?? container.firstElementChild ?? container;
-  const portalClones = Array.from(container.children).filter(
-    (c) => c instanceof HTMLElement && c !== storyClone && !c.hasAttribute("data-communicado-frozen")
-  );
   unsqueezeContainer(container, storyClone);
-  return { container, storyClone, portalClones, teardown: () => container.remove() };
+  return { container, storyClone, teardown: () => container.remove() };
 }
 
 // src/preview/frozen.ts
@@ -2067,99 +2027,9 @@ function useFrozenView(mountRef, deps) {
   return { frozen, frozenRef, scrollRestored, toggleFreeze, recall, exit };
 }
 
-// src/preview/hittest.ts
-var OVERLAY_SEL = "[data-communicado-overlay]";
-function defaultGetRect(el) {
-  const r = el.getBoundingClientRect();
-  return { x: r.left, y: r.top, w: r.width, h: r.height };
-}
-function inOverlay(el) {
-  return !!el && el.closest(OVERLAY_SEL) != null;
-}
-var GreyedGate = class {
-  has = /* @__PURE__ */ new WeakMap();
-  deps;
-  constructor(deps = {}) {
-    this.deps = deps;
-  }
-  invalidate() {
-    this.has = /* @__PURE__ */ new WeakMap();
-  }
-  /** True when scopeEl contains at least one non-overlay pe:none element
-   *  (and is worth walking). */
-  check(scopeEl) {
-    const cached = this.has.get(scopeEl);
-    if (cached !== void 0) return cached;
-    let found = false;
-    const pe = this.deps.getPointerEvents ?? ((el) => getComputedStyle(el).pointerEvents);
-    for (const el of Array.from(scopeEl.querySelectorAll("*"))) {
-      if (inOverlay(el)) continue;
-      if (pe(el) === "none") {
-        found = true;
-        break;
-      }
-    }
-    this.has.set(scopeEl, found);
-    return found;
-  }
-};
-function deepestGreyedAt(x, y, scopeEl, stack, deps = {}) {
-  const getRect = deps.getRect ?? defaultGetRect;
-  const pe = deps.getPointerEvents ?? ((el) => getComputedStyle(el).pointerEvents);
-  const visible = deps.isVisible ?? ((el) => {
-    const cs = getComputedStyle(el);
-    return cs.display !== "none" && cs.visibility !== "hidden";
-  });
-  const stackSet = new Set(stack);
-  const top = stack[0] ?? null;
-  if (!top) return null;
-  let best = null;
-  let bestDepth = -1;
-  let bestArea = Number.POSITIVE_INFINITY;
-  const depthOf = (el) => {
-    let d = 0;
-    let cur = el;
-    while (cur && cur !== scopeEl) {
-      d++;
-      cur = cur.parentElement;
-    }
-    return d;
-  };
-  for (const el of Array.from(scopeEl.querySelectorAll("*"))) {
-    if (inOverlay(el)) continue;
-    if (stackSet.has(el)) continue;
-    if (!top.contains(el)) continue;
-    const r = getRect(el);
-    if (r.w < 1 || r.h < 1) continue;
-    if (x < r.x || x >= r.x + r.w || y < r.y || y >= r.y + r.h) continue;
-    if (pe(el) !== "none") continue;
-    if (!visible(el)) continue;
-    const depth = depthOf(el);
-    const area = r.w * r.h;
-    if (depth > bestDepth || depth === bestDepth && area < bestArea) {
-      best = el;
-      bestDepth = depth;
-      bestArea = area;
-    }
-  }
-  return best;
-}
-function isPinnableTarget(target, scopeEl) {
-  return !!target && target !== scopeEl && scopeEl.contains(target);
-}
-function hitTest(x, y, scopeEl, gate, deps = {}) {
-  const efp = deps.elementsFromPoint ?? ((px, py) => document.elementsFromPoint(px, py));
-  const stack = efp(x, y).filter((el) => !inOverlay(el));
-  const top = stack[0] ?? null;
-  if (!gate.check(scopeEl)) return top;
-  const greyed = deepestGreyedAt(x, y, scopeEl, stack, deps);
-  return greyed ?? top;
-}
-
 // src/preview/pick.ts
 import { useCallback as useCallback3, useEffect as useEffect3, useRef as useRef3, useState as useState3 } from "react";
 var CURSOR_CLASS = "communicado-cursor";
-var inOverlay2 = (e) => !!e.target?.closest?.(`[${OVERLAY_ATTR}]`);
 function usePickMode(opts) {
   const [mode, setMode] = useState3("idle");
   const [hoverBox, setHoverBox] = useState3(null);
@@ -2201,7 +2071,7 @@ function usePickMode(opts) {
       exit();
     };
     const startDrag = (e) => {
-      if (mode !== "region" || e.button !== 0 || inOverlay2(e)) return;
+      if (mode !== "region" || e.button !== 0 || e.target instanceof Element && inOverlay(e.target)) return;
       e.preventDefault();
       dragStart.current ??= { x: e.clientX, y: e.clientY };
     };
@@ -2826,20 +2696,6 @@ function injectOverlayCss() {
 
 // src/preview/sync.ts
 import { useCallback as useCallback4, useEffect as useEffect4, useMemo, useRef as useRef4, useState as useState5 } from "react";
-
-// src/shared/mode.ts
-async function probeMode() {
-  try {
-    const res = await fetch(`${API_BASE}/health`, { cache: "no-store" });
-    if (!res.ok) return "down";
-    const body = await res.json();
-    return body?.ok === true ? "dev" : "down";
-  } catch {
-    return "down";
-  }
-}
-
-// src/preview/sync.ts
 var errorText = (e) => e instanceof Error ? e.message : String(e);
 function useThreads(storyId) {
   const [apiOk, setApiOk] = useState5(null);
@@ -2898,9 +2754,7 @@ function useThreads(storyId) {
       attempt = 0;
       timer = window.setTimeout(tryProbe, 5e3);
     };
-    const tryProbe = () => {
-      probeMode().then((m) => settle(m === "dev"), () => settle(false));
-    };
+    const tryProbe = () => void apiHealthy().then(settle);
     tryProbe();
     return () => {
       alive = false;
@@ -3210,7 +3064,6 @@ function CommunicadoLayer({ storyId, title, name, hotkeys, frozenView = true, do
   }, [pick, composer, cancelComposer, activeThread, frozen, frozenView$, helpOpen]);
   useEffect5(() => {
     const ch = channel();
-    const onToggle = (state) => setVisible((v) => typeof state === "boolean" ? state : !v);
     const onCommand = (cmd) => {
       switch (cmd?.command) {
         case "pin":
@@ -3228,12 +3081,10 @@ function CommunicadoLayer({ storyId, title, name, hotkeys, frozenView = true, do
       if (typeof id === "string" && id) void frozenView$.recall(id);
     };
     ch.on(FOCUS_THREAD, focusThread);
-    ch.on(TOGGLE_LAYER, onToggle);
     ch.on(UI_COMMAND, onCommand);
     ch.on(RECALL_THREAD, onRecall);
     return () => {
       ch.removeListener(FOCUS_THREAD, focusThread);
-      ch.removeListener(TOGGLE_LAYER, onToggle);
       ch.removeListener(UI_COMMAND, onCommand);
       ch.removeListener(RECALL_THREAD, onRecall);
     };
@@ -3256,36 +3107,24 @@ function CommunicadoLayer({ storyId, title, name, hotkeys, frozenView = true, do
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [escape, hotkeys, keys, armPick, toggleFreeze]);
-  useEffect5(() => emit(LAYER_STATE, visible), [visible]);
   const anchorsResolved = anchors.size > 0 || threads.length === 0;
   const unanchoredIds = useMemo2(
     () => anchorsResolved ? threads.filter((t) => t.target.kind !== "region" && (anchors.get(t.id)?.status ?? "unanchored") === "unanchored").map((t) => t.id) : [],
     [anchorsResolved, threads, anchors]
   );
-  const counts = useMemo2(() => {
-    const c = { open: 0, fixed: 0, rejected: 0 };
-    for (const t of allThreads) {
-      if (t.status === "fixed" || t.status === "rejected") c[t.status]++;
-      else if (t.status !== "resolved") c.open++;
-    }
-    return c;
-  }, [allThreads]);
   useEffect5(() => {
     const state = {
       storyId,
       apiOk,
       visible,
       mode: pick.mode,
-      ...counts,
-      unanchored: unanchoredIds.length,
       unanchoredIds,
-      total: allThreads.length,
       frozen: !!frozen,
       hotkeys: hotkeys === false ? null : hk,
       frozenViewEnabled: frozenView
     };
     emit(UI_STATE, state);
-  }, [storyId, apiOk, visible, pick.mode, counts, unanchoredIds, allThreads.length, frozen, hk, hotkeys, frozenView]);
+  }, [storyId, apiOk, visible, pick.mode, unanchoredIds, frozen, hk, hotkeys, frozenView]);
   const inerted = useRef5([]);
   useEffect5(() => {
     const open = !!composer || !!activeThread;

@@ -1,16 +1,16 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 
-import { DisabledKit } from '../components/nimbus/DisabledKit';
+import { DisabledControls } from '../components/nimbus/DisabledControls';
 
-const meta: Meta<typeof DisabledKit> = {
+const meta: Meta<typeof DisabledControls> = {
   title: 'Nimbus/Greyed Out',
-  component: DisabledKit,
+  component: DisabledControls,
 };
 export default meta;
 
-export const GreyedStory: StoryObj<typeof DisabledKit> = {};
+export const GreyedStory: StoryObj<typeof DisabledControls> = {};
 
 /** Frozen view disabled: freeze entry points are hidden, pinning still works. */
-export const GreyedNoFrozenView: StoryObj<typeof DisabledKit> = {
+export const GreyedNoFrozenView: StoryObj<typeof DisabledControls> = {
   parameters: { communicado: { frozenView: false } },
 };

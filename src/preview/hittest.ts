@@ -4,7 +4,8 @@
  * Refinement is descendant-only; overlay chrome (pe:none by design) is excluded.
  */
 
-const OVERLAY_SEL = '[data-communicado-overlay]';
+/** Marks our own chrome, which hit tests, anchors and snapshots skip. */
+export const OVERLAY_ATTR = 'data-communicado-overlay';
 
 export interface HitTestDeps {
   /** Injectable for jsdom (no layout there). Defaults to the real one. */
@@ -20,7 +21,7 @@ function defaultGetRect(el: HTMLElement) {
 }
 
 export function inOverlay(el: Element | null): boolean {
-  return !!el && el.closest(OVERLAY_SEL) != null;
+  return !!el && el.closest(`[${OVERLAY_ATTR}]`) != null;
 }
 
 /**

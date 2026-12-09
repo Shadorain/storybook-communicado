@@ -4,11 +4,11 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { ThreadTarget } from '../shared/types';
-import { captureAnchor, OVERLAY_ATTR } from './anchor';
-import { hitTest, isPinnableTarget, type GreyedGate } from './hittest';
+import type { BBox, ThreadTarget } from '../shared/types';
+import { captureAnchor } from './anchor';
+import { hitTest, inOverlay, isPinnableTarget, type GreyedGate } from './hittest';
 
-export type PickMode = 'idle' | 'pin' | 'region';
+type PickMode = 'idle' | 'pin' | 'region';
 
 export interface Picked {
   x: number;
@@ -17,10 +17,7 @@ export interface Picked {
   element: HTMLElement | null;
 }
 
-type Box = { x: number; y: number; w: number; h: number };
-
 const CURSOR_CLASS = 'communicado-cursor';
-const inOverlay = (e: Event): boolean => !!(e.target as Element | null)?.closest?.(`[${OVERLAY_ATTR}]`);
 
 export function usePickMode(opts: {
   /** Where hits may land (frozen container or the live root). */
@@ -34,8 +31,8 @@ export function usePickMode(opts: {
   onDeadClick: () => void;
 }) {
   const [mode, setMode] = useState<PickMode>('idle');
-  const [hoverBox, setHoverBox] = useState<Box | null>(null);
-  const [dragRect, setDragRect] = useState<Box | null>(null);
+  const [hoverBox, setHoverBox] = useState<BBox | null>(null);
+  const [dragRect, setDragRect] = useState<BBox | null>(null);
   const modeRef = useRef(mode);
   modeRef.current = mode;
   const dragStart = useRef<{ x: number; y: number } | null>(null);
@@ -82,7 +79,7 @@ export function usePickMode(opts: {
     };
 
     const startDrag = (e: MouseEvent): void => {
-      if (mode !== 'region' || e.button !== 0 || inOverlay(e)) return;
+      if (mode !== 'region' || e.button !== 0 || (e.target instanceof Element && inOverlay(e.target))) return;
       e.preventDefault();
       dragStart.current ??= { x: e.clientX, y: e.clientY };
     };

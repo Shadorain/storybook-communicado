@@ -32,7 +32,7 @@ function globalsOf(context: ThreadContext | undefined): Record<string, unknown> 
 }
 
 /** Storybook's docs entries are ids ending in `--docs` (autodocs and MDX alike). */
-export function isDocsId(storyId: string): boolean {
+function isDocsId(storyId: string): boolean {
   return storyId.endsWith('--docs');
 }
 

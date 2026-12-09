@@ -2,8 +2,8 @@ import { useState } from 'react';
 import { createPortal } from 'react-dom';
 
 /**
- * DisabledKit — greyed-out / hit-blocked surfaces for exercising the pin
- * hit-tester: the four real-world "greyed out" patterns. All are VISUALLY
+ * DisabledControls — greyed-out / hit-blocked surfaces for exercising the pin
+ * hit-tester: five real-world "greyed out" patterns. All are VISUALLY
  * present but interactively dead, which is exactly the class of element a
  * reviewer needs to pin ("this disabled state is wrong") — and the class that
  * defeats naive click capture (disabled controls swallow events; pe:none
@@ -15,7 +15,7 @@ import { createPortal } from 'react-dom';
  *  4. aria-disabled div       — non-native disabled styling
  *  5. disabled tooltip host   — disabled control whose tooltip portals to body
  */
-export function DisabledKit() {
+export function DisabledControls() {
   const [tip, setTip] = useState<{ x: number; y: number } | null>(null);
 
   return (

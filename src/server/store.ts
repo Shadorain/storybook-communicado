@@ -9,7 +9,6 @@ import path from 'node:path';
 import type { DomSnapshot, Thread, ThreadInput } from '../shared/types';
 
 export interface Store {
-  storePath: string;
   listThreads(filter?: { storyId?: string; status?: string }): Thread[];
   getThread(id: string): Thread | null;
   /** Idempotent on `input.id`: an existing id returns the stored thread. */
@@ -112,7 +111,6 @@ function sqliteStore(db: SqliteDb, storePath: string): Store {
   };
 
   return {
-    storePath,
     listThreads(filter) {
       const where: string[] = [];
       const args: unknown[] = [];

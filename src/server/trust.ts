@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { HttpError, header } from './http';
 
-export const CONFIG_FILE = 'communicado.config.json';
+const CONFIG_FILE = 'communicado.config.json';
 
 export interface CommunicadoConfig {
   /** Extra browser origins allowed to call the API (e.g. a proxy's public URL). */

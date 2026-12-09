@@ -105,7 +105,7 @@ export function compactArgs(args: Record<string, unknown> | undefined, max = 80)
 export function openCounts(threads: Array<Pick<Thread, 'storyId' | 'status'>>): Map<string, number> {
   const m = new Map<string, number>();
   for (const t of threads) {
-    if (t.status === 'resolved' || t.status === 'fixed' || t.status === 'rejected') continue;
+    if (t.status !== 'open') continue;
     m.set(t.storyId, (m.get(t.storyId) ?? 0) + 1);
     const cut = t.storyId.indexOf('--');
     if (cut > 0) {
