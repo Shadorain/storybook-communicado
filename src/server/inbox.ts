@@ -26,6 +26,8 @@ a.note:hover{text-decoration:underline}
 .body p,.body ul,.body ol,.body pre{margin:4px 0}
 .body ul,.body ol{padding-left:20px}
 .body pre{padding:6px 8px;border-radius:4px;background:#8882;overflow:auto}
+.body code{font:12px ui-monospace,monospace;background:#8882;padding:1px 4px;border-radius:3px}
+.body pre code{background:none;padding:0}
 .thumbs{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
 .thumbs img{max-width:160px;max-height:100px;border:1px solid #8884;border-radius:4px}
 .meta{color:#888;font-size:12px;margin-top:4px;overflow-wrap:anywhere}
