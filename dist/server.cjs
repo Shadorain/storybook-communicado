@@ -707,13 +707,14 @@ body{margin:0 auto;max-width:960px;padding:24px}
 h1{font-size:20px;margin:0 0 4px}
 h2{font-size:16px;margin:28px 0 8px;border-bottom:1px solid #8884;padding-bottom:4px}
 .sub{color:#888;margin:0 0 16px}
-ul{list-style:none;margin:0;padding:0}
-li{padding:10px 12px;border:1px solid #8883;border-radius:6px;margin:0 0 8px}
+ul.notes{list-style:none;margin:0;padding:0}
+ul.notes>li{padding:10px 12px;border:1px solid #8883;border-radius:6px;margin:0 0 8px}
 a{color:inherit}
 a.note{display:block;text-decoration:none}
 a.note:hover{text-decoration:underline}
 .body{overflow-wrap:anywhere;margin-top:4px}
 .body p,.body ul,.body ol,.body pre{margin:4px 0}
+.body ul,.body ol{padding-left:20px}
 .body pre{padding:6px 8px;border-radius:4px;background:#8882;overflow:auto}
 .thumbs{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
 .thumbs img{max-width:160px;max-height:100px;border:1px solid #8884;border-radius:4px}
@@ -788,7 +789,7 @@ function renderInbox(threads, opts) {
     const s = list.find((t) => t.story?.title)?.story;
     const title = [s?.title ?? storyId, s?.name].filter(Boolean).join(" / ");
     return `<section><h2><a href="${esc2("/" + restoreSearch({ storyId }))}">${esc2(title)}</a></h2>
-<ul>
+<ul class="notes">
 ${list.map((t) => item(t, opts.currentCommit, opts.now)).join("\n")}
 </ul></section>`;
   });
