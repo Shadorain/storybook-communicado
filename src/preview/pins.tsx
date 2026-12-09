@@ -4,7 +4,9 @@ import React, { useState } from 'react';
 import { cascadeSlots } from '../shared/cascade';
 import type { Thread, ThreadTarget } from '../shared/types';
 import type { AnchorResolution } from './anchor';
-import { accentFor, clamp } from './dom';
+import { authorColor } from '../shared/author';
+import { clamp } from './dom';
+import { Byline, Markdown, StatusDot } from './content';
 
 /** A thread drawn on the canvas; whole-story notes have no pin. */
 export type PinThread = Thread & { target: ThreadTarget };
@@ -110,17 +112,20 @@ function Preview({ view }: { view: PinView }): React.ReactElement {
   const t = view.thread;
   const first = t.comments[0];
   const replies = t.comments.length - 1;
-  const left = clamp(view.at.x + 28, 8, window.innerWidth - 268);
-  const top = clamp(view.at.y - 4, 8, window.innerHeight - 120);
+  const left = clamp(view.at.x + 32, 8, window.innerWidth - 280);
+  const top = clamp(view.at.y - 4, 8, window.innerHeight - 140);
   return (
     <div className="communicado-pin-preview" style={{ left, top }} role="tooltip">
-      <div className="communicado-pin-preview-head">
-        <b style={{ color: accentFor(first?.author) }}>{first?.author ?? 'reviewer'}</b>
-        <span>#{t.number}</span>
-        {t.status !== 'open' && <span className={`communicado-chip is-meta is-${t.status}`}>{t.status}</span>}
+      {first && (
+        <Byline author={first.author} at={first.createdAt} edited={!!first.editedAt}>
+          {t.status !== 'open' && <StatusDot status={t.status} />}
+        </Byline>
+      )}
+      <Markdown text={first?.body ?? ''} />
+      <div className="communicado-pin-preview-foot">
+        #{t.number}
+        {replies > 0 && ` · ${replies === 1 ? '1 reply' : `${replies} replies`}`} · click to open
       </div>
-      <p>{first?.body ?? ''}</p>
-      {replies > 0 && <div className="communicado-pin-preview-foot">{replies === 1 ? '1 reply' : `${replies} replies`} · click to open</div>}
     </div>
   );
 }
@@ -143,7 +148,7 @@ export function PinMarkers(props: { views: PinView[]; activeId: string | null; o
           tabIndex: 0,
           role: 'button',
         } as const;
-        const accent = { '--communicado-pin-accent': accentFor(t.comments[0]?.author) } as React.CSSProperties;
+        const accent = { '--communicado-pin-accent': t.comments[0] ? authorColor(t.comments[0].author) : undefined } as React.CSSProperties;
         if (t.target.kind === 'region') {
           return (
             <div

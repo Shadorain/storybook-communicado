@@ -4,7 +4,7 @@
  */
 
 import { addons } from 'storybook/preview-api';
-import { AUTHOR_KEY } from '../shared/events';
+import { AUTHOR_KEY, type PinsMode } from '../shared/events';
 import { OVERLAY_ATTR } from './hittest';
 
 interface Channel {
@@ -47,6 +47,7 @@ function writePref(key: string, value: string): void {
 
 const COMMENT_ORDER_KEY = 'communicado:commentOrder';
 const HINT_SEEN_KEY = 'communicado:firstRunHintSeen';
+const PINS_MODE_KEY = 'communicado:pinsMode';
 
 /** The stored author, or '' when the reviewer has not named themselves yet. */
 export const storedAuthor = (): string => readPref(AUTHOR_KEY)?.trim() ?? '';
@@ -56,18 +57,28 @@ export const saveAuthor = (name: string): void => writePref(AUTHOR_KEY, name);
 export const newestFirstPref = (): boolean => readPref(COMMENT_ORDER_KEY) !== 'oldest';
 export const saveNewestFirst = (v: boolean): void => writePref(COMMENT_ORDER_KEY, v ? 'newest' : 'oldest');
 
+export function storedPinsMode(): PinsMode {
+  const v = readPref(PINS_MODE_KEY);
+  return v === 'all' || v === 'none' ? v : 'active';
+}
+export const savePinsMode = (m: PinsMode): void => writePref(PINS_MODE_KEY, m);
+
 export const firstRunHintSeen = (): boolean => readPref(HINT_SEEN_KEY) === '1';
 export const dismissFirstRunHint = (): void => writePref(HINT_SEEN_KEY, '1');
 
-/** A stable accent per reviewer name, so pins read as "who left this". */
-export function accentFor(name: string | undefined): string {
-  if (!name) return 'var(--communicado-accent)';
-  let h = 0;
-  for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) | 0;
-  return `hsl(${Math.abs(h) % 360} 70% 45%)`;
-}
-
 /* --------------------------------- DOM ----------------------------------- */
+
+/** Dark when the first opaque background behind `el` is dark (docs pages, themed stories); otherwise the OS preference. */
+export function prefersDark(el: Element): boolean {
+  for (let n: Element | null = el; n; n = n.parentElement) {
+    const m = /rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)/.exec(getComputedStyle(n).backgroundColor);
+    if (m && (m[4] === undefined || Number(m[4]) > 0.5)) {
+      const [r, g, b] = [m[1], m[2], m[3]].map(Number);
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b < 128;
+    }
+  }
+  return window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false;
+}
 
 /** The element notes anchor to: the story canvas, or the docs page. */
 export function reviewRoot(docs: boolean): HTMLElement {

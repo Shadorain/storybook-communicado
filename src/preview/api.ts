@@ -1,7 +1,7 @@
 /** Typed calls the canvas makes; responses are checked so callers keep their last good state instead of rendering garbage. */
 
 import { apiFetch, apiSend, threadPath } from '../shared/api';
-import type { DomSnapshot, Thread, ThreadInput } from '../shared/types';
+import type { CommentInput, DomSnapshot, Thread, ThreadInput } from '../shared/types';
 import { uid } from './dom';
 
 function asThread(body: unknown, what: string): Thread {
@@ -24,8 +24,9 @@ export async function patchThread(thread: Thread, statusAuthor: string): Promise
   return asThread(await apiSend(threadPath(thread.id), 'PATCH', { ...thread, statusAuthor }), 'patchThread');
 }
 
-export async function addComment(threadId: string, body: string, author: string): Promise<Thread> {
-  return asThread(await apiSend(`${threadPath(threadId)}/comments`, 'POST', { id: uid('c'), body, author }), 'addComment');
+export async function addComment(threadId: string, body: string, author: string, attachments: string[] = []): Promise<Thread> {
+  const input: CommentInput = { id: uid('c'), body, author, ...(attachments.length ? { attachments } : {}) };
+  return asThread(await apiSend(`${threadPath(threadId)}/comments`, 'POST', input), 'addComment');
 }
 
 /** Evidence upload; idempotent per thread. */

@@ -12,6 +12,9 @@ import {
   TOGGLE_THREADS_PANEL,
   UI_COMMAND,
   UI_STATE,
+  PINS_STATE,
+  type PinsMode,
+  type PinsState,
   type UiCommand,
   type UiState,
 } from '../shared/events';
@@ -20,7 +23,7 @@ import type { ComponentRef, DomSnapshot, ThreadInput } from '../shared/types';
 import { resolveAnchor } from './anchor';
 import { ComposerCard, FirstRunHint, HelpCard, ThreadCard } from './cards';
 import { currentContext } from './context';
-import { channel, dismissFirstRunHint, embeddedStoryId, emit, firstRunHintSeen, getAuthor, inertOutside, liftInert, reviewRoot, uid } from './dom';
+import { channel, dismissFirstRunHint, embeddedStoryId, emit, firstRunHintSeen, getAuthor, prefersDark, savePinsMode, storedPinsMode, inertOutside, liftInert, reviewRoot, uid } from './dom';
 import { correctSource, inspectComponent } from './fiber';
 import { useFrozenView } from './frozen';
 import { GreyedGate } from './hittest';
@@ -74,6 +77,13 @@ export function CommunicadoLayer({ storyId, title, name, hotkeys, frozenView = t
   const [composerMeta, setComposerMeta] = useState<ComponentRef | null>(null);
   const [activeThread, setActiveThread] = useState<string | null>(null);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [pinsMode, setPinsModeState] = useState<PinsMode>(storedPinsMode);
+  const setPinsMode = useCallback((m: PinsMode) => {
+    savePinsMode(m);
+    setPinsModeState(m);
+  }, []);
+  useEffect(() => emit(PINS_STATE, { mode: pinsMode } satisfies PinsState), [pinsMode]);
+  const repinning = useRef<string | null>(null);
   const [showFirstRun, setShowFirstRun] = useState(() => !firstRunHintSeen());
   const [anchors, setAnchors] = useState<Map<string, ResolvedPin>>(new Map());
   const [, setTick] = useState(0);
@@ -138,6 +148,13 @@ export function CommunicadoLayer({ storyId, title, name, hotkeys, frozenView = t
     regionRoot: activeRoot,
     gate,
     onPick: (picked) => {
+      const repinId = repinning.current;
+      if (repinId) {
+        repinning.current = null;
+        if (picked.target.kind !== 'pin') return;
+        void data.repin(repinId, picked.target).then((ok) => ok && openThread(repinId));
+        return;
+      }
       setComposer(picked);
       setShowFirstRun(false);
       dismissFirstRunHint();
@@ -265,16 +282,22 @@ export function CommunicadoLayer({ storyId, title, name, hotkeys, frozenView = t
     return () => cancelAnimationFrame(raf);
   }, [frozen, anchors, scrollRestored]);
 
+  /** `repinId`: the click re-attaches that thread instead of opening the composer. */
   const armPick = useCallback(
-    (m: 'pin' | 'region') => {
+    (m: 'pin' | 'region', repinId?: string) => {
       if (apiOk === false) return showHint(API_DOWN);
       if (frozenRef.current?.kind === 'recall') return showHint(RECALL_READ_ONLY);
       if (composer) return showHint(FINISH_COMPOSER);
       setActiveThread(null);
-      if (pick.mode === m) pick.exit();
+      repinning.current = repinId ?? null;
+      if (repinId) {
+        const n = allThreads.find((t) => t.id === repinId)?.number;
+        showHint(`Click the element note #${n ?? '?'} belongs to · Esc cancels`);
+        pick.enter('pin');
+      } else if (pick.mode === m) pick.exit();
       else pick.enter(m);
     },
-    [apiOk, composer, pick, showHint, frozenRef],
+    [apiOk, composer, pick, showHint, frozenRef, allThreads],
   );
 
   const toggleFreeze = useCallback(() => {
@@ -295,8 +318,10 @@ export function CommunicadoLayer({ storyId, title, name, hotkeys, frozenView = t
   }, [showHint]);
 
   const escape = useCallback(() => {
-    if (pick.mode !== 'idle') pick.exit();
-    else if (composer) cancelComposer();
+    if (pick.mode !== 'idle') {
+      repinning.current = null;
+      pick.exit();
+    } else if (composer) cancelComposer();
     else if (activeThread) setActiveThread(null);
     else if (frozen) frozenView$.exit();
     else if (helpOpen) setHelpOpen(false);
@@ -316,6 +341,10 @@ export function CommunicadoLayer({ storyId, title, name, hotkeys, frozenView = t
           return setHelpOpen((h) => !h);
         case 'freeze':
           return toggleFreeze();
+        case 'repin':
+          return armPick('pin', cmd.threadId);
+        case 'pins':
+          return setPinsMode(cmd.mode);
       }
     };
     const onRecall = (id: unknown): void => {
@@ -396,7 +425,7 @@ export function CommunicadoLayer({ storyId, title, name, hotkeys, frozenView = t
 
   /* ---- create ---- */
   const submitThread = useCallback(
-    async (body: string) => {
+    async (body: string, attachments: string[]) => {
       if (!composer) return;
       const m = mountRef.current;
       const frozenPin = !!m && frozenRef.current?.kind === 'freeze';
@@ -415,7 +444,7 @@ export function CommunicadoLayer({ storyId, title, name, hotkeys, frozenView = t
           story,
           component,
           target: composer.target,
-          comments: [{ id: uid('c'), author: getAuthor(), body, createdAt: new Date().toISOString() }],
+          comments: [{ id: uid('c'), author: getAuthor(), body, createdAt: new Date().toISOString(), ...(attachments.length ? { attachments } : {}) }],
           pinned: true,
           context: { ...currentContext(), ...(embedded ? { embeddedStoryId: embedded } : {}) },
           ...(frozenPin ? { transient: true } : {}),
@@ -440,7 +469,8 @@ export function CommunicadoLayer({ storyId, title, name, hotkeys, frozenView = t
   // No canvas footprint without a store; the toolbar and panel explain why.
   if (apiOk === false) return hintEl ? <div className="communicado-root">{hintEl}</div> : null;
 
-  const views = computePinViews(threads, anchors, activeRoot(), {
+  const shownThreads = pinsMode === 'all' ? threads : pinsMode === 'none' ? [] : threads.filter((t) => t.status !== 'resolved' || t.id === activeThread);
+  const views = computePinViews(shownThreads, anchors, activeRoot(), {
     soloId: frozen?.kind === 'recall' ? frozen.threadId : null,
     onlyInView: docs,
   });
@@ -449,7 +479,7 @@ export function CommunicadoLayer({ storyId, title, name, hotkeys, frozenView = t
   const { hoverBox, dragRect } = pick;
 
   return (
-    <div data-communicado-overlay="1" className="communicado-root">
+    <div data-communicado-overlay="1" className={`communicado-root${prefersDark(liveRoot()) ? ' is-dark' : ''}`}>
       {visible && <PinMarkers views={views} activeId={activeThread} onOpen={openThread} />}
       {hintEl}
       {hoverBox && <div className="communicado-hover-box" style={{ left: hoverBox.x, top: hoverBox.y, width: hoverBox.w, height: hoverBox.h }} />}
@@ -486,6 +516,8 @@ export function CommunicadoLayer({ storyId, title, name, hotkeys, frozenView = t
           busy={data.busy}
           error={data.error}
           onReply={data.reply}
+          onReject={data.reject}
+          onEdit={data.editBody}
           onSetStatus={data.setStatus}
           onClose={() => setActiveThread(null)}
         />

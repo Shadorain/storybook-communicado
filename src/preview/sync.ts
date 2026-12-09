@@ -7,10 +7,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { THREADS_CHANGED, type ThreadsChangedPayload } from '../shared/events';
 import { apiHealthy } from '../shared/api';
 import { applyOutbox, isNetworkError, isTempId, loadOutbox, onOutboxChange, queueOp, tempThreadId } from '../shared/outbox';
-import type { DomSnapshot, Thread, ThreadInput } from '../shared/types';
+import { editComment, rejectThread, repinThread } from '../shared/api';
+import type { DomSnapshot, Thread, ThreadInput, ThreadTarget } from '../shared/types';
 import { addComment, createThread, getThreads, patchThread, postSnapshot } from './api';
 import { channel, getAuthor } from './dom';
 
+const OFFLINE_ATTACHMENTS = "Offline — notes with screenshots can't be saved as Unsent; remove the screenshot or retry when the server is back";
 const errorText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
 export function useThreads(storyId: string) {
@@ -113,6 +115,28 @@ export function useThreads(storyId: string) {
   const upsert = useCallback((t: Thread) => setThreads((prev) => [t, ...prev.filter((p) => p.id !== t.id)]), []);
   const replace = useCallback((t: Thread) => setThreads((prev) => prev.map((p) => (p.id === t.id ? t : p))), []);
 
+  /** Runs a server write; offline, `queue` (when given) keeps it as Unsent. Resolves false on failure so callers keep drafts. */
+  const write = useCallback(
+    async (send: () => Promise<Thread>, queue?: () => void): Promise<boolean> => {
+      setBusy(true);
+      try {
+        replace(await send());
+        void refresh();
+        return true;
+      } catch (e) {
+        if (queue && isNetworkError(e)) {
+          queue();
+          return true;
+        }
+        setError(isNetworkError(e) ? OFFLINE_ATTACHMENTS : errorText(e));
+        return false;
+      } finally {
+        setBusy(false);
+      }
+    },
+    [refresh, replace],
+  );
+
   /** Creates a thread; offline, queues it and returns null. Throws on other failures. */
   const create = useCallback(
     async (input: ThreadInput, snapshot: DomSnapshot | null): Promise<Thread | null> => {
@@ -126,6 +150,7 @@ export function useThreads(storyId: string) {
         return created;
       } catch (e) {
         if (!isNetworkError(e)) throw e;
+        if (input.comments.some((c) => c.attachments?.length)) throw new Error(OFFLINE_ATTACHMENTS);
         // the DOM snapshot is too large for localStorage and is dropped
         queueOp({ kind: 'create', threadId: tempThreadId(), input });
         return null;
@@ -136,48 +161,41 @@ export function useThreads(storyId: string) {
     [refresh, upsert],
   );
 
-  /** Resolves false on failure so the caller keeps the draft. */
   const reply = useCallback(
-    async (thread: Thread, body: string): Promise<boolean> => {
-      if (!body.trim()) return false;
+    (thread: Thread, body: string, attachments: string[] = []): Promise<boolean> => {
+      if (!body.trim()) return Promise.resolve(false);
       const author = getAuthor();
-      const queue = (): boolean => (queueOp({ kind: 'comment', threadId: thread.id, body, author }), true);
-      if (isTempId(thread.id)) return queue();
-      setBusy(true);
-      try {
-        replace(await addComment(thread.id, body, author));
-        void refresh();
-        return true;
-      } catch (e) {
-        if (isNetworkError(e)) return queue();
-        setError(errorText(e));
-        return false;
-      } finally {
-        setBusy(false);
-      }
+      const queue = attachments.length ? undefined : () => void queueOp({ kind: 'comment', threadId: thread.id, body, author });
+      if (isTempId(thread.id) && queue) return (queue(), Promise.resolve(true));
+      return write(() => addComment(thread.id, body, author, attachments), queue);
     },
-    [refresh, replace],
+    [write],
   );
+
+  /** A rejection always carries its reason, stored with the status change. */
+  const reject = useCallback(
+    (thread: Thread, body: string, attachments: string[] = []): Promise<boolean> =>
+      body.trim() ? write(() => rejectThread(thread.id, { author: getAuthor(), body, attachments })) : Promise.resolve(false),
+    [write],
+  );
+
+  const editBody = useCallback(
+    (thread: Thread, commentId: string, body: string): Promise<boolean> => write(() => editComment(thread.id, commentId, getAuthor(), body)),
+    [write],
+  );
+
+  const repin = useCallback((threadId: string, target: ThreadTarget): Promise<boolean> => write(() => repinThread(threadId, target)), [write]);
 
   const setStatus = useCallback(
     async (thread: Thread, status: Thread['status']): Promise<void> => {
       const author = getAuthor();
       const queue = (): void => void queueOp({ kind: 'status', threadId: thread.id, status, author });
       if (isTempId(thread.id)) return queue();
-      setBusy(true);
-      try {
-        const next: Thread = { ...thread, status, resolvedAt: status === 'resolved' ? (thread.resolvedAt ?? new Date().toISOString()) : undefined };
-        replace(await patchThread(next, author));
-        void refresh();
-      } catch (e) {
-        if (isNetworkError(e)) queue();
-        else setError(errorText(e));
-      } finally {
-        setBusy(false);
-      }
+      const next: Thread = { ...thread, status, resolvedAt: status === 'resolved' ? (thread.resolvedAt ?? new Date().toISOString()) : undefined };
+      await write(() => patchThread(next, author), queue);
     },
-    [refresh, replace],
+    [write],
   );
 
-  return { apiOk, threads, error, setError, busy, create, reply, setStatus };
+  return { apiOk, threads, error, setError, busy, create, reply, reject, editBody, repin, setStatus };
 }
