@@ -2798,6 +2798,7 @@ body.communicado-cursor * { cursor: crosshair !important; }
   outline: none;
 }
 .communicado-textarea { min-height: 72px; resize: vertical; }
+.communicado-input::placeholder, .communicado-textarea::placeholder { color: var(--c-muted); opacity: 1; }
 .communicado-input:focus, .communicado-textarea:focus { border-color: var(--c-accent); box-shadow: 0 0 0 1px var(--c-accent); }
 
 .communicado-btn {
@@ -2823,7 +2824,13 @@ body.communicado-cursor * { cursor: crosshair !important; }
 .communicado-btn.is-danger { color: var(--c-danger); }
 .communicado-btn.is-ok { color: var(--c-ok); }
 .communicado-btn.is-small { height: 24px; padding: 0 8px; font-size: 11px; }
-.communicado-btn:disabled { opacity: .5; cursor: default; }
+.communicado-btn:disabled, .communicado-btn.is-primary:disabled {
+  background: var(--c-bg-subtle);
+  border-color: var(--c-border);
+  color: var(--c-muted);
+  filter: none;
+  cursor: default;
+}
 
 .communicado-status-banner { margin: 8px 12px; padding: 8px 12px; border-radius: 4px; font-size: 12px; border: 1px solid var(--c-border); background: var(--c-bg-subtle); }
 .communicado-status-banner.is-error { color: var(--c-danger); }
