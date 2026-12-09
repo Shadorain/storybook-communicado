@@ -82,3 +82,26 @@ export const API_BASE = '/communicado/api';
 
 /** localStorage key for the reviewer's name, shared by the manager and the preview. */
 export const AUTHOR_KEY = 'communicado:author';
+
+/** Preview → manager: an action needs the reviewer's name and none is stored; the manager shows its name dialog. */
+export const REQUEST_AUTHOR = 'communicado/request-author';
+
+export interface AuthorRequest {
+  /** Echoed in AUTHOR_SET so the preview resumes the right action. */
+  requestId: string;
+}
+
+/** Manager → preview: the answer to REQUEST_AUTHOR (with its requestId), or a name change (without). `name` is null when the reviewer cancelled. */
+export const AUTHOR_SET = 'communicado/author-set';
+
+export interface AuthorSet {
+  requestId?: string;
+  name: string | null;
+}
+
+/** Manager → preview: the manager theme's base, sent on load and whenever it changes. */
+export const THEME_STATE = 'communicado/theme-state';
+
+export interface ThemeState {
+  base: 'light' | 'dark';
+}
