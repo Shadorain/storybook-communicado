@@ -6,6 +6,7 @@ import { restoreSearch, unrestorable } from '../shared/restore';
 import { commitMismatch } from './digest';
 import { repoRelPath } from './git';
 import { API_BASE } from '../shared/events';
+import { markdownToHtml } from '../shared/markdown';
 
 /** Rework first, then new work, then what waits on a person. */
 const ORDER: Record<Thread['status'], number> = { rejected: 0, open: 1, fixed: 2, resolved: 3 };
@@ -20,8 +21,12 @@ ul{list-style:none;margin:0;padding:0}
 li{padding:10px 12px;border:1px solid #8883;border-radius:6px;margin:0 0 8px}
 a{color:inherit}
 a.note{display:block;text-decoration:none}
-a.note:hover .body{text-decoration:underline}
-.body{font-weight:600;white-space:pre-wrap;overflow-wrap:anywhere}
+a.note:hover{text-decoration:underline}
+.body{overflow-wrap:anywhere;margin-top:4px}
+.body p,.body ul,.body ol,.body pre{margin:4px 0}
+.body pre{padding:6px 8px;border-radius:4px;background:#8882;overflow:auto}
+.thumbs{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.thumbs img{max-width:160px;max-height:100px;border:1px solid #8884;border-radius:4px}
 .meta{color:#888;font-size:12px;margin-top:4px;overflow-wrap:anywhere}
 .st{display:inline-block;font-size:11px;font-weight:700;padding:1px 6px;border-radius:4px;margin-right:6px}
 .st.open{background:#2563eb22;color:#2563eb}
@@ -31,7 +36,7 @@ a.note:hover .body{text-decoration:underline}
 .empty{color:#888}
 `;
 
-export const INBOX_CSP = `default-src 'none'; style-src 'sha256-${createHash('sha256').update(STYLE).digest('base64')}'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'`;
+export const INBOX_CSP = `default-src 'none'; img-src 'self'; style-src 'sha256-${createHash('sha256').update(STYLE).digest('base64')}'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'`;
 
 function esc(s: unknown): string {
   return String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -76,11 +81,12 @@ function item(t: Thread, currentCommit: string | undefined, now: number): string
     commitMismatch(t, currentCommit) ? `left on another commit (${esc(t.context?.commit?.slice(0, 8))})` : '',
     lost.length ? `not restorable: ${esc(lost.join(', '))}` : '',
   ].filter(Boolean);
-  return `<li><a class="note" href="${esc(href)}">
-<div><span class="st ${esc(t.status)}">${esc(t.status.toUpperCase())}</span>#${t.number} · ${esc(first?.author ?? t.author)} · ${esc(age(t.createdAt, now))}${replies > 0 ? ` · ${replies} repl${replies === 1 ? 'y' : 'ies'}, last by ${esc(last.author)} ${esc(age(last.createdAt, now))}` : ''}</div>
-<div class="body">${esc(first?.body ?? '(no text)')}</div>
+  const shots = t.comments.flatMap((c) => c.attachments ?? []);
+  // The body may hold links, so only the header line is the restore link (anchors cannot nest).
+  return `<li><a class="note" href="${esc(href)}"><span class="st ${esc(t.status)}">${esc(t.status.toUpperCase())}</span>#${t.number} · ${esc(first?.author ?? t.author)} · ${esc(age(t.createdAt, now))}${replies > 0 ? ` · ${replies} repl${replies === 1 ? 'y' : 'ies'}, last by ${esc(last.author)} ${esc(age(last.createdAt, now))}` : ''}</a>
+<div class="body">${first ? markdownToHtml(first.body) : '(no text)'}</div>${shots.length ? `\n<div class="thumbs">${shots.map((a) => `<a href="${esc(a.url)}"><img src="${esc(a.url)}" alt="attachment" loading="lazy"></a>`).join('')}</div>` : ''}
 <div class="meta">${contextLine(t)}</div>${warn.length ? `\n<div class="meta warn">${warn.join(' · ')}</div>` : ''}
-</a></li>`;
+</li>`;
 }
 
 export function renderInbox(threads: Thread[], opts: { version: string; currentCommit?: string; now: number }): string {

@@ -26,12 +26,12 @@ export function sendJson(res: ServerResponse, status: number, body: unknown): vo
   res.end(JSON.stringify(body));
 }
 
-export async function readBody(req: IncomingMessage): Promise<Record<string, unknown>> {
+export async function readBody(req: IncomingMessage, max = MAX_REQUEST_BYTES): Promise<Record<string, unknown>> {
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const chunk of req as AsyncIterable<Buffer>) {
     size += chunk.length;
-    if (size > MAX_REQUEST_BYTES) throw new HttpError(413, `request body too large (max ${MAX_REQUEST_BYTES} bytes)`);
+    if (size > max) throw new HttpError(413, `request body too large (max ${max} bytes)`);
     chunks.push(chunk);
   }
   if (!chunks.length) return {};

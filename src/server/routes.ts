@@ -8,11 +8,12 @@ import { renderInbox, INBOX_CSP } from './inbox';
 import { gitInfo, setGitRoot } from './git';
 import { HttpError, MAX_SNAPSHOT_BYTES, ROOT, header, plainObject, readBody, sendJson } from './http';
 import { applyCors, authorize, readConfig, type Caller, type CommunicadoConfig } from './trust';
-import { checkBody, normalizeComment, parseStatus, patchThread, sanitizeContext, transitionReason, validateThreadInput } from './threads';
+import { commentFromInput, editComment, parseStatus, patchThread, sanitizeContext, transitionReason, validateThreadInput, type AttachmentResolver } from './threads';
+import { ATTACHMENT_CSP, MAX_ATTACHMENT_REQUEST_BYTES, attachmentRef, decodeAttachment, resolveAttachments } from './attachments';
 import { schemaDoc } from './schema';
 import { restoreSearch } from '../shared/restore';
 import { API_BASE, THREADS_CHANGED, type ThreadsChangedPayload } from '../shared/events';
-import type { DomSnapshot, ExportBundle, ExportedStory, ExportedThread, HealthInfo, MetaInfo, Thread } from '../shared/types';
+import type { AttachmentInfo, DomSnapshot, ExportBundle, ExportedStory, ExportedThread, HealthInfo, MetaInfo, Thread } from '../shared/types';
 
 const BOOTED_AT = new Date().toISOString();
 const LOG = '[storybook-communicado]';
@@ -21,12 +22,49 @@ const SNAPSHOT_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src dat
 type EmitFn = (event: string, payload: unknown) => void;
 let emitToChannel: EmitFn | null = null;
 
+/** Long-poll waiters on GET /changes, woken by every write. */
+const changeWaiters = new Set<() => void>();
+
 function broadcast(payload: ThreadsChangedPayload): void {
+  for (const wake of changeWaiters) wake();
   try {
     emitToChannel?.(THREADS_CHANGED, payload);
   } catch {
     /* a dead channel must never fail a write */
   }
+}
+
+const MAX_WAIT_S = 60;
+const WEBHOOK_TIMEOUT_MS = 5000;
+
+type NotifyEvent = 'created' | 'replied' | 'status';
+
+/** Fire-and-forget; a slow or failing webhook never affects the request. */
+function notify(rt: Runtime, origin: string, event: NotifyEvent, t: Thread, by: string): void {
+  const hook = rt.config.notifyWebhook;
+  if (!hook) return;
+  const payload = {
+    event,
+    thread: { id: t.id, number: t.number, storyId: t.storyId, status: t.status, restoreUrl: `${origin}/${restoreSearch(t, { threadId: t.id })}` },
+    by,
+  };
+  fetch(hook, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload), signal: AbortSignal.timeout(WEBHOOK_TIMEOUT_MS) })
+    .then((res) => res.body?.cancel())
+    .catch((err: unknown) => console.warn(`${LOG} notify webhook failed: ${err instanceof Error ? err.message : String(err)}`));
+}
+
+function waitForChange(req: IncomingMessage, seconds: number): Promise<void> {
+  return new Promise((resolve) => {
+    const done = (): void => {
+      clearTimeout(timer);
+      changeWaiters.delete(done);
+      req.off('close', done);
+      resolve();
+    };
+    const timer = setTimeout(done, seconds * 1000);
+    changeWaiters.add(done);
+    req.on('close', done);
+  });
 }
 
 interface Runtime {
@@ -84,6 +122,7 @@ function groupByStory(threads: Thread[], origin: string, currentCommit: string |
 
 async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL, rt: Runtime, caller: Caller, origin: string): Promise<boolean> {
   const { store } = rt;
+  const attachments: AttachmentResolver = (raw) => resolveAttachments(store, raw);
   const p = url.pathname;
   const method = req.method ?? 'GET';
   const read = method === 'GET' || method === 'HEAD';
@@ -115,18 +154,80 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL, rt
     }
     if (method === 'POST') {
       const body = await readBody(req);
-      const input = validateThreadInput(body);
-      const { thread, replayed } = store.createThread(input, { pinned: input.pinned !== false, context: await sanitizeContext(body.context) });
+      const { input, comments } = validateThreadInput(body, attachments);
+      const { thread, replayed } = store.createThread(input, { pinned: input.pinned !== false, context: await sanitizeContext(body.context), comments });
       if (replayed) {
         res.setHeader('X-Communicado-Replayed', '1');
         sendJson(res, 200, { ...thread, replayed: true });
         return true;
       }
       broadcast({ storyId: thread.storyId, threadId: thread.id, reason: 'created' });
+      notify(rt, origin, 'created', thread, thread.author);
       sendJson(res, 201, thread);
       return true;
     }
     return false;
+  }
+
+  if (p === `${API_BASE}/attachments` && method === 'POST') {
+    const stored = decodeAttachment(await readBody(req, MAX_ATTACHMENT_REQUEST_BYTES));
+    store.putAttachment(stored);
+    const info: AttachmentInfo = { ...attachmentRef(stored), bytes: stored.bytes };
+    sendJson(res, 201, info);
+    return true;
+  }
+
+  const attMatch = p.match(new RegExp(`^${API_BASE}/attachments/([^/]+)$`));
+  if (attMatch && read) {
+    const a = store.getAttachment(decodeId(attMatch[1]));
+    if (!a) throw new HttpError(404, 'attachment not found');
+    res.writeHead(200, {
+      'Content-Type': a.mime,
+      'Content-Length': a.bytes,
+      // Ids are random and the bytes never change.
+      'Cache-Control': 'private, max-age=31536000, immutable',
+      'Content-Security-Policy': ATTACHMENT_CSP,
+      'X-Content-Type-Options': 'nosniff',
+      'Content-Disposition': 'inline',
+    });
+    res.end(method === 'HEAD' ? undefined : a.data);
+    return true;
+  }
+
+  if (p === `${API_BASE}/changes` && read) {
+    const sinceRaw = url.searchParams.get('since');
+    if (sinceRaw === null) {
+      sendJson(res, 200, { cursor: store.cursor(), threads: [] });
+      return true;
+    }
+    const since = Number(sinceRaw);
+    if (!Number.isInteger(since) || since < 0) throw new HttpError(400, 'since must be a cursor from a previous /changes response');
+    const waitRaw = Number(url.searchParams.get('wait') ?? 0);
+    if (!Number.isFinite(waitRaw) || waitRaw < 0) throw new HttpError(400, 'wait must be seconds (0-60)');
+    // A cursor ahead of the store means the database was replaced; start over.
+    const from = since > store.cursor() ? 0 : since;
+    let threads = store.changedSince(from);
+    if (!threads.length && waitRaw > 0) {
+      await waitForChange(req, Math.min(waitRaw, MAX_WAIT_S));
+      threads = store.changedSince(from);
+    }
+    if (req.destroyed) return true;
+    sendJson(res, 200, { cursor: store.cursor(), threads });
+    return true;
+  }
+
+  const editMatch = p.match(new RegExp(`^${API_BASE}/threads/([^/]+)/comments/([^/]+)$`));
+  if (editMatch) {
+    if (method !== 'PATCH') return false;
+    const body = await readBody(req);
+    const thread = store.getThread(decodeId(editMatch[1]));
+    if (!thread) throw new HttpError(404, THREAD_404);
+    const next = editComment(thread, decodeId(editMatch[2]), body, caller);
+    const updated = next === thread ? thread : store.updateThread(next);
+    if (!updated) throw new HttpError(404, THREAD_404);
+    if (updated !== thread) broadcast({ storyId: updated.storyId, threadId: updated.id, reason: 'edited' });
+    sendJson(res, 200, updated);
+    return true;
   }
 
   const snapMatch = p.match(new RegExp(`^${API_BASE}/threads/([^/]+)/snapshot$`));
@@ -189,13 +290,7 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL, rt
       const body = await readBody(req);
       const thread = store.getThread(id);
       if (!thread) throw new HttpError(404, THREAD_404);
-      checkBody(body.body);
-      const comment = normalizeComment({
-        id: typeof body.id === 'string' ? body.id : '',
-        author: typeof body.author === 'string' ? body.author.trim() : '',
-        body: body.body,
-        createdAt: typeof body.createdAt === 'string' ? body.createdAt : nowIso(),
-      });
+      const comment = commentFromInput(body, attachments);
       if (thread.comments.some((c) => c.id === comment.id)) {
         res.setHeader('X-Communicado-Replayed', '1');
         sendJson(res, 200, { ...thread, replayed: true });
@@ -205,6 +300,7 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL, rt
       const updated = store.updateThread(thread);
       if (!updated) throw new HttpError(404, THREAD_404);
       broadcast({ storyId: updated.storyId, threadId: updated.id, reason: 'commented' });
+      notify(rt, origin, 'replied', updated, comment.author);
       sendJson(res, 201, updated);
       return true;
     }
@@ -227,10 +323,14 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL, rt
       if (body.id !== undefined && body.id !== id) throw new HttpError(400, 'id mismatch between URL and body');
       const prev = store.getThread(id);
       if (!prev) throw new HttpError(404, THREAD_404);
-      const next = patchThread(prev, body, caller);
+      const next = patchThread(prev, body, caller, attachments);
       const updated = store.updateThread(next);
       if (!updated) throw new HttpError(404, THREAD_404);
       broadcast({ storyId: updated.storyId, threadId: updated.id, reason: transitionReason(prev.status, updated.status) });
+      if (updated.status !== prev.status) {
+        const by = updated.comments.length > prev.comments.length ? updated.comments[updated.comments.length - 1].author : typeof body.statusAuthor === 'string' ? body.statusAuthor : caller;
+        notify(rt, origin, 'status', updated, by);
+      }
       sendJson(res, 200, updated);
       return true;
     }

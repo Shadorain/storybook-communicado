@@ -221,7 +221,7 @@ it('inbox is escaped HTML under a strict CSP', async () => {
   const html = await res.text();
   assert.equal(res.status, 200);
   const csp = res.headers.get('content-security-policy');
-  assert.match(csp, /^default-src 'none'; style-src 'sha256-[A-Za-z0-9+/=]+'/);
+  assert.match(csp, /^default-src 'none'; img-src 'self'; style-src 'sha256-[A-Za-z0-9+/=]+'/);
   assert.doesNotMatch(csp, /unsafe-inline|script-src/);
   assert.ok(!html.includes('<script'), 'no script tag');
   assert.ok(html.includes('&#60;script&#62;alert(1)&#60;/script&#62;'));
@@ -302,7 +302,7 @@ it('commit mismatch tolerates abbreviated hashes', () => {
 it('inbox lists rejected notes as rework', async () => {
   assert.equal((await call('POST', '/threads', { body: input('rej1', { comments: [{ author: 'ana', body: 'rework me' }] }) })).status, 201);
   assert.equal((await call('PATCH', '/threads/rej1', { body: { status: 'fixed' } })).status, 200);
-  assert.equal((await call('PATCH', '/threads/rej1', { body: { status: 'rejected' }, headers: browser() })).status, 200);
+  assert.equal((await call('PATCH', '/threads/rej1', { body: { status: 'rejected', comment: { author: 'ana', body: 'still off by 2px' } }, headers: browser() })).status, 200);
   const html = await (await fetch(`http://${HOST}/communicado/`)).text();
   assert.match(html, /<span class="st rejected">REJECTED<\/span>#\d+ · ana[^]*rework me/);
   assert.match(html, /\d+ rejected, rework/);

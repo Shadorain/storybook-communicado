@@ -109,17 +109,21 @@ function threadBlock(t: Thread, opts: DigestOptions, snapshotUrl?: string): stri
   }
 
   const replies = t.comments.slice(1);
+  const shotUrls = (c: Thread['comments'][number]): string => (c.attachments ?? []).map((a) => `${opts.origin ?? ''}${a.url}`).join(' ');
+  if (!full && t.comments[0]?.attachments?.length) out.push(`- attachments: ${shotUrls(t.comments[0])}`);
   if (full) {
     for (const [i, c] of t.comments.entries()) {
       const label = i === 0 ? 'note' : 'reply';
       out.push(`**${label} — ${metaLine(c.author, 60)} ${metaLine(fmtDate(c.createdAt), 40)} (verbatim):**`);
       out.push('');
       out.push(c.body?.trim() || '(empty)');
+      if (c.attachments?.length) out.push('', `attachments: ${shotUrls(c)}`);
       out.push('');
     }
   } else {
     for (const r of replies) {
-      out.push(`  - ${metaLine(r.author, 60)} ${metaLine(fmtDate(r.createdAt), 40)}: ${clip(r.body)}`);
+      const shots = r.attachments?.length ? ` [attachments: ${shotUrls(r)}]` : '';
+      out.push(`  - ${metaLine(r.author, 60)} ${metaLine(fmtDate(r.createdAt), 40)}: ${clip(r.body)}${shots}`);
     }
   }
   if (t.status === 'resolved' && t.resolvedAt) {

@@ -1,7 +1,7 @@
 /** Browser client for the notes API, shared by the manager and the preview (same origin as Storybook). */
 
 import { API_BASE } from './events';
-import type { AttachmentInfo, Thread } from './types';
+import type { AttachmentInfo, Thread, ThreadTarget } from './types';
 
 /** A hung request would leave the UI busy forever; every call times out. */
 const TIMEOUT_MS = 10_000;
@@ -51,4 +51,9 @@ export async function editComment(threadId: string, commentId: string, author: s
 /** Reject a fixed thread with the reason as a reply, stored atomically. */
 export async function rejectThread(threadId: string, comment: { author: string; body: string; attachments?: string[] }): Promise<Thread> {
   return (await apiSend(threadPath(threadId), 'PATCH', { status: 'rejected', comment })) as Thread;
+}
+
+/** Re-attach a thread to a newly picked element. */
+export async function repinThread(threadId: string, target: ThreadTarget): Promise<Thread> {
+  return (await apiSend(threadPath(threadId), 'PATCH', { target, pinned: true })) as Thread;
 }

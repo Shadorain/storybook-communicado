@@ -6,13 +6,22 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import type { DomSnapshot, Thread, ThreadInput } from '../shared/types';
+import type { AttachmentMime, Comment, DomSnapshot, Thread, ThreadInput } from '../shared/types';
+
+export interface StoredAttachment {
+  id: string;
+  mime: AttachmentMime;
+  bytes: number;
+  width?: number;
+  height?: number;
+  data: Buffer;
+}
 
 export interface Store {
   listThreads(filter?: { storyId?: string; status?: string }): Thread[];
   getThread(id: string): Thread | null;
   /** Idempotent on `input.id`: an existing id returns the stored thread. */
-  createThread(input: ThreadInput, extra: Pick<Thread, 'context' | 'pinned'>): { thread: Thread; replayed: boolean };
+  createThread(input: ThreadInput, extra: Pick<Thread, 'context' | 'pinned'> & { comments: Comment[] }): { thread: Thread; replayed: boolean };
   /** Returns null when the thread was deleted concurrently (never resurrects). */
   updateThread(thread: Thread): Thread | null;
   deleteThread(id: string): boolean;
@@ -20,6 +29,12 @@ export interface Store {
   putSnapshot(threadId: string, snap: DomSnapshot): void;
   getSnapshot(threadId: string): DomSnapshot | null;
   listSnapshotIds(): Set<string>;
+  putAttachment(a: StoredAttachment): void;
+  getAttachment(id: string): StoredAttachment | null;
+  /** Latest change cursor; every thread write takes the next value. */
+  cursor(): number;
+  /** Threads written after `cursor`, oldest first. */
+  changedSince(cursor: number): Thread[];
   close(): void;
 }
 
@@ -31,7 +46,7 @@ export function nowIso(): string {
   return new Date().toISOString();
 }
 
-const SCHEMA_VERSION = 1;
+const SCHEMA_VERSION = 2;
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS threads (
@@ -53,6 +68,15 @@ CREATE TABLE IF NOT EXISTS counters (
 CREATE TABLE IF NOT EXISTS snapshots (
   thread_id TEXT PRIMARY KEY,
   payload TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS attachments (
+  id TEXT PRIMARY KEY,
+  mime TEXT NOT NULL,
+  bytes INTEGER NOT NULL,
+  width INTEGER,
+  height INTEGER,
+  created_at TEXT NOT NULL,
+  data BLOB NOT NULL
 );
 `;
 
@@ -86,16 +110,21 @@ function sqliteStore(db: SqliteDb, storePath: string): Store {
     throw new Error(`${storePath} has schema v${version}; this storybook-communicado understands v${SCHEMA_VERSION}`);
   }
   db.exec(SCHEMA);
+  const columns = db.prepare('PRAGMA table_info(threads)').all().map((c) => String(c.name));
+  if (!columns.includes('seq')) db.exec('ALTER TABLE threads ADD COLUMN seq INTEGER NOT NULL DEFAULT 0; CREATE INDEX IF NOT EXISTS idx_threads_seq ON threads(seq);');
   db.exec(`PRAGMA user_version = ${SCHEMA_VERSION};`);
+  let seq = Number(db.prepare('SELECT MAX(seq) AS s FROM threads').get()?.s ?? 0);
 
   const parse = (row: Record<string, unknown>): Thread => JSON.parse(row.payload as string) as Thread;
 
   const write = (t: Thread, insert: boolean): number => {
-    const args = [t.number, t.storyId, t.status, t.pinned ? 1 : 0, t.context?.branch ?? null, t.context?.commit ?? null, t.updatedAt, JSON.stringify(t), t.id];
+    const args = [t.number, t.storyId, t.status, t.pinned ? 1 : 0, t.context?.branch ?? null, t.context?.commit ?? null, t.updatedAt, JSON.stringify(t), seq + 1, t.id];
     const sql = insert
-      ? 'INSERT INTO threads (number, story_id, status, pinned, branch, commit_sha, updated_at, payload, id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
-      : 'UPDATE threads SET number = ?, story_id = ?, status = ?, pinned = ?, branch = ?, commit_sha = ?, updated_at = ?, payload = ? WHERE id = ?';
-    return Number(db.prepare(sql).run(...args).changes);
+      ? 'INSERT INTO threads (number, story_id, status, pinned, branch, commit_sha, updated_at, payload, seq, id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+      : 'UPDATE threads SET number = ?, story_id = ?, status = ?, pinned = ?, branch = ?, commit_sha = ?, updated_at = ?, payload = ?, seq = ? WHERE id = ?';
+    const changed = Number(db.prepare(sql).run(...args).changes);
+    if (changed) seq++;
+    return changed;
   };
 
   const nextNumber = (storyId: string): number => {
@@ -144,7 +173,7 @@ function sqliteStore(db: SqliteDb, storePath: string): Store {
         target: input.target,
         pinned: extra.pinned,
         context: extra.context,
-        comments: input.comments,
+        comments: extra.comments,
         transient: input.transient === true ? true : undefined,
       };
       write(thread, true);
@@ -178,6 +207,34 @@ function sqliteStore(db: SqliteDb, storePath: string): Store {
     },
     listSnapshotIds() {
       return new Set(db.prepare('SELECT thread_id FROM snapshots').all().map((r) => String(r.thread_id)));
+    },
+    putAttachment(a) {
+      db.prepare('INSERT INTO attachments (id, mime, bytes, width, height, created_at, data) VALUES (?, ?, ?, ?, ?, ?, ?)').run(
+        a.id,
+        a.mime,
+        a.bytes,
+        a.width ?? null,
+        a.height ?? null,
+        nowIso(),
+        a.data,
+      );
+    },
+    getAttachment(id) {
+      const row = db.prepare('SELECT id, mime, bytes, width, height, data FROM attachments WHERE id = ?').get(id);
+      if (!row) return null;
+      return {
+        id: String(row.id),
+        mime: row.mime as AttachmentMime,
+        bytes: Number(row.bytes),
+        ...(row.width != null ? { width: Number(row.width), height: Number(row.height) } : {}),
+        data: Buffer.from(row.data as Uint8Array),
+      };
+    },
+    cursor() {
+      return seq;
+    },
+    changedSince(cursor) {
+      return db.prepare('SELECT payload FROM threads WHERE seq > ? ORDER BY seq ASC').all(cursor).map(parse);
     },
     close() {
       try {

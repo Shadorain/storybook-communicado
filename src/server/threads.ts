@@ -7,7 +7,10 @@ import { HttpError, plainObject } from './http';
 import type { Caller } from './trust';
 import { API_BASE, type ThreadsChangedPayload } from '../shared/events';
 import { MAX_BODY_CHARS } from '../shared/types';
-import type { Comment, Thread, ThreadContext, ThreadInput, ThreadStatus } from '../shared/types';
+import type { AttachmentRef, Comment, Thread, ThreadContext, ThreadInput, ThreadStatus } from '../shared/types';
+
+/** Turns comment attachment input (ids) into stored refs; throws 400 for unknown ids. */
+export type AttachmentResolver = (raw: unknown) => AttachmentRef[] | undefined;
 
 const MAX_CONTEXT_BYTES = 16 * 1024;
 
@@ -19,6 +22,22 @@ export function normalizeComment(c: Comment): Comment {
   if (typeof c.createdAt !== 'string' || !c.createdAt) c.createdAt = nowIso();
   if (typeof c.id !== 'string' || !CLIENT_ID.test(c.id)) c.id = `c_${randomBytes(9).toString('base64url')}`;
   return c;
+}
+
+/** A new comment from client input: validated body, server-resolved attachments, no client-set editedAt. */
+export function commentFromInput(raw: unknown, attachments: AttachmentResolver): Comment {
+  const c = plainObject(raw);
+  if (!c) throw new HttpError(400, 'each comment must be an object (author, body, createdAt?, attachments?)');
+  checkBody(c.body);
+  if (c.author != null && typeof c.author !== 'string') throw new HttpError(400, 'comment author must be a string');
+  const refs = attachments(c.attachments);
+  return normalizeComment({
+    id: typeof c.id === 'string' ? c.id : '',
+    author: typeof c.author === 'string' ? c.author.trim() : '',
+    body: c.body,
+    createdAt: typeof c.createdAt === 'string' ? c.createdAt : '',
+    ...(refs ? { attachments: refs } : {}),
+  });
 }
 
 export function checkBody(body: unknown): asserts body is string {
@@ -64,20 +83,17 @@ export async function sanitizeContext(raw: unknown): Promise<ThreadContext> {
   return ctx;
 }
 
-export function validateThreadInput(body: Record<string, unknown>): ThreadInput {
+export function validateThreadInput(body: Record<string, unknown>, attachments: AttachmentResolver): { input: ThreadInput; comments: Comment[] } {
   if (typeof body.storyId !== 'string' || !body.storyId) throw new HttpError(400, 'storyId is required');
   if (body.pinned !== false || body.target !== undefined) validateTarget(body.target);
   if (body.id !== undefined && typeof body.id !== 'string') throw new HttpError(400, 'thread id must be a string');
   if (body.pinned !== undefined && typeof body.pinned !== 'boolean') throw new HttpError(400, 'pinned must be a boolean');
-  const comments = Array.isArray(body.comments) ? (body.comments as Comment[]) : [];
-  if (!comments.length) throw new HttpError(400, 'at least one comment is required');
-  for (const c of comments) {
-    if (!plainObject(c)) throw new HttpError(400, 'each comment must be an object (author, body, createdAt?)');
-    checkBody(c.body);
-    if (c.author != null && typeof c.author !== 'string') throw new HttpError(400, 'comment author must be a string');
-    normalizeComment(c);
-  }
-  return body as unknown as ThreadInput;
+  const raw = Array.isArray(body.comments) ? body.comments : [];
+  if (!raw.length) throw new HttpError(400, 'at least one comment is required');
+  const comments = raw.map((c) => commentFromInput(c, attachments));
+  // Shape checked field by field above; the remaining optional fields are copied as sent.
+  const input = body as unknown as ThreadInput;
+  return { input, comments };
 }
 
 const STATUS_RANK: Record<ThreadStatus, number> = { open: 0, fixed: 1, rejected: 2, resolved: 3 };
@@ -98,7 +114,7 @@ export function transitionReason(from: ThreadStatus, to: ThreadStatus): ThreadsC
 }
 
 /** Apply a partial or full-document PATCH, enforcing status rules and who may set what. */
-export function patchThread(prev: Thread, body: Record<string, unknown>, caller: Caller): Thread {
+export function patchThread(prev: Thread, body: Record<string, unknown>, caller: Caller, attachments: AttachmentResolver): Thread {
   const full = 'storyId' in body && 'comments' in body && 'target' in body;
   const next: Thread = full ? ({ ...(body as unknown as Thread) } as Thread) : { ...prev };
   if (!full) {
@@ -126,9 +142,13 @@ export function patchThread(prev: Thread, body: Record<string, unknown>, caller:
   for (const c of next.comments) {
     if (!plainObject(c)) throw new HttpError(400, 'comments entries must be objects');
     const old = prevById.get(c.id);
-    if (!old || old.body !== c.body) {
-      checkBody(c.body);
-      normalizeComment(c);
+    if (!old) {
+      Object.assign(c, commentFromInput(c, attachments));
+    } else if (old.body !== c.body || old.attachments !== c.attachments) {
+      // Bodies change only through the edit route, which checks authorship.
+      c.body = old.body;
+      c.attachments = old.attachments;
+      c.editedAt = old.editedAt;
     }
   }
   const ids = new Set(next.comments.map((c) => c.id));
@@ -143,6 +163,9 @@ export function patchThread(prev: Thread, body: Record<string, unknown>, caller:
       throw new HttpError(400, 'thread is resolved — reopen it to "open" first');
     }
     if (next.status === 'rejected' && prev.status !== 'fixed') throw new HttpError(400, 'only a "fixed" thread can be rejected');
+    if (next.status === 'rejected' && !plainObject(body.comment)) {
+      throw new HttpError(400, 'rejecting needs a reason: send {"status":"rejected","comment":{"author","body"}}');
+    }
   }
   if (next.status === 'resolved') {
     next.resolvedAt ??= nowIso();
@@ -154,12 +177,23 @@ export function patchThread(prev: Thread, body: Record<string, unknown>, caller:
 
   const verdictAuthor = typeof body.statusAuthor === 'string' && body.statusAuthor.trim() ? body.statusAuthor.trim() : 'reviewer';
   delete (next as Thread & { statusAuthor?: unknown }).statusAuthor;
-  const notice =
-    prev.status === 'fixed' && next.status === 'rejected'
-      ? 'rejected — the fix was not accepted. Re-addressed fixes re-enter review.'
-      : prev.status === 'rejected' && next.status === 'open'
-        ? 'verdict cleared — back to open.'
-        : null;
-  if (notice) next.comments.push(normalizeComment({ id: '', author: verdictAuthor, body: notice, createdAt: nowIso() }));
+  // A reply sent with the status change is stored in the same write.
+  if (body.comment !== undefined) next.comments.push(commentFromInput(body.comment, attachments));
+  else if (prev.status === 'rejected' && next.status === 'open') {
+    next.comments.push(normalizeComment({ id: '', author: verdictAuthor, body: 'verdict cleared — back to open.', createdAt: nowIso() }));
+  }
+  delete (next as Thread & { comment?: unknown }).comment;
   return next;
+}
+
+/** Edit a comment's body. Browser only, and only by the comment's author. */
+export function editComment(thread: Thread, commentId: string, body: Record<string, unknown>, caller: Caller): Thread {
+  if (caller !== 'browser') throw new HttpError(403, 'only people can edit comments (browser requests)');
+  const c = thread.comments.find((x) => x.id === commentId);
+  if (!c) throw new HttpError(404, 'comment not found on this thread');
+  if (typeof body.author !== 'string' || body.author.trim() !== c.author) throw new HttpError(403, 'only the comment author can edit it');
+  const text = body.body;
+  checkBody(text);
+  if (text === c.body) return thread;
+  return { ...thread, comments: thread.comments.map((x) => (x === c ? { ...x, body: text, editedAt: nowIso() } : x)) };
 }

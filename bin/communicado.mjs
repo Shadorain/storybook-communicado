@@ -2,15 +2,18 @@
 // communicado — agent CLI for storybook-communicado notes. Node >= 22.13, no dependencies.
 
 import { readFileSync } from 'node:fs';
+import { basename, extname } from 'node:path';
 import { parseArgs } from 'node:util';
 
 const USAGE = `usage: communicado <command> [options]
 
 commands:
   list [--status todo|open|fixed|rejected|all] [--story <id>] [--json]   open + rejected by default
-  show <id|#n>                                             one thread in full
-  reply <id|#n> <text|->                                   add a reply (- reads stdin)
-  fixed <id|#n> [message]                                  mark fixed, optionally replying first
+  show <id|#n>                                             one thread in full, with attachment URLs
+  reply <id|#n> <text|-> [--attach <png>]...               add a reply (- reads stdin)
+  fixed <id|#n> [message] [--attach <png>]...              mark fixed, optionally with a reply
+  watch [--status todo|open|fixed|rejected|all] [--story <id>] [--once] [--json]
+                                                           print notes as they are created or change
   resolve <id|#n>, reject <id|#n>                          refused: only people resolve or reject
 
 options:
@@ -18,7 +21,11 @@ options:
   --port <n>        shortcut for --url http://127.0.0.1:<n>
   --story <id>      disambiguate #n references, or filter list
   --author <name>   reply author (default "agent")
-  --json            machine-readable output
+  --attach <file>   png/jpeg/webp/gif screenshot (≤ 4 MB), repeatable
+  --once            watch: exit after the first matching change
+  --json            machine-readable output (watch: one JSON thread per line)
+
+Bodies are markdown: **bold**, *italic*, \`code\`, lists, fenced code, links.
 
 env: COMMUNICADO_URL, COMMUNICADO_API_KEY (sent as a bearer token when set)
 
@@ -47,6 +54,8 @@ function parse(argv) {
         story: { type: 'string' },
         author: { type: 'string' },
         json: { type: 'boolean' },
+        once: { type: 'boolean' },
+        attach: { type: 'string', multiple: true },
         help: { type: 'boolean', short: 'h' },
       },
     });
@@ -148,7 +157,7 @@ function readStdin() {
   }
 }
 
-function printThread(t, commit) {
+function printThread(t, commit, base) {
   const lines = [
     `#${t.number} ${t.status.toUpperCase()}  ${t.id}`,
     `story:   ${t.storyId}${t.story?.importPath ? `  (${t.story.importPath})` : ''}`,
@@ -163,10 +172,68 @@ function printThread(t, commit) {
   if (at) lines.push(`left at: ${at}${mismatch(t, commit) ? `  (running ${commit.slice(0, 12)} — code may have moved)` : ''}`);
   lines.push('');
   for (const c of t.comments) {
-    lines.push(`— ${c.author} · ${c.createdAt}`);
+    lines.push(`— ${c.author} · ${c.createdAt}${c.editedAt ? ` (edited ${c.editedAt})` : ''}`);
     lines.push(c.body.replace(/^/gm, '  '));
+    for (const a of c.attachments ?? []) lines.push(`  [attachment] ${base}${a.url}`);
   }
   console.log(lines.join('\n'));
+}
+
+const MIMES = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif' };
+
+async function upload(call, files = []) {
+  const ids = [];
+  for (const file of files) {
+    const mime = MIMES[extname(file).toLowerCase()];
+    if (!mime) throw new CliError(EXIT.usage, `--attach ${file}: only .png, .jpg, .webp and .gif files`);
+    let data;
+    try {
+      data = readFileSync(file);
+    } catch (err) {
+      throw new CliError(EXIT.usage, `--attach ${file}: ${err.message}`);
+    }
+    const res = await call('POST', '/attachments', { name: basename(file), dataUrl: `data:${mime};base64,${data.toString('base64')}` });
+    ids.push(res.id);
+  }
+  return ids;
+}
+
+const STATUSES = ['todo', 'open', 'fixed', 'rejected', 'all'];
+
+function statusFilter(status) {
+  if (!STATUSES.includes(status)) throw new CliError(EXIT.usage, `--status must be ${STATUSES.slice(0, -1).join(', ')} or all`);
+  // `todo` = what an agent should work on: new notes plus fixes a reviewer rejected.
+  return (t) => status === 'all' || (status === 'todo' ? t.status === 'open' || t.status === 'rejected' : t.status === status);
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function watch(call, values) {
+  const matches = statusFilter(values.status ?? 'todo');
+  let cursor = null;
+  let delay = 1000;
+  for (;;) {
+    try {
+      if (cursor === null) cursor = (await call('GET', '/changes')).cursor;
+      const res = await call('GET', `/changes?since=${cursor}&wait=50`);
+      cursor = res.cursor;
+      delay = 1000;
+      for (const t of res.threads) {
+        if (!matches(t) || (values.story && t.storyId !== values.story)) continue;
+        if (values.json) console.log(JSON.stringify(t));
+        else {
+          const last = t.comments[t.comments.length - 1];
+          console.log(`#${t.number}  ${t.status}  ${t.storyId}  ${where(t)}\n    ${oneLine(last?.body)}  — ${last?.author ?? '?'}  [${t.id}]`);
+        }
+        if (values.once) return EXIT.ok;
+      }
+    } catch (err) {
+      if (!(err instanceof CliError) || err.code !== EXIT.error) throw err;
+      console.error(`communicado: ${err.message}; retrying in ${delay / 1000}s`);
+      await sleep(delay);
+      delay = Math.min(delay * 2, 30_000);
+    }
+  }
 }
 
 async function main(argv) {
@@ -182,16 +249,13 @@ async function main(argv) {
 
   switch (cmd) {
     case 'list': {
-      // `todo` = what an agent should work on: new notes plus fixes a reviewer rejected.
       const status = values.status ?? 'todo';
-      if (!['todo', 'open', 'fixed', 'rejected', 'all'].includes(status)) {
-        throw new CliError(EXIT.usage, '--status must be todo, open, fixed, rejected or all');
-      }
+      const matches = statusFilter(status);
       const qs = new URLSearchParams();
       if (status !== 'all' && status !== 'todo') qs.set('status', status);
       if (values.story) qs.set('storyId', values.story);
       const [res, commit] = await Promise.all([call('GET', `/threads?${qs}`), meta()]);
-      const threads = status === 'todo' ? res.threads.filter((t) => t.status === 'open' || t.status === 'rejected') : res.threads;
+      const threads = res.threads.filter(matches);
       if (values.json) {
         const out = threads.map((t) => ({
           id: t.id,
@@ -221,22 +285,25 @@ async function main(argv) {
     case 'show': {
       const [t, commit] = await Promise.all([resolveRef(call, rest[0], values.story), meta()]);
       if (values.json) console.log(JSON.stringify(t, null, 2));
-      else printThread(t, commit);
+      else printThread(t, commit, baseUrl(values));
       return EXIT.ok;
     }
     case 'reply': {
       const t = await resolveRef(call, rest[0], values.story);
       const text = rest[1] === '-' ? readStdin() : rest.slice(1).join(' ');
       if (!text.trim()) throw new CliError(EXIT.usage, 'reply text is required (or - to read stdin)');
-      await call('POST', `/threads/${encodeURIComponent(t.id)}/comments`, { author, body: text });
+      const attachments = await upload(call, values.attach);
+      await call('POST', `/threads/${encodeURIComponent(t.id)}/comments`, { author, body: text, ...(attachments.length ? { attachments } : {}) });
       console.log(`replied to #${t.number} (${t.id})`);
       return EXIT.ok;
     }
     case 'fixed': {
       const t = await resolveRef(call, rest[0], values.story);
       const text = rest[1] === '-' ? readStdin() : rest.slice(1).join(' ');
-      if (text.trim()) await call('POST', `/threads/${encodeURIComponent(t.id)}/comments`, { author, body: text });
-      await call('PATCH', `/threads/${encodeURIComponent(t.id)}`, { status: 'fixed' });
+      const attachments = await upload(call, values.attach);
+      if (attachments.length && !text.trim()) throw new CliError(EXIT.usage, '--attach needs a message to attach to');
+      const comment = text.trim() ? { author, body: text, ...(attachments.length ? { attachments } : {}) } : undefined;
+      await call('PATCH', `/threads/${encodeURIComponent(t.id)}`, { status: 'fixed', statusAuthor: author, ...(comment ? { comment } : {}) });
       console.log(`#${t.number} (${t.id}) marked fixed${text.trim() ? ' with a reply' : ''} — a person will verify it`);
       return EXIT.ok;
     }
@@ -247,6 +314,8 @@ async function main(argv) {
       console.log(`#${t.number} ${cmd === 'resolve' ? 'resolved' : 'rejected'}`);
       return EXIT.ok;
     }
+    case 'watch':
+      return watch(call, values);
     case 'reopen':
       throw new CliError(EXIT.forbidden, 'reopen is not available to agents — people reopen notes in the Storybook panel');
     default:

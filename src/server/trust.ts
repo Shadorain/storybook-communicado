@@ -4,13 +4,15 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { HttpError, header } from './http';
+import { HttpError, header, plainObject } from './http';
 
 const CONFIG_FILE = 'communicado.config.json';
 
 export interface CommunicadoConfig {
   /** Extra browser origins allowed to call the API (e.g. a proxy's public URL). */
   allowedOrigins: string[];
+  /** Opt-in: POSTed best-effort on note events. */
+  notifyWebhook?: string;
 }
 
 export function readConfig(configDir: string, warnings: string[]): CommunicadoConfig {
@@ -35,7 +37,19 @@ export function readConfig(configDir: string, warnings: string[]): CommunicadoCo
       warnings.push(`allowed origin ${JSON.stringify(trimmed)} is not a URL; ignored`);
     }
   }
-  return { allowedOrigins };
+  const notify = plainObject(raw.notify);
+  const hook = process.env.COMMUNICADO_NOTIFY_WEBHOOK ?? (typeof notify?.webhook === 'string' ? notify.webhook : undefined);
+  let notifyWebhook: string | undefined;
+  if (hook) {
+    try {
+      const u = new URL(hook);
+      if (u.protocol !== 'http:' && u.protocol !== 'https:') throw new Error('not http(s)');
+      notifyWebhook = u.href;
+    } catch {
+      warnings.push(`notify.webhook ${JSON.stringify(hook)} is not an http(s) URL; notifications are off`);
+    }
+  }
+  return { allowedOrigins, ...(notifyWebhook ? { notifyWebhook } : {}) };
 }
 
 export type Caller = 'browser' | 'agent';

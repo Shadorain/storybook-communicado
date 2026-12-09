@@ -18,7 +18,8 @@ const TEMP_PREFIX = 'tmp-';
 export type OutboxOp =
   | { id: string; kind: 'create'; threadId: string; input: ThreadInput; at: string }
   | { id: string; kind: 'comment'; threadId: string; body: string; author: string; at: string }
-  | { id: string; kind: 'status'; threadId: string; status: ThreadStatus; author: string; at: string };
+  /** `comment` carries the reason a rejection requires; it is sent with the status in one request. */
+  | { id: string; kind: 'status'; threadId: string; status: ThreadStatus; author: string; comment?: string; at: string };
 
 /** Distributive Omit: keeps each op variant's own fields. */
 export type NewOutboxOp = OutboxOp extends infer O ? (O extends OutboxOp ? Omit<O, 'id' | 'at'> : never) : never;
@@ -68,7 +69,7 @@ export function applyOutbox(threads: readonly Thread[], queue: readonly OutboxOp
         story: { ...op.input.story, storyId: op.input.storyId },
         component: op.input.component ?? null,
         target: op.input.target,
-        comments: op.input.comments,
+        comments: op.input.comments.map((c, i) => ({ id: c.id ?? `${op.id}-${i}`, author: c.author, body: c.body, createdAt: c.createdAt ?? op.at })),
         pinned: op.input.pinned !== false,
         context: op.input.context,
       };
@@ -84,7 +85,12 @@ export function applyOutbox(threads: readonly Thread[], queue: readonly OutboxOp
       t.id,
       op.kind === 'comment'
         ? { ...t, updatedAt: op.at, comments: [...t.comments, { id: op.id, author: op.author, body: op.body, createdAt: op.at }] }
-        : { ...t, updatedAt: op.at, status: op.status },
+        : {
+            ...t,
+            updatedAt: op.at,
+            status: op.status,
+            comments: op.comment ? [...t.comments, { id: `${op.id}-c`, author: op.author, body: op.comment, createdAt: op.at }] : t.comments,
+          },
     );
   }
   const createdIds = new Set(created.map((t) => t.id));
@@ -162,7 +168,11 @@ async function send(op: OutboxOp): Promise<string | undefined> {
       ? await req('/threads', 'POST', op.input)
       : op.kind === 'comment'
         ? await req(`${threadPath(op.threadId)}/comments`, 'POST', { id: op.id, body: op.body, author: op.author, createdAt: op.at })
-        : await req(threadPath(op.threadId), 'PATCH', { status: op.status, statusAuthor: op.author });
+        : await req(threadPath(op.threadId), 'PATCH', {
+            status: op.status,
+            statusAuthor: op.author,
+            ...(op.comment ? { comment: { id: `${op.id}-c`, author: op.author, body: op.comment, createdAt: op.at } } : {}),
+          });
   if (res.status >= 500 || res.status === 0) throw new OfflineError(`HTTP ${res.status}`);
   const body: unknown = await res.json().catch(() => null);
   if (!res.ok) {

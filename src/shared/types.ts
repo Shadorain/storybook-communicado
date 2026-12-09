@@ -139,6 +139,15 @@ export interface Comment {
   attachments?: AttachmentRef[];
 }
 
+/** A comment as clients send it: attachments are ids from POST /attachments. */
+export interface CommentInput {
+  id?: string;
+  author: string;
+  body: string;
+  createdAt?: string;
+  attachments?: string[];
+}
+
 /** Where a note was left. branch/commit come from git on the server; the rest is client-reported. */
 export interface ThreadContext {
   theme?: string;
@@ -196,7 +205,7 @@ export interface ThreadInput {
   story?: Partial<StoryRef>;
   component?: ComponentRef | null;
   target?: ThreadTarget;
-  comments: Comment[];
+  comments: CommentInput[];
   /** Default true. */
   pinned?: boolean;
   /** branch/commit are ignored. */
