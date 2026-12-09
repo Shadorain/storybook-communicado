@@ -171,8 +171,8 @@ export function NotesPanel(): React.ReactElement {
         : <>No notes yet. Click <b>Comment</b> in the toolbar{hotkeysOn ? <> (or press <b>{pinKey}</b>)</> : null}, then click an element.</>;
 
   return (
-    <div style={{ fontFamily: theme.typography.fonts.base, fontSize: 12, padding: '8px 16px', height: '100%', overflow: 'auto', boxSizing: 'border-box', color: theme.textColor }}>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 8, paddingBottom: 8, borderBottom: `1px solid ${theme.appBorderColor}` }}>
+    <div style={{ fontFamily: theme.typography.fonts.base, fontSize: 12, padding: '8px 16px 0', height: '100%', display: 'flex', flexDirection: 'column', overflow: 'hidden', boxSizing: 'border-box', color: theme.textColor }}>
+      <div style={{ flexShrink: 0, display: 'flex', flexDirection: 'column', gap: 8, paddingBottom: 8, borderBottom: `1px solid ${theme.appBorderColor}` }}>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
           <Segmented
             theme={theme}
@@ -247,71 +247,72 @@ export function NotesPanel(): React.ReactElement {
         </div>
       </div>
 
-      <ConnectionBanner />
-      {threads.error && (
-        <div role="alert" style={banner(theme.color.negative)}>
-          {threads.error}
-        </div>
-      )}
-      {composing && storyId && (
-        <Composer
-          heading={`Note on the whole story · ${contextText}`}
-          placeholder="What's wrong with this story?"
-          author={author}
-          onAuthorChange={saveAuthor}
-          busy={threads.busy}
-          onCancel={() => setComposing(false)}
-          onSubmit={async ({ body, author: name, attachments }) => {
-            const story = api.getCurrentStoryData();
-            const ok = await threads.create({
-              storyId,
-              story: { storyId, title: story?.title, name: story?.name, importPath: story?.importPath },
-              body,
-              author: name,
-              context,
-              attachments,
-            });
-            if (ok) setComposing(false);
-            return ok;
-          }}
-        />
-      )}
-      {threads.notice && (
-        <div role="status" style={banner(theme.color.positive)}>
-          {threads.notice}
-        </div>
-      )}
-
-      <ThreadList
-        threads={shown}
-        grouped={inbox}
-        empty={empty}
-        renderCard={(t) => (
-          <ThreadCard
-            key={t.id}
-            thread={t}
-            active={t.id === activeId}
-            unsent={threads.view.unsent.has(t.id)}
-            restorable={!inbox}
-            meta={metaInfo}
-            actions={threads}
-            me={author}
-            canvas={{ hasSnapshot: threads.snapshots.has(t.id), unpinned: unpinnedIds.has(t.id), recallPending: recallsPending > 0, onRecall: () => recall(t) }}
-            onRepin={inbox || t.storyId !== storyId ? undefined : () => sendUiCommand({ command: 'repin', threadId: t.id })}
-            onClick={() => (inbox ? restoreView(t) : select(t))}
-            rowTitle={inbox ? 'Restore this note’s view (story, theme, args)' : undefined}
+      <div style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
+        <ConnectionBanner />
+        {threads.error && (
+          <div role="alert" style={banner(theme.color.negative)}>
+            {threads.error}
+          </div>
+        )}
+        {composing && storyId && (
+          <Composer
+            heading={`Note on the whole story · ${contextText}`}
+            placeholder="What's wrong with this story?"
+            author={author}
+            onAuthorChange={saveAuthor}
+            busy={threads.busy}
+            onCancel={() => setComposing(false)}
+            onSubmit={async ({ body, author: name, attachments }) => {
+              const story = api.getCurrentStoryData();
+              const ok = await threads.create({
+                storyId,
+                story: { storyId, title: story?.title, name: story?.name, importPath: story?.importPath },
+                body,
+                author: name,
+                context,
+                attachments,
+              });
+              if (ok) setComposing(false);
+              return ok;
+            }}
           />
         )}
-      />
+        {threads.notice && (
+          <div role="status" style={banner(theme.color.positive)}>
+            {threads.notice}
+          </div>
+        )}
+  
+        <ThreadList
+          threads={shown}
+          grouped={inbox}
+          empty={empty}
+          renderCard={(t) => (
+            <ThreadCard
+              key={t.id}
+              thread={t}
+              active={t.id === activeId}
+              unsent={threads.view.unsent.has(t.id)}
+              restorable={!inbox}
+              meta={metaInfo}
+              actions={threads}
+              me={author}
+              canvas={{ hasSnapshot: threads.snapshots.has(t.id), unpinned: unpinnedIds.has(t.id), recallPending: recallsPending > 0, onRecall: () => recall(t) }}
+              onRepin={inbox || t.storyId !== storyId ? undefined : () => sendUiCommand({ command: 'repin', threadId: t.id })}
+              onClick={() => (inbox ? restoreView(t) : select(t))}
+              rowTitle={inbox ? 'Restore this note’s view (story, theme, args)' : undefined}
+            />
+          )}
+        />
+      </div>
 
-      <div style={{ display: 'flex', gap: 4, alignItems: 'center', flexWrap: 'wrap', padding: '8px 0', marginTop: 8, borderTop: `1px solid ${theme.appBorderColor}`, position: 'sticky', bottom: 0, background: theme.background.content }}>
+      <div style={{ flexShrink: 0, display: 'flex', gap: 4, alignItems: 'center', flexWrap: 'wrap', padding: '4px 0', borderTop: `1px solid ${theme.appBorderColor}`, minWidth: 0 }}>
         <span style={{ fontSize: META, color: theme.textMutedColor, marginRight: 4 }}>Agent digest</span>
         <Button theme={theme} variant="ghost" onClick={() => exportTo('md', 'copy')}>Copy Markdown</Button>
         <Button theme={theme} variant="ghost" onClick={() => exportTo('json', 'copy')}>Copy JSON</Button>
         <Button theme={theme} variant="ghost" onClick={() => exportTo('md', 'download')}>Download .md</Button>
         <Button theme={theme} variant="ghost" onClick={() => exportTo('json', 'download')}>Download .json</Button>
-        <span style={{ flex: 1 }} />
-        <code style={{ fontSize: 10, color: theme.textMutedColor, fontFamily: theme.typography.fonts.mono }}>{`curl ${API_BASE}/export?format=md`}</code>
+        <code style={{ flex: '1 1 0', minWidth: 0, textAlign: 'right', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: 10, color: theme.textMutedColor, fontFamily: theme.typography.fonts.mono }}>{`curl ${API_BASE}/export?format=md`}</code>
       </div>
     </div>
   );

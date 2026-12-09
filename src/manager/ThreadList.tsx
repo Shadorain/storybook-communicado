@@ -53,7 +53,7 @@ export function SearchBar(props: { theme: ManagerTheme; value: SearchState; onCh
         />
       </label>
       {props.authors.length > 1 && (
-        <select aria-label="Filter by author" value={value.author} onChange={(e) => props.onChange({ ...value, author: e.target.value })} style={{ ...inputStyle(theme), maxWidth: 140, flexShrink: 0 }}>
+        <select aria-label="Filter by author" value={value.author} onChange={(e) => props.onChange({ ...value, author: e.target.value })} style={{ ...inputStyle(theme), maxWidth: 140, flexShrink: 0, appearance: 'none', WebkitAppearance: 'none' }}>
           <option value="">Anyone</option>
           {props.authors.map((a) => (
             <option key={a} value={a}>
