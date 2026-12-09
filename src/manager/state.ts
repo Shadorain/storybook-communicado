@@ -9,10 +9,11 @@ import { useSyncExternalStore } from 'react';
 import { addons } from 'storybook/manager-api';
 import { CHANNEL_CREATED, CHANNEL_WS_DISCONNECT } from 'storybook/internal/core-events';
 import { apiFetch, apiHealthy } from '../shared/api';
-import { CONTEXT_STATE, THREADS_CHANGED, type ContextState } from '../shared/events';
+import { CONTEXT_STATE, PINS_STATE, THREADS_CHANGED, type ContextState, type PinsMode } from '../shared/events';
 import { noteCounts, type NoteCounts } from '../shared/context';
 import { applyOutbox, flushOutbox, loadOutbox, onOutboxChange } from '../shared/outbox';
 import type { MetaInfo, Thread, ThreadContext } from '../shared/types';
+import { observeThreads } from './notify';
 
 export interface Store<T> {
   get: () => T;
@@ -61,6 +62,8 @@ export const pendingSelect = createStore<string | null>(readUrlThread());
 export const dataVersion = createStore(0);
 /** Outbox ops the server refused (dropped from the queue), for the panel. */
 export const rejectedOps = createStore<string[]>([]);
+/** Which pins the canvas shows, as the preview reports it. */
+export const pinsMode = createStore<PinsMode>('active');
 
 function readUrlThread(): string | null {
   try {
@@ -90,7 +93,9 @@ export async function refreshCounts(): Promise<void> {
   try {
     const body = await apiFetch('/threads');
     const list: Thread[] = body && typeof body === 'object' && 'threads' in body && Array.isArray(body.threads) ? body.threads : [];
-    if (seq === countSeq) counts.set(noteCounts(applyOutbox(list, loadOutbox()).threads));
+    if (seq !== countSeq) return;
+    counts.set(noteCounts(applyOutbox(list, loadOutbox()).threads));
+    observeThreads(list);
   } catch {
     /* keep the last counts while offline */
   }
@@ -152,6 +157,9 @@ export function startMonitor(): void {
     ch.on(THREADS_CHANGED, () => {
       if (!connection.get().channel) connection.set({ ...connection.get(), channel: true });
       void refreshCounts();
+    });
+    ch.on(PINS_STATE, (p) => {
+      if (p && typeof p === 'object' && 'mode' in p && (p.mode === 'active' || p.mode === 'all' || p.mode === 'none')) pinsMode.set(p.mode);
     });
     ch.on(CONTEXT_STATE, (p) => {
       if (p && typeof p === 'object' && 'storyId' in p && 'context' in p) previewContext.set(p as ContextState);

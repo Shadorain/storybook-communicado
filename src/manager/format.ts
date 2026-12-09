@@ -1,16 +1,8 @@
 import type { NoteCounts } from '../shared/context';
-import type { Thread, ThreadStatus } from '../shared/types';
+import type { Thread } from '../shared/types';
 import { isTempId } from '../shared/outbox';
 import { restoreSearch } from '../shared/restore';
 
-export const STATUS_LABEL: Record<ThreadStatus, string> = {
-  open: 'open',
-  fixed: 'ready to check',
-  resolved: 'resolved',
-  rejected: 'rejected',
-};
-
-export const isOpen = (t: Thread): boolean => t.status === 'open';
 
 /** "2 to do, 1 to check" for badges and tooltips. */
 export function countsTitle(c: NoteCounts | undefined): string {
@@ -22,29 +14,26 @@ export function ago(iso: string): string {
   const t = new Date(iso).getTime();
   if (!Number.isFinite(t)) return '';
   const s = Math.max(0, Math.round((Date.now() - t) / 1000));
-  if (s < 60) return `${s}s ago`;
-  if (s < 3600) return `${Math.round(s / 60)}m ago`;
-  return `${Math.round(s / 3600)}h ago`;
+  if (s < 45) return 'just now';
+  if (s < 3600) return `${Math.round(s / 60) || 1}m ago`;
+  if (s < 86_400) return `${Math.round(s / 3600)}h ago`;
+  if (s < 30 * 86_400) return `${Math.round(s / 86_400)}d ago`;
+  return new Date(t).toISOString().slice(0, 10);
 }
 
-export interface Activity {
-  author: string;
-  body: string;
-  createdAt: string;
+/** Authors present in `threads`, by first appearance. */
+export function authorsOf(threads: Thread[]): string[] {
+  const seen = new Set<string>();
+  for (const t of threads) for (const c of t.comments) if (c.author) seen.add(c.author);
+  return [...seen];
 }
 
-/** Latest comment by createdAt: a merge can interleave the append order. */
-export function lastActivity(t: Thread): Activity | null {
-  let best: Activity | null = null;
-  let bestT = -Infinity;
-  for (const c of t.comments ?? []) {
-    if (!c || typeof c.body !== 'string' || !c.body) continue;
-    const ts = Date.parse(c.createdAt ?? '');
-    if (!Number.isFinite(ts) || ts <= bestT) continue;
-    bestT = ts;
-    best = { author: String(c.author ?? '?'), body: c.body, createdAt: c.createdAt };
-  }
-  return best;
+/** Case-insensitive match over every comment's body and author. */
+export function matchesSearch(t: Thread, query: string, author: string): boolean {
+  if (author && !t.comments.some((c) => c.author === author)) return false;
+  const q = query.trim().toLowerCase();
+  if (!q) return true;
+  return t.comments.some((c) => c.body.toLowerCase().includes(q) || c.author.toLowerCase().includes(q));
 }
 
 /** Story title, then number: resolving a note must never reorder the list. */
@@ -70,3 +59,6 @@ export const isWholeEntry = (t: Thread): boolean => t.pinned === false || !t.tar
 export function restoreView(t: Thread): void {
   window.location.assign(`${window.location.pathname}${restoreSearch(t, isTempId(t.id) ? undefined : { threadId: t.id })}`);
 }
+
+/** A shareable URL that reopens the note's story and view with the note selected. */
+export const noteLink = (t: Thread): string => `${window.location.origin}${window.location.pathname}${restoreSearch(t, { threadId: t.id })}`;

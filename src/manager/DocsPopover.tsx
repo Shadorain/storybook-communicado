@@ -1,16 +1,16 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useStorybookApi } from 'storybook/manager-api';
 import { useTheme } from 'storybook/theming';
 import { PinIcon } from '@storybook/icons';
-import { byRecent } from './format';
+import { authorsOf, byRecent, matchesSearch } from './format';
 import { Composer } from './Composer';
 import { ConnectionBanner } from './ConnectionBanner';
 import { useAuthor, usePreviewUi, useThreads } from './hooks';
 import { createStore, meta, useStore } from './state';
-import { ThreadList } from './ThreadList';
+import { SearchBar, ThreadList, type SearchState } from './ThreadList';
 import { ThreadCard } from './ThreadView';
-import { banner, buttonStyle, sendUiCommand } from './ui';
+import { Button, banner, sendUiCommand } from './ui';
 
 const POPOVER_WIDTH = 420;
 
@@ -45,6 +45,8 @@ export function DocsPopover(props: { anchor: React.RefObject<HTMLElement | null>
     if (!state.open) return undefined;
     const onDown = (e: MouseEvent): void => {
       const t = e.target as Node;
+      // the screenshot lightbox renders outside the popover
+      if (t instanceof Element && t.closest('[data-communicado-overlay]')) return;
       if (!box.current?.contains(t) && !props.anchor.current?.contains(t)) close();
     };
     const onKey = (e: KeyboardEvent): void => {
@@ -78,7 +80,10 @@ function DocsNotes(props: { entryId: string; state: DocsPopoverState }): React.R
   const metaInfo = useStore(meta);
   const [author, saveAuthor] = useAuthor();
   const threads = useThreads(entryId, author);
-  const list = byRecent(threads.view.threads);
+  const [search, setSearch] = useState<SearchState>({ query: '', author: '' });
+  const all = threads.view.threads;
+  const authors = useMemo(() => authorsOf(all), [all]);
+  const list = useMemo(() => byRecent(all).filter((t) => matchesSearch(t, search.query, search.author)), [all, search]);
   const [activeId, setActiveId] = useState<string | null>(state.threadId);
   useEffect(() => setActiveId(state.threadId), [state.threadId]);
   // the preview's docs layer reports its entry when it can pin elements
@@ -92,42 +97,57 @@ function DocsNotes(props: { entryId: string; state: DocsPopoverState }): React.R
         width: POPOVER_WIDTH,
         maxHeight: '70vh',
         overflow: 'auto',
-        padding: '8px 10px',
+        boxSizing: 'border-box',
+        padding: 16,
         borderRadius: 8,
         border: `1px solid ${theme.appBorderColor}`,
         background: theme.background.content,
-        boxShadow: '0 8px 28px rgba(0,0,0,0.18)',
+        boxShadow: theme.base === 'dark' ? '0 8px 24px rgba(0,0,0,0.5)' : '0 8px 24px rgba(0,0,0,0.12)',
         color: theme.textColor,
         fontFamily: theme.typography.fonts.base,
-        fontSize: 13,
+        fontSize: 12,
       }}
     >
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 6, paddingBottom: 6, borderBottom: `1px solid ${theme.appBorderColor}` }}>
-        <b style={{ fontSize: 12, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={title}>{title}</b>
-        <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 8, paddingBottom: 8, borderBottom: `1px solid ${theme.appBorderColor}` }}>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+          <b style={{ flex: 1, fontSize: theme.typography.size.s2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={title}>
+            {title}
+          </b>
+          <Button theme={theme} variant="ghost" aria-label="Close" title="Close (Esc)" onClick={close}>
+            ×
+          </Button>
+        </div>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          <Button theme={theme} variant="solid" aria-expanded={state.composing} onClick={() => openDocsPopover({ composing: !state.composing })} title="A note on this whole page">
+            + Note on page
+          </Button>
           {canPin && (
-            <button
-              style={buttonStyle(theme)}
+            <Button
+              theme={theme}
+              variant="outline"
               title="Click an element on the page to leave a note on it"
               onClick={() => {
-                sendUiCommand('pin');
+                sendUiCommand({ command: 'pin' });
                 close();
               }}
             >
-              <PinIcon width={11} height={11} /> Pin to element
-            </button>
+              <PinIcon width={12} height={12} /> Pin to element
+            </Button>
           )}
-          <button style={buttonStyle(theme)} onClick={() => openDocsPopover({ composing: !state.composing })} title="A note on this whole page">
-            + Note on page
-          </button>
-          <button style={{ ...buttonStyle(theme), marginLeft: 'auto' }} aria-label="Close" title="Close (Esc)" onClick={close}>
-            ×
-          </button>
         </div>
+        {all.length > 2 && <SearchBar theme={theme} value={search} onChange={setSearch} authors={authors} />}
       </div>
       <ConnectionBanner />
-      {threads.error && <div style={banner(theme.color.negative)}>{threads.error}</div>}
-      {threads.notice && <div style={banner(theme.color.positive)}>{threads.notice}</div>}
+      {threads.error && (
+        <div role="alert" style={banner(theme.color.negative)}>
+          {threads.error}
+        </div>
+      )}
+      {threads.notice && (
+        <div role="status" style={banner(theme.color.positive)}>
+          {threads.notice}
+        </div>
+      )}
       {state.composing && (
         <Composer
           heading="Note on this whole page"
@@ -136,12 +156,13 @@ function DocsNotes(props: { entryId: string; state: DocsPopoverState }): React.R
           onAuthorChange={saveAuthor}
           busy={threads.busy}
           onCancel={() => openDocsPopover({ composing: false })}
-          onSubmit={async (body, name) => {
+          onSubmit={async ({ body, author: name, attachments }) => {
             const ok = await threads.create({
               storyId: entryId,
               story: { storyId: entryId, title: entry?.title, name: entry?.name, importPath: entry?.importPath },
               body,
               author: name,
+              attachments,
             });
             if (ok) openDocsPopover({ composing: false });
             return ok;
@@ -151,17 +172,25 @@ function DocsNotes(props: { entryId: string; state: DocsPopoverState }): React.R
       <ThreadList
         threads={list}
         grouped={false}
-        empty="No notes on this page yet. Use Note on page to start one."
+        empty={search.query || search.author ? 'No notes match the search.' : 'No notes on this page yet.'}
         renderCard={(t) => (
           <ThreadCard
             key={t.id}
             thread={t}
             active={t.id === activeId}
             unsent={threads.view.unsent.has(t.id)}
-            latestFirst
             restorable={false}
             meta={metaInfo}
             actions={threads}
+            me={author}
+            onRepin={
+              canPin
+                ? () => {
+                    sendUiCommand({ command: 'repin', threadId: t.id });
+                    close();
+                  }
+                : undefined
+            }
             onClick={() => setActiveId(t.id === activeId ? null : t.id)}
           />
         )}

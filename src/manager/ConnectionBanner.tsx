@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useTheme } from 'storybook/theming';
 import { loadOutbox, onOutboxChange } from '../shared/outbox';
 import { connection, rejectedOps, useStore } from './state';
-import { MiniButton, banner } from './ui';
+import { Button, banner } from './ui';
 
 /** API down, live channel dropped, and queued changes the server refused. */
 export function ConnectionBanner(): React.ReactElement {
@@ -27,7 +27,7 @@ export function ConnectionBanner(): React.ReactElement {
       {refused.length > 0 && (
         <div style={banner(theme.color.negative)}>
           The server refused {refused.length} queued change{refused.length === 1 ? '' : 's'}: {refused.join('; ')}{' '}
-          <MiniButton theme={theme} onClick={() => rejectedOps.set([])}>dismiss</MiniButton>
+          <Button theme={theme} variant="ghost" onClick={() => rejectedOps.set([])}>Dismiss</Button>
         </div>
       )}
     </>

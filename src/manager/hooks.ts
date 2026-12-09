@@ -4,7 +4,7 @@ import { AUTHOR_KEY, THREADS_CHANGED, UI_STATE, type ThreadsChangedPayload, type
 import { DEFAULT_HOTKEYS, type Hotkeys } from '../shared/hotkeys';
 import { applyOutbox, discard, isNetworkError, isTempId, loadOutbox, onOutboxChange, queueOp, saveOutbox, tempThreadId } from '../shared/outbox';
 import type { Thread, ThreadInput } from '../shared/types';
-import { apiFetch, apiSend, threadPath } from '../shared/api';
+import { apiFetch, apiSend, editComment, rejectThread, threadPath } from '../shared/api';
 import { fetchThreads } from './api';
 import { connection, dataVersion, refreshCounts, reportApiDown, useStore } from './state';
 
@@ -79,6 +79,7 @@ interface NewNote {
   body: string;
   author: string;
   context?: ThreadInput['context'];
+  attachments?: string[];
 }
 
 /**
@@ -97,7 +98,11 @@ export interface ThreadsApi {
   busy: boolean;
   refresh: () => Promise<void>;
   create: (n: NewNote) => Promise<boolean>;
-  reply: (t: Thread, body: string) => Promise<boolean>;
+  reply: (t: Thread, body: string, attachments?: string[]) => Promise<boolean>;
+  /** Reject a fix with its reason as a reply. */
+  reject: (t: Thread, body: string, attachments?: string[]) => Promise<boolean>;
+  /** Edit one of your own comments. */
+  edit: (t: Thread, commentId: string, body: string) => Promise<boolean>;
   setStatus: (t: Thread, status: Thread['status']) => Promise<boolean>;
   remove: (t: Thread) => Promise<boolean>;
 }
@@ -193,27 +198,43 @@ export function useThreads(storyId: string | undefined, author: string): Threads
       id: `th_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`,
       storyId: n.storyId,
       story: n.story,
-      comments: [{ id: `c_${Date.now().toString(36)}`, author: n.author, body: n.body, createdAt: now }],
+      comments: [{ id: `c_${Date.now().toString(36)}`, author: n.author, body: n.body, createdAt: now, attachments: n.attachments?.length ? n.attachments : undefined }],
       pinned: false,
       context: n.context,
     };
     return write(
       () => apiSend('/threads', 'POST', input),
-      () => queueOp({ kind: 'create', threadId: tempThreadId(), input }),
+      // screenshots are not queued offline; the composer blocks that case
+      n.attachments?.length ? undefined : () => queueOp({ kind: 'create', threadId: tempThreadId(), input }),
     );
   };
 
-  const reply = (t: Thread, body: string): Promise<boolean> => {
+  const reply = (t: Thread, body: string, attachments: string[] = []): Promise<boolean> => {
     const queue = (): void => {
       queueOp({ kind: 'comment', threadId: t.id, body, author: actingAuthor });
     };
-    if (isTempId(t.id)) {
+    if (isTempId(t.id) && !attachments.length) {
       queue();
       return Promise.resolve(true);
     }
     const id = `c_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
-    return write(() => apiSend(`${threadPath(t.id)}/comments`, 'POST', { id, body, author: actingAuthor }), queue);
+    const payload = { id, body, author: actingAuthor, attachments: attachments.length ? attachments : undefined };
+    return write(() => apiSend(`${threadPath(t.id)}/comments`, 'POST', payload), attachments.length ? undefined : queue);
   };
+
+  // the server requires the reason in the same request
+  const reject = (t: Thread, body: string, attachments: string[] = []): Promise<boolean> => {
+    const queue = attachments.length ? undefined : (): void => {
+      queueOp({ kind: 'status', threadId: t.id, status: 'rejected', author: actingAuthor, comment: body });
+    };
+    if (isTempId(t.id) && queue) {
+      queue();
+      return Promise.resolve(true);
+    }
+    return write(() => rejectThread(t.id, { author: actingAuthor, body, attachments: attachments.length ? attachments : undefined }), queue);
+  };
+
+  const edit = (t: Thread, commentId: string, body: string): Promise<boolean> => write(() => editComment(t.id, commentId, actingAuthor, body));
 
   const setStatus = (t: Thread, status: Thread['status']): Promise<boolean> => {
     const queue = (): void => {
@@ -240,6 +261,6 @@ export function useThreads(storyId: string | undefined, author: string): Threads
     return ok;
   };
 
-  return { view, snapshots, error, setError, notice, setNotice, busy, refresh, create, reply, setStatus, remove };
+  return { view, snapshots, error, setError, notice, setNotice, busy, refresh, create, reply, reject, edit, setStatus, remove };
 }
 

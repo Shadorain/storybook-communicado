@@ -1,13 +1,14 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import { useStorybookApi, useStorybookState } from 'storybook/manager-api';
 import { useTheme } from 'storybook/theming';
-import { BoxIcon, CommentIcon, EyeCloseIcon, EyeIcon } from '@storybook/icons';
+import { BoxIcon, ChevronDownIcon, CommentIcon, CommentsIcon, EyeCloseIcon, EyeIcon } from '@storybook/icons';
+import type { PinsMode } from '../shared/events';
 import { DEFAULT_HOTKEYS, hotkeyLabel, hotkeyMatches, isTypingTarget, parseHotkey } from '../shared/hotkeys';
 import { panelShownNow, toggleThreadsPanel, type PanelLayoutState } from '../shared/panelToggle';
 import { DocsPopover, docsPopover, openDocsPopover } from './DocsPopover';
 import { countsTitle } from './format';
 import { usePreviewUi } from './hooks';
-import { counts, useStore } from './state';
+import { counts, pinsMode, useStore } from './state';
 import { PANEL_ID, openNotesPanel, sendUiCommand, type ManagerTheme } from './ui';
 
 function IconButton(props: { theme: ManagerTheme; label: string; on: boolean; disabled?: boolean; onClick: () => void; children: React.ReactNode }): React.ReactElement {
@@ -68,12 +69,12 @@ export function Toolbar(): React.ReactElement {
     if (!hotkeysOn) return undefined;
     const onKey = (e: KeyboardEvent): void => {
       if (!e.isTrusted || isTypingTarget(e.target)) return;
-      if (hotkeyMatches(e, keys.pin)) sendUiCommand('pin');
-      else if (hotkeyMatches(e, keys.region)) sendUiCommand('region');
-      else if (hotkeyMatches(e, keys.layer)) sendUiCommand('layer');
+      if (hotkeyMatches(e, keys.pin)) sendUiCommand({ command: 'pin' });
+      else if (hotkeyMatches(e, keys.region)) sendUiCommand({ command: 'region' });
+      else if (hotkeyMatches(e, keys.layer)) sendUiCommand({ command: 'layer' });
       // a held key must not flap the panel
       else if (!e.repeat && hotkeyMatches(e, keys.drawer)) docs ? openDocsPopover({}) : toggleThreadsPanel(api, PANEL_ID);
-      else if (frozenViewEnabled && hotkeyMatches(e, keys.freeze)) sendUiCommand('freeze');
+      else if (frozenViewEnabled && hotkeyMatches(e, keys.freeze)) sendUiCommand({ command: 'freeze' });
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
@@ -92,23 +93,24 @@ export function Toolbar(): React.ReactElement {
 
   const comment = (): void => {
     if (docs) return popover.open ? docsPopover.set({ ...popover, open: false }) : openDocsPopover({ composing: true, threadId: null });
-    sendUiCommand('pin');
+    sendUiCommand({ command: 'pin' });
     openNotesPanel(api);
   };
   const showList = (): void => {
     if (docs) return popover.open ? docsPopover.set({ ...popover, open: false }) : openDocsPopover({ composing: false });
     toggleThreadsPanel(api, PANEL_ID);
   };
+  const listOpen = docs ? popover.open : panelShown;
 
   const pill: React.CSSProperties = {
     display: 'inline-flex',
     alignItems: 'center',
-    gap: 5,
+    gap: 4,
     height: 28,
-    padding: '0 10px',
-    borderRadius: 4,
+    padding: '0 8px',
+    borderRadius: theme.appBorderRadius,
     fontSize: 12,
-    fontWeight: 700,
+    fontWeight: theme.typography.weight.bold,
     cursor: 'pointer',
     fontFamily: theme.typography.fonts.base,
   };
@@ -116,6 +118,7 @@ export function Toolbar(): React.ReactElement {
   return (
     <div ref={anchor} style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
       <button
+        type="button"
         aria-pressed={picking}
         title={
           docs
@@ -127,8 +130,8 @@ export function Toolbar(): React.ReactElement {
         onClick={comment}
         style={{
           ...pill,
-          border: `1px solid ${theme.color.secondary}`,
-          background: picking ? theme.color.secondary : `${theme.color.secondary}14`,
+          border: 'none',
+          background: picking ? theme.color.secondary : `${theme.color.secondary}1f`,
           color: picking ? theme.color.lightest : theme.color.secondary,
         }}
       >
@@ -136,39 +139,26 @@ export function Toolbar(): React.ReactElement {
         Comment
       </button>
       <button
-        aria-label={`Notes: ${countsTitle(noteCount)}`}
-        aria-expanded={docs ? popover.open : panelShown}
-        title={`${countsTitle(noteCount)} here; show the list${docs ? '' : key(hk.drawer, DEFAULT_HOTKEYS.drawer)}`}
+        type="button"
+        aria-label={`Notes: ${countsTitle(noteCount)}. Show the list`}
+        aria-expanded={listOpen}
+        title={`${countsTitle(noteCount)}; show the list${docs ? '' : key(hk.drawer, DEFAULT_HOTKEYS.drawer)}`}
         onClick={showList}
-        style={{
-          ...pill,
-          padding: '0 8px',
-          border: `1px solid ${theme.appBorderColor}`,
-          background: (docs ? popover.open : panelShown) ? `${theme.color.secondary}14` : 'transparent',
-          color: theme.barTextColor,
-        }}
+        style={{ ...pill, padding: '0 6px', border: 'none', background: listOpen ? `${theme.color.secondary}1f` : 'transparent', color: listOpen ? theme.barSelectedColor : theme.barTextColor }}
       >
-        Notes
-        <span
-          style={{
-            minWidth: 16,
-            height: 16,
-            lineHeight: '16px',
-            padding: '0 4px',
-            borderRadius: 999,
-            fontSize: 10,
-            textAlign: 'center',
-            background: todo ? theme.color.warning : theme.appBorderColor,
-            color: todo ? theme.color.lightest : theme.barTextColor,
-          }}
-        >
-          {todo}
-        </span>
-        {check > 0 && <span style={{ fontWeight: 600, color: theme.color.secondary }}>· {check} to check</span>}
+        <CommentsIcon width={14} height={14} />
+        <span style={{ minWidth: 8, textAlign: 'center', color: todo ? theme.color.warning : undefined }}>{todo}</span>
+        {check > 0 && (
+          <span title={`${check} to check`} style={{ display: 'inline-flex', alignItems: 'center', gap: 2, color: theme.color.secondary }}>
+            <span aria-hidden style={{ width: 6, height: 6, borderRadius: '50%', background: theme.color.secondary }} />
+            {check}
+          </span>
+        )}
       </button>
       {!docs && (
         <>
-          <IconButton theme={theme} label={`Mark a region${key(hk.region, DEFAULT_HOTKEYS.region)}`} on={mode === 'region'} disabled={apiDown} onClick={() => sendUiCommand('region')}>
+          <span aria-hidden style={{ width: 1, height: 16, background: theme.appBorderColor, margin: '0 4px' }} />
+          <IconButton theme={theme} label={`Mark a region${key(hk.region, DEFAULT_HOTKEYS.region)}`} on={mode === 'region'} disabled={apiDown} onClick={() => sendUiCommand({ command: 'region' })}>
             <BoxIcon width={14} height={14} />
           </IconButton>
           {frozenViewEnabled && (
@@ -181,24 +171,42 @@ export function Toolbar(): React.ReactElement {
               }
               on={ui?.frozen === true}
               disabled={apiDown}
-              onClick={() => sendUiCommand('freeze')}
+              onClick={() => sendUiCommand({ command: 'freeze' })}
             >
               <span style={{ fontSize: 14, lineHeight: '14px' }} aria-hidden>
                 ❄
               </span>
             </IconButton>
           )}
-          <IconButton
-            theme={theme}
-            label={`${ui?.visible === false ? 'Show' : 'Hide'} note pins${key(hk.layer, DEFAULT_HOTKEYS.layer)}`}
-            on={ui?.visible !== false}
-            onClick={() => sendUiCommand('layer')}
-          >
-            {ui?.visible === false ? <EyeCloseIcon width={14} height={14} /> : <EyeIcon width={14} height={14} />}
-          </IconButton>
+          <PinsControl theme={theme} layerKey={key(hk.layer, DEFAULT_HOTKEYS.layer)} />
         </>
       )}
       {docs && entryId && <DocsPopover anchor={anchor} entryId={entryId} />}
     </div>
+  );
+}
+
+const PINS_LABEL: Record<PinsMode, string> = { active: 'Active pins', all: 'All pins', none: 'No pins' };
+
+/** Which pins the canvas shows; the preview owns and persists the choice. */
+function PinsControl(props: { theme: ManagerTheme; layerKey: string }): React.ReactElement {
+  const { theme } = props;
+  const mode = useStore(pinsMode);
+  return (
+    <label title={`Which note pins the canvas shows: active hides resolved ones${props.layerKey}`} style={{ position: 'relative', display: 'inline-flex', alignItems: 'center', gap: 4, height: 28, padding: '0 4px', color: mode === 'none' ? theme.barTextColor : theme.barSelectedColor, cursor: 'pointer' }}>
+      {mode === 'none' ? <EyeCloseIcon width={14} height={14} /> : <EyeIcon width={14} height={14} />}
+      <span style={{ fontSize: 12, fontWeight: theme.typography.weight.bold, color: theme.barTextColor }}>{PINS_LABEL[mode]}</span>
+      <ChevronDownIcon width={10} height={10} style={{ color: theme.barTextColor }} />
+      <select
+        aria-label="Pins shown"
+        value={mode}
+        onChange={(e) => sendUiCommand({ command: 'pins', mode: e.target.value as PinsMode })}
+        style={{ position: 'absolute', inset: 0, opacity: 0, cursor: 'pointer' }}
+      >
+        <option value="active">Active pins (hide resolved)</option>
+        <option value="all">All pins</option>
+        <option value="none">No pins</option>
+      </select>
+    </label>
   );
 }

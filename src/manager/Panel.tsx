@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { addons, useStorybookApi, useStorybookState } from 'storybook/manager-api';
 import { useTheme } from 'storybook/theming';
-import { CommentIcon } from '@storybook/icons';
+import { BellIcon } from '@storybook/icons';
 import { API_BASE, FOCUS_THREAD, RECALL_THREAD, THREAD_FOCUSED, THREAD_RECALLED } from '../shared/events';
 import { DEFAULT_HOTKEYS, hotkeyLabel } from '../shared/hotkeys';
 import { compactArgs } from '../shared/context';
@@ -9,12 +9,13 @@ import type { Thread } from '../shared/types';
 import { fetchExport } from './api';
 import { Composer } from './Composer';
 import { ConnectionBanner } from './ConnectionBanner';
-import { byRecent, byStory, isOpen, isWholeEntry, restoreView } from './format';
+import { authorsOf, byRecent, byStory, isWholeEntry, matchesSearch, restoreView } from './format';
 import { useAuthor, usePreviewUi, useThreads } from './hooks';
+import { notifyEnabled, notifySupported, setNotify } from './notify';
 import { contextFor, meta, pendingSelect, useStore } from './state';
-import { ThreadList } from './ThreadList';
+import { SearchBar, ThreadList, type SearchState } from './ThreadList';
 import { ThreadCard } from './ThreadView';
-import { MiniButton, Segmented, banner, buttonStyle, inputStyle } from './ui';
+import { Button, META, Segmented, banner, inputStyle, sendUiCommand } from './ui';
 
 const SORT_KEY = 'communicado:sort';
 
@@ -22,11 +23,11 @@ type Filter = 'all' | 'open' | 'active' | 'review' | 'rejected';
 type Sort = 'story' | 'recent';
 
 const FILTERS: Record<Filter, { label: string; title: string; test: (t: Thread) => boolean; empty: string }> = {
-  all: { label: 'all', title: 'Show everything', test: () => true, empty: '' },
-  open: { label: 'open', title: 'Only open notes (the agent work queue)', test: isOpen, empty: 'Nothing open: every note is ready to check, rejected or resolved.' },
-  active: { label: 'active', title: 'Everything not resolved', test: (t) => t.status !== 'resolved', empty: 'Nothing outstanding: every note is resolved.' },
-  review: { label: 'ready to check', title: 'Notes the agent marked fixed, waiting for you', test: (t) => t.status === 'fixed', empty: 'Nothing ready to check.' },
-  rejected: { label: 'rejected', title: "Fixes you rejected, waiting for the agent's re-work", test: (t) => t.status === 'rejected', empty: 'Nothing rejected.' },
+  active: { label: 'Active', title: 'Everything not resolved', test: (t) => t.status !== 'resolved', empty: 'Nothing outstanding: every note is resolved.' },
+  open: { label: 'Open', title: 'The agent work queue', test: (t) => t.status === 'open', empty: 'Nothing open.' },
+  review: { label: 'To check', title: 'Fixed by the agent, waiting for you', test: (t) => t.status === 'fixed', empty: 'Nothing to check.' },
+  rejected: { label: 'Rejected', title: "Waiting for the agent's re-work", test: (t) => t.status === 'rejected', empty: 'Nothing rejected.' },
+  all: { label: 'All', title: 'Every note, resolved included', test: () => true, empty: '' },
 };
 
 /**
@@ -72,11 +73,13 @@ export function NotesPanel(): React.ReactElement {
   const { ui, hk, hotkeysOn } = usePreviewUi();
   const metaInfo = useStore(meta);
   const pending = useStore(pendingSelect);
+  const notifying = useStore(notifyEnabled);
   const [author, saveAuthor] = useAuthor();
 
   const [scope, setScope] = useState<'story' | 'all'>('story');
   const inbox = scope === 'all';
-  const [filter, setFilter] = useState<Filter>('all');
+  const [filter, setFilter] = useState<Filter>('active');
+  const [search, setSearch] = useState<SearchState>({ query: '', author: '' });
   const [sort, setSortState] = useState<Sort>(readSort);
   const setSort = (s: Sort): void => {
     setSortState(s);
@@ -108,7 +111,11 @@ export function NotesPanel(): React.ReactElement {
     emitUntilAck(RECALL_THREAD, THREAD_RECALLED, t.id, () => setRecallsPending((n) => n - 1));
   };
 
-  const select = (t: Thread): void => (isWholeEntry(t) ? setActiveId(t.id) : focus(t));
+  const select = (t: Thread): void => {
+    if (t.id === activeId) return setActiveId(null);
+    if (isWholeEntry(t)) setActiveId(t.id);
+    else focus(t);
+  };
 
   // a note requested by URL or by the canvas: select it once it is listed
   useEffect(() => {
@@ -117,27 +124,22 @@ export function NotesPanel(): React.ReactElement {
     if (!t) return;
     pendingSelect.set(null);
     setScope('story');
-    select(t);
+    if (!FILTERS[filter].test(t)) setFilter('all');
+    if (isWholeEntry(t)) setActiveId(t.id);
+    else focus(t);
   }, [pending, all]);
 
   const ordered = useMemo(() => (sort === 'recent' && !inbox ? byRecent(all) : byStory(all)), [all, sort, inbox]);
+  const authors = useMemo(() => authorsOf(all), [all]);
   const shown = useMemo(
-    () => ordered.filter(inbox ? (t) => t.status !== 'resolved' : FILTERS[filter].test),
-    [ordered, filter, inbox],
+    () => ordered.filter((t) => (inbox ? t.status !== 'resolved' : FILTERS[filter].test(t)) && matchesSearch(t, search.query, search.author)),
+    [ordered, filter, inbox, search],
   );
   const unpinnedIds = useMemo(() => new Set(inbox ? [] : ui?.unanchoredIds ?? []), [inbox, ui]);
-  const fixedCount = ordered.filter((t) => t.status === 'fixed').length;
-  const rejectedCount = ordered.filter((t) => t.status === 'rejected').length;
+  const count = (s: Thread['status']): number => all.filter((t) => t.status === s).length;
   const summary = all.length
-    ? [
-        `${ordered.filter(isOpen).length} open`,
-        fixedCount && `${fixedCount} ready to check`,
-        rejectedCount && `${rejectedCount} rejected`,
-        unpinnedIds.size && `${unpinnedIds.size} unpinned`,
-      ]
-        .filter(Boolean)
-        .join(' · ') + ` / ${all.length} notes`
-    : 'no notes';
+    ? [`${count('open')} open`, count('fixed') && `${count('fixed')} to check`, count('rejected') && `${count('rejected')} rejected`].filter(Boolean).join(' · ')
+    : '';
 
   const exportTo = (format: 'md' | 'json', sink: 'copy' | 'download'): void => {
     void fetchExport(format, inbox ? undefined : storyId)
@@ -158,66 +160,99 @@ export function NotesPanel(): React.ReactElement {
     ? [context.theme && `theme ${context.theme}`, context.viewport && `${context.viewport.width}×${context.viewport.height}`, compactArgs(context.args)].filter(Boolean).join(' · ') || 'default view'
     : 'context not reported yet';
 
+  const searching = !!search.query.trim() || !!search.author;
   const pinKey = hotkeyLabel(hk.pin, DEFAULT_HOTKEYS.pin);
-  const regionKey = hotkeyLabel(hk.region, DEFAULT_HOTKEYS.region);
-  const empty = all.length
-    ? FILTERS[filter].empty
-    : inbox
-      ? 'Inbox empty: no open, rejected or ready-to-check notes on any story.'
-      : hotkeysOn
-        ? <>No notes on this story. Click <b>Comment</b> in the toolbar (or press <b>{pinKey}</b>) and click an element, press <b>{regionKey}</b> to mark a region, or use <b>Note on story</b> above.</>
-        : <>No notes on this story. Click <b>Comment</b> in the toolbar and click an element, or use <b>Note on story</b> above.</>;
+  const empty = searching
+    ? 'No notes match the search.'
+    : all.length
+      ? FILTERS[filter].empty
+      : inbox
+        ? 'Nothing waiting on any story.'
+        : <>No notes yet. Click <b>Comment</b> in the toolbar{hotkeysOn ? <> (or press <b>{pinKey}</b>)</> : null}, then click an element.</>;
 
   return (
-    <div style={{ fontFamily: theme.typography.fonts.base, fontSize: 13, padding: '8px 10px', height: '100%', overflow: 'auto', color: theme.textColor }}>
-      <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap', paddingBottom: 6, borderBottom: `1px solid ${theme.appBorderColor}` }}>
-        <Segmented
-          theme={theme}
-          value={scope}
-          onChange={setScope}
-          options={[
-            { value: 'story', label: 'This story' },
-            { value: 'all', label: 'Inbox', title: 'Open, rejected and ready-to-check notes on every story; click one to restore its view' },
-          ]}
-        />
-        <button
-          style={buttonStyle(theme)}
-          disabled={!storyId}
-          onClick={() => {
-            setScope('story');
-            setComposing((v) => !v);
-          }}
-          title="A note on the whole story, not one element"
-        >
-          + Note on story
-        </button>
-        {!inbox && (
-          <>
-            <Segmented theme={theme} value={filter} onChange={setFilter} options={(Object.keys(FILTERS) as Filter[]).map((f) => ({ value: f, label: FILTERS[f].label, title: FILTERS[f].title }))} />
+    <div style={{ fontFamily: theme.typography.fonts.base, fontSize: 12, padding: '8px 16px', height: '100%', overflow: 'auto', boxSizing: 'border-box', color: theme.textColor }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 8, paddingBottom: 8, borderBottom: `1px solid ${theme.appBorderColor}` }}>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          <Segmented
+            theme={theme}
+            label="Scope"
+            value={scope}
+            onChange={setScope}
+            options={[
+              { value: 'story', label: 'This story' },
+              { value: 'all', label: 'Inbox', title: 'Unresolved notes on every story; click one to restore its view' },
+            ]}
+          />
+          {!inbox && (
             <Segmented
               theme={theme}
+              label="Status"
+              value={filter}
+              onChange={setFilter}
+              options={(Object.keys(FILTERS) as Filter[]).map((f) => ({ value: f, label: FILTERS[f].label, title: FILTERS[f].title }))}
+            />
+          )}
+          {!inbox && (
+            <Segmented
+              theme={theme}
+              label="Order"
               value={sort}
               onChange={setSort}
               options={[
-                { value: 'story', label: 'by story', title: 'Story, then note number: resolving never reorders the list' },
-                { value: 'recent', label: 'latest', title: 'Most recently touched first' },
+                { value: 'recent', label: 'Latest', title: 'Most recently touched first' },
+                { value: 'story', label: 'By number', title: 'Note number: resolving never reorders the list' },
               ]}
             />
-          </>
-        )}
-        <span style={{ fontSize: 11, color: theme.textMutedColor }}>{summary}</span>
-        <span style={{ flex: 1 }} />
-        <input
-          style={{ ...inputStyle(theme), fontSize: 11, width: 110 }}
-          value={author}
-          onChange={(e) => saveAuthor(e.target.value)}
-          placeholder="your name"
-          title="Your name on notes and replies (remembered in this browser)"
-        />
+          )}
+          <span style={{ flex: 1 }} />
+          {notifySupported && (
+            <Button
+              theme={theme}
+              variant="ghost"
+              tone={notifying ? 'accent' : 'neutral'}
+              aria-pressed={notifying}
+              title={notifying ? 'Desktop notifications on: click to turn off' : 'Notify me when my notes are ready to check or get a reply, and of new notes while this tab is hidden'}
+              onClick={() => void setNotify(!notifying).then((ok) => !ok && !notifying && threads.setError('Notifications are blocked for this site in the browser settings'))}
+            >
+              <BellIcon width={12} height={12} /> {notifying ? 'Notifying' : 'Notify me'}
+            </Button>
+          )}
+          <input
+            style={{ ...inputStyle(theme), width: 120 }}
+            value={author}
+            onChange={(e) => saveAuthor(e.target.value)}
+            placeholder="Your name"
+            aria-label="Your name"
+            title="Your name on notes and replies (remembered in this browser)"
+          />
+        </div>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          <SearchBar theme={theme} value={search} onChange={setSearch} authors={authors} style={{ flex: '1 1 260px', maxWidth: 480 }} />
+          <span style={{ fontSize: META, color: theme.textMutedColor, whiteSpace: 'nowrap' }}>{summary}</span>
+          <span style={{ flex: 1 }} />
+          <Button
+            theme={theme}
+            variant="outline"
+            disabled={!storyId}
+            aria-expanded={composing}
+            onClick={() => {
+              setScope('story');
+              setComposing((v) => !v);
+            }}
+            title="A note on the whole story, not one element"
+          >
+            + Note on story
+          </Button>
+        </div>
       </div>
 
       <ConnectionBanner />
-      {threads.error && <div style={banner(theme.color.negative)}>{threads.error}</div>}
+      {threads.error && (
+        <div role="alert" style={banner(theme.color.negative)}>
+          {threads.error}
+        </div>
+      )}
       {composing && storyId && (
         <Composer
           heading={`Note on the whole story · ${contextText}`}
@@ -226,7 +261,7 @@ export function NotesPanel(): React.ReactElement {
           onAuthorChange={saveAuthor}
           busy={threads.busy}
           onCancel={() => setComposing(false)}
-          onSubmit={async (body, name) => {
+          onSubmit={async ({ body, author: name, attachments }) => {
             const story = api.getCurrentStoryData();
             const ok = await threads.create({
               storyId,
@@ -234,13 +269,18 @@ export function NotesPanel(): React.ReactElement {
               body,
               author: name,
               context,
+              attachments,
             });
             if (ok) setComposing(false);
             return ok;
           }}
         />
       )}
-      {threads.notice && <div style={banner(theme.color.positive)}>{threads.notice}</div>}
+      {threads.notice && (
+        <div role="status" style={banner(theme.color.positive)}>
+          {threads.notice}
+        </div>
+      )}
 
       <ThreadList
         threads={shown}
@@ -252,27 +292,26 @@ export function NotesPanel(): React.ReactElement {
             thread={t}
             active={t.id === activeId}
             unsent={threads.view.unsent.has(t.id)}
-            latestFirst={sort === 'recent' && !inbox}
             restorable={!inbox}
             meta={metaInfo}
             actions={threads}
+            me={author}
             canvas={{ hasSnapshot: threads.snapshots.has(t.id), unpinned: unpinnedIds.has(t.id), recallPending: recallsPending > 0, onRecall: () => recall(t) }}
+            onRepin={inbox || t.storyId !== storyId ? undefined : () => sendUiCommand({ command: 'repin', threadId: t.id })}
             onClick={() => (inbox ? restoreView(t) : select(t))}
             rowTitle={inbox ? 'Restore this note’s view (story, theme, args)' : undefined}
           />
         )}
       />
 
-      <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap', paddingTop: 8, marginTop: 6, borderTop: `1px solid ${theme.appBorderColor}`, position: 'sticky', bottom: 0, background: theme.barBg ?? theme.background.app }}>
-        <span style={{ fontSize: 10.5, color: theme.textMutedColor, display: 'inline-flex', gap: 4, alignItems: 'center' }}>
-          <CommentIcon width={11} height={11} /> agent digest:
-        </span>
-        <MiniButton theme={theme} onClick={() => exportTo('md', 'copy')}>copy md</MiniButton>
-        <MiniButton theme={theme} onClick={() => exportTo('json', 'copy')}>copy json</MiniButton>
-        <MiniButton theme={theme} onClick={() => exportTo('md', 'download')}>download md</MiniButton>
-        <MiniButton theme={theme} onClick={() => exportTo('json', 'download')}>download json</MiniButton>
+      <div style={{ display: 'flex', gap: 4, alignItems: 'center', flexWrap: 'wrap', padding: '8px 0', marginTop: 8, borderTop: `1px solid ${theme.appBorderColor}`, position: 'sticky', bottom: 0, background: theme.background.content }}>
+        <span style={{ fontSize: META, color: theme.textMutedColor, marginRight: 4 }}>Agent digest</span>
+        <Button theme={theme} variant="ghost" onClick={() => exportTo('md', 'copy')}>Copy Markdown</Button>
+        <Button theme={theme} variant="ghost" onClick={() => exportTo('json', 'copy')}>Copy JSON</Button>
+        <Button theme={theme} variant="ghost" onClick={() => exportTo('md', 'download')}>Download .md</Button>
+        <Button theme={theme} variant="ghost" onClick={() => exportTo('json', 'download')}>Download .json</Button>
         <span style={{ flex: 1 }} />
-        <span style={{ fontSize: 10, color: theme.textMutedColor, fontFamily: theme.typography.fonts.mono }}>{`curl ${API_BASE}/export?format=md`}</span>
+        <code style={{ fontSize: 10, color: theme.textMutedColor, fontFamily: theme.typography.fonts.mono }}>{`curl ${API_BASE}/export?format=md`}</code>
       </div>
     </div>
   );
