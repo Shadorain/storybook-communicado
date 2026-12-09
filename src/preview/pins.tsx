@@ -22,6 +22,7 @@ export interface PinView {
   /** Final marker position: clamped to the viewport and fanned out from overlaps. */
   at: { x: number; y: number };
   status: ResolvedPin['status'];
+  el?: HTMLElement | null;
 }
 
 /**
@@ -52,15 +53,46 @@ export function computePinViews(
     }
     if (opts.onlyInView && (box.y + box.h < 0 || box.y > vh || box.x + box.w < 0 || box.x > vw)) continue;
     const status = t.target.kind === 'region' ? 'resolved' : (pin?.status ?? 'unanchored');
-    out.push({ thread: t, box, at: { x: 0, y: 0 }, status });
+    out.push({ thread: t, box, at: { x: 0, y: 0 }, status, el: pin?.el });
   }
   const slots = cascadeSlots(
-    out.map((v) => ({ x: v.box.x, y: v.box.y, region: v.thread.target.kind === 'region' })),
+    out.map((v) => ({ ...pinCorner(v), region: v.thread.target.kind === 'region' })),
     vw,
     vh,
   );
   out.forEach((v, i) => (v.at = slots[i] ?? { x: 2, y: 2 }));
   return out;
+}
+
+const PIN_SIZE = 26;
+// cascadeSlots places a pin at (x - 4, y - 26); these undo that to land on an exact spot
+const CASCADE_DX = 4;
+const CASCADE_DY = 26;
+
+/** The clip rect of the nearest scroll container, or the viewport. */
+function clipRect(el: HTMLElement | null): { left: number; top: number } {
+  for (let p = el?.parentElement; p && p !== document.body; p = p.parentElement) {
+    const s = getComputedStyle(p);
+    if (/(auto|scroll|hidden|clip)/.test(s.overflowX + s.overflowY)) {
+      const r = p.getBoundingClientRect();
+      return { left: Math.max(r.left, 0), top: Math.max(r.top, 0) };
+    }
+  }
+  return { left: 0, top: 0 };
+}
+
+/**
+ * Cascade input for a pin: just outside the element's top-left corner (centre
+ * half a bubble up-left of it) so it never covers the element's text, when
+ * that spot is not clipped; otherwise the default spot.
+ */
+function pinCorner(v: PinView): { x: number; y: number } {
+  if (v.thread.target.kind === 'region') return { x: v.box.x, y: v.box.y };
+  const clip = clipRect(v.el ?? null);
+  const x = v.box.x - PIN_SIZE;
+  const y = v.box.y - PIN_SIZE;
+  if (x < clip.left || y < clip.top) return { x: v.box.x, y: v.box.y };
+  return { x: x + CASCADE_DX, y: y + CASCADE_DY };
 }
 
 function statusClasses(t: Thread, extra: Array<string | false>): string {

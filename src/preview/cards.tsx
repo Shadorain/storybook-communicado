@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from
 import { elementSummary } from '../shared/describe';
 import { DEFAULT_HOTKEYS, hotkeyLabel, type Hotkeys } from '../shared/hotkeys';
 import { MAX_BODY_CHARS, type ComponentRef, type TargetContext, type Thread } from '../shared/types';
-import { clamp, newestFirstPref, saveNewestFirst, storedAuthor } from './dom';
+import { AUTHOR_KEY, clamp, newestFirstPref, saveAuthor, saveNewestFirst, storedAuthor } from './dom';
 import type { PinThread } from './pins';
 
 /** Keeps a fixed card inside the iframe viewport using its measured size. */
@@ -55,19 +55,26 @@ export function ComposerCard(props: {
   context: TargetContext;
   /** Pinning against a frozen view: clones carry no React fiber. */
   frozenView: boolean;
-  /** `author` is set when the reviewer named themselves in this card. */
-  onSubmit: (body: string, author?: string) => void;
+  onSubmit: (body: string) => void;
   onCancel: () => void;
   /** Lets the document-level Esc handler apply the same discard guard. */
   onDraftChange: (body: string) => void;
 }): React.ReactElement {
   const [body, setBody] = useState('');
-  const [askName] = useState(() => !storedAuthor());
+  // shared with the manager's note forms; a name typed there while this is open applies here too
+  const [askName, setAskName] = useState(() => !storedAuthor());
   const [authorName, setAuthorName] = useState('');
+  useEffect(() => {
+    const onStorage = (e: StorageEvent): void => {
+      if (e.key === AUTHOR_KEY && e.newValue?.trim() && !authorName.trim()) setAskName(false);
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, [authorName]);
   const [discardArmed, setDiscardArmed] = useState(false);
   const { ref, style } = useClampedPosition(props.x, props.y);
   const canSubmit = !!body.trim() && body.length <= MAX_BODY_CHARS && !props.busy && (!askName || !!authorName.trim());
-  const submit = (): void => props.onSubmit(body, askName ? authorName.trim() : undefined);
+  const submit = (): void => props.onSubmit(body);
   const componentName = prettyName(props.component?.name);
 
   return (
@@ -107,7 +114,10 @@ export function ComposerCard(props: {
             placeholder="Your name (asked once, remembered here)"
             value={authorName}
             maxLength={80}
-            onChange={(e) => setAuthorName(e.target.value)}
+            onChange={(e) => {
+              setAuthorName(e.target.value);
+              saveAuthor(e.target.value.trim());
+            }}
           />
         )}
         <textarea

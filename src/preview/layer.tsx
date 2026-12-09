@@ -22,7 +22,7 @@ import type { ComponentRef, DomSnapshot, ThreadInput } from '../shared/types';
 import { resolveAnchor } from './anchor';
 import { ComposerCard, FirstRunHint, HelpCard, ThreadCard } from './cards';
 import { currentContext } from './context';
-import { channel, dismissFirstRunHint, embeddedStoryId, emit, firstRunHintSeen, getAuthor, inertOutside, liftInert, reviewRoot, saveAuthor, uid } from './dom';
+import { channel, dismissFirstRunHint, embeddedStoryId, emit, firstRunHintSeen, getAuthor, inertOutside, liftInert, reviewRoot, uid } from './dom';
 import { correctSource, inspectComponent } from './fiber';
 import { useFrozenView } from './frozen';
 import { GreyedGate } from './hittest';
@@ -416,9 +416,8 @@ export function CommunicadoLayer({ storyId, title, name, hotkeys, frozenView = t
 
   /* ---- create ---- */
   const submitThread = useCallback(
-    async (body: string, authorName?: string) => {
+    async (body: string) => {
       if (!composer) return;
-      if (authorName) saveAuthor(authorName);
       const m = mountRef.current;
       const frozenPin = !!m && frozenRef.current?.kind === 'freeze';
       const el = composer.target.kind === 'pin' ? composer.element : null;

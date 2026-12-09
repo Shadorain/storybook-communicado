@@ -44,7 +44,8 @@ function writePref(key: string, value: string): void {
   }
 }
 
-const AUTHOR_KEY = 'communicado:author';
+/** Shared with the manager. */
+export const AUTHOR_KEY = 'communicado:author';
 const COMMENT_ORDER_KEY = 'communicado:commentOrder';
 const HINT_SEEN_KEY = 'communicado:firstRunHintSeen';
 
