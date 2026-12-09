@@ -15,6 +15,20 @@ import { elementSummary } from '../shared/describe';
 import { metaLine } from '../shared/metaline'; // DD-10 (S9): the ONE source — the local copy below is gone; same budgets
 import { repoRelPath } from './git';
 import { API_BASE } from '../shared/events';
+import { restoreSearch, unrestorable } from '../shared/restore';
+
+export interface DigestOptions {
+  origin?: string;
+  snapshotIds?: Set<string>;
+  fullText?: boolean;
+  /** Commit of the running checkout; threads left on another commit are flagged. */
+  currentCommit?: string | null;
+}
+
+/** True when the note was left on a different commit than the running one. */
+export function commitMismatch(t: Thread, currentCommit: string | null | undefined): boolean {
+  return Boolean(currentCommit && t.context?.commit && t.context.commit !== currentCommit);
+}
 
 function fmtDate(iso: string | undefined): string {
   if (!iso) return '';
@@ -53,7 +67,8 @@ function clip(body: string): string {
  * Full mode (`full: true`): VERBATIM comment bodies with newlines preserved —
  * a reviewer's long note must never arrive shortened in a hand-off export.
  */
-function threadBlock(t: Thread, snapshotUrl?: string, full?: boolean): string[] {
+function threadBlock(t: Thread, opts: DigestOptions, snapshotUrl?: string): string[] {
+  const full = opts.fullText;
   const first = t.comments[0];
   const headline = first ? (full ? firstLine(first.body) || '(no text)' : clip(first.body)) : '(no text)';
   // H-B-15 (P3): an unknown/legacy status used to render as RESOLVED and
@@ -74,15 +89,21 @@ function threadBlock(t: Thread, snapshotUrl?: string, full?: boolean): string[] 
   if (t.pinned === false) out.push('- scope: whole story');
   const env = t.context;
   if (env) {
+    const at = [env.branch, env.commit?.slice(0, 12)].filter(Boolean).join('@');
     const bits = [
-      env.branch && `branch ${env.branch}`,
-      env.commit && `commit ${env.commit.slice(0, 12)}`,
+      at && `at ${at}`,
       env.theme && `theme ${env.theme}`,
       env.viewport && `viewport ${env.viewport.width}x${env.viewport.height}`,
       env.args && Object.keys(env.args).length ? `args ${JSON.stringify(env.args)}` : '',
     ].filter(Boolean);
     if (bits.length) out.push(`- context: ${metaLine(bits.join(' · '), 400)}`);
   }
+  if (commitMismatch(t, opts.currentCommit)) {
+    out.push(`- commit mismatch: left on ${metaLine(t.context?.commit?.slice(0, 12) ?? '', 40)}, running ${metaLine(opts.currentCommit?.slice(0, 12) ?? '', 40)} — the code may have moved`);
+  }
+  out.push(`- restore: ${opts.origin ?? ''}/${restoreSearch(t, { threadId: t.id })}`);
+  const lost = unrestorable(t.context);
+  if (lost.length) out.push(`- not restorable from the URL: ${metaLine(lost.join(', '), 300)}`);
   const comp = t.component;
   if (comp) {
     if (comp.name) out.push(`- component: ${metaLine(comp.name + (comp.key ? ` (key="${comp.key}")` : ''))}`);
@@ -98,12 +119,13 @@ function threadBlock(t: Thread, snapshotUrl?: string, full?: boolean): string[] 
       out.push(`- props: ${metaLine(props.map(([k, v]) => `${k}=${v}`).join(' '))}`);
     }
   }
-  const ctx = t.target.context;
-  // v0.5.0: the shared one-line identity — SAME string the reviewer saw in
-  // the composer when pinning (id/classes/testid/nth/form metadata/own text).
-  out.push(`- element: ${metaLine(elementSummary(ctx), 400)}`);
-  if (t.target.selector.cssSelector) {
-    out.push(`- selector: ${metaLine(t.target.selector.cssSelector, 400)}`);
+  if (t.target) {
+    // v0.5.0: the shared one-line identity — SAME string the reviewer saw in
+    // the composer when pinning (id/classes/testid/nth/form metadata/own text).
+    out.push(`- element: ${metaLine(elementSummary(t.target.context), 400)}`);
+    if (t.target.selector?.cssSelector) {
+      out.push(`- selector: ${metaLine(t.target.selector.cssSelector, 400)}`);
+    }
   }
   if (snapshotUrl) {
     out.push(`- dom-snapshot: ${snapshotUrl} (story DOM at pin time; append ?format=html to render)`);
@@ -137,7 +159,7 @@ function threadBlock(t: Thread, snapshotUrl?: string, full?: boolean): string[] 
 
 export function renderDigest(
   stories: ExportedStory[],
-  opts?: { origin?: string; snapshotIds?: Set<string>; fullText?: boolean },
+  opts: DigestOptions = {},
 ): string {
   const out: string[] = [];
   // four-way counts (v0.6.3 → v0.6.11 S7-A adds rejected). Number(...)||0
@@ -189,11 +211,11 @@ export function renderDigest(
       opts?.snapshotIds?.has(t.id)
         ? `${opts?.origin ?? ''}${API_BASE}/threads/${encodeURIComponent(t.id)}/snapshot`
         : undefined;
-    for (const t of openThreads) out.push(...threadBlock(t, snapUrl(t), opts?.fullText));
+    for (const t of openThreads) out.push(...threadBlock(t, opts, snapUrl(t)));
     if (reviewThreads.length) {
       out.push(`**${reviewThreads.length} awaiting review (agent marked fixed):**`);
       out.push('');
-      for (const t of reviewThreads) out.push(...threadBlock(t, snapUrl(t), opts?.fullText));
+      for (const t of reviewThreads) out.push(...threadBlock(t, opts, snapUrl(t)));
     }
     // v0.6.11 (S7-A): the re-work queue — REJECTED fixes, listed with the
     // reviewer's verdict (the system notice comment + any why-reply ride the
@@ -201,12 +223,12 @@ export function renderDigest(
     if (reworkThreads.length) {
       out.push(`**${reworkThreads.length} rejected — re-work (the reviewer did not accept the fix):**`);
       out.push('');
-      for (const t of reworkThreads) out.push(...threadBlock(t, snapUrl(t), opts?.fullText));
+      for (const t of reworkThreads) out.push(...threadBlock(t, opts, snapUrl(t)));
     }
     if (done.length) {
       out.push(`<details><summary>${done.length} resolved</summary>`);
       out.push('');
-      for (const t of done) out.push(...threadBlock(t, snapUrl(t), opts?.fullText));
+      for (const t of done) out.push(...threadBlock(t, opts, snapUrl(t)));
       out.push(`</details>`);
       out.push('');
     }

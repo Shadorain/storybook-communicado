@@ -183,6 +183,103 @@ await check('removed routes are gone', async () => {
   assert.strictEqual((await call('POST', '/gh', { body: {} })).status, 404);
 });
 
+await check('whole-story notes need no target', async () => {
+  const body = input('whole1', { pinned: false });
+  delete body.target;
+  const r = await call('POST', '/threads', { body });
+  assert.strictEqual(r.status, 201, r.text);
+  assert.strictEqual(r.json.pinned, false);
+  assert.strictEqual(r.json.target, undefined);
+  const pinnedNoTarget = input('whole2');
+  delete pinnedNoTarget.target;
+  assert.strictEqual((await call('POST', '/threads', { body: pinnedNoTarget })).status, 400);
+  const md = await call('GET', '/export?storyId=demo--story');
+  assert.match(md.text, /scope: whole story/);
+});
+
+await check('export carries restore links and flags commit mismatch', async () => {
+  const body = input('ctx1', { context: { theme: 'dark', args: { label: 'Hi', obj: { a: 1 } } } });
+  assert.strictEqual((await call('POST', '/threads', { body })).status, 201);
+  const json = (await call('GET', '/export?format=json', { headers: { 'x-forwarded-proto': 'https', 'x-forwarded-host': 'sb.example.test' } })).json;
+  assert.strictEqual(json.commit, HEAD);
+  const t = json.stories.flatMap((s) => s.threads).find((x) => x.id === 'ctx1');
+  assert.strictEqual(t.restoreUrl, 'https://sb.example.test/?path=/story/demo--story&globals=theme:dark&args=label:Hi&communicado=ctx1');
+  assert.strictEqual(t.commitMismatch, false);
+  execFileSync('git', ['-C', configDir, '-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-q', '--allow-empty', '-m', 'next']);
+  require('../dist/server.cjs').setGitRoot(configDir); // drop the 30 s git cache
+  const again = (await call('GET', '/export?format=json')).json.stories.flatMap((s) => s.threads).find((x) => x.id === 'ctx1');
+  assert.strictEqual(again.commitMismatch, true);
+  const md = await call('GET', '/export?storyId=demo--story');
+  assert.match(md.text, /restore: http:\/\/127\.0\.0\.1:\d+\/\?path=\/story\/demo--story&globals=theme:dark&args=label:Hi&communicado=ctx1/);
+  assert.match(md.text, /not restorable from the URL: args\.obj/);
+  assert.match(md.text, /commit mismatch: left on [0-9a-f]{12}, running [0-9a-f]{12}/);
+  assert.match(md.text, /context: at feature\/x@[0-9a-f]{12} · theme dark/);
+});
+
+await check('inbox is escaped HTML under a strict CSP', async () => {
+  const body = input('xss1', { comments: [{ author: '<b>eve</b>', body: '<script>alert(1)</script>' }], story: { title: '<i>T</i>', name: 'S' } });
+  assert.strictEqual((await call('POST', '/threads', { body })).status, 201);
+  const res = await fetch(`http://${HOST}/communicado/`);
+  const html = await res.text();
+  assert.strictEqual(res.status, 200);
+  const csp = res.headers.get('content-security-policy');
+  assert.match(csp, /^default-src 'none'; style-src 'sha256-[A-Za-z0-9+/=]+'/);
+  assert.doesNotMatch(csp, /unsafe-inline|script-src/);
+  assert.ok(!html.includes('<script'), 'no script tag');
+  assert.ok(html.includes('&#60;script&#62;alert(1)&#60;/script&#62;'));
+  assert.ok(html.includes('&#60;b&#62;eve&#60;/b&#62;'));
+  assert.ok(html.includes('href="/?path=/story/demo--story&#38;communicado=xss1"'));
+  assert.match(html, /Whole story/);
+  const proxied = await fetch(`http://${HOST}/communicado/`, { headers: { 'x-forwarded-for': '1.2.3.4' } });
+  assert.strictEqual(proxied.status, 403, 'proxied reads without browser markers are refused');
+  // raw http: fetch() overwrites Sec-Fetch-Mode
+  const navStatus = await new Promise((resolve, reject) => {
+    http.get({ host: '127.0.0.1', port, path: '/communicado/', headers: { 'x-forwarded-for': '1.2.3.4', 'sec-fetch-site': 'none', 'sec-fetch-mode': 'navigate' } }, (res) => {
+      res.resume();
+      resolve(res.statusCode);
+    }).on('error', reject);
+  });
+  assert.strictEqual(navStatus, 200, 'a typed-in navigation through the proxy reads the inbox');
+});
+
+await check('concurrent writes from two clients lose nothing', async () => {
+  assert.strictEqual((await call('POST', '/threads', { body: input('race1') })).status, 201);
+  const N = 40;
+  const reqs = [];
+  for (let i = 0; i < N; i++) {
+    reqs.push(call('POST', '/threads/race1/comments', { body: { author: 'agent', body: `agent reply ${i}` } }));
+    reqs.push(call('POST', '/threads/race1/comments', { body: { author: 'ana', body: `ana reply ${i}` }, headers: browser() }));
+    reqs.push(call('POST', '/threads', { body: input(`race-new-${i}`) }));
+  }
+  // a stale full-document PATCH from the browser (comments from before the burst) must not drop replies
+  const stale = (await call('GET', '/threads/race1')).json;
+  reqs.push(call('PATCH', '/threads/race1', { body: { ...stale, status: 'fixed' }, headers: browser() }));
+  const results = await Promise.all(reqs);
+  for (const r of results) assert.ok(r.status === 200 || r.status === 201, `${r.status} ${r.text}`);
+  const t = (await call('GET', '/threads/race1')).json;
+  const bodies = new Set(t.comments.map((c) => c.body));
+  for (let i = 0; i < N; i++) {
+    assert.ok(bodies.has(`agent reply ${i}`), `agent reply ${i} lost`);
+    assert.ok(bodies.has(`ana reply ${i}`), `ana reply ${i} lost`);
+  }
+  assert.strictEqual(t.status, 'fixed');
+  const { threads } = (await call('GET', '/threads?storyId=demo--story')).json;
+  const numbers = threads.map((x) => x.number);
+  assert.strictEqual(new Set(numbers).size, numbers.length, 'thread numbers stay unique');
+  for (let i = 0; i < N; i++) assert.ok(threads.some((x) => x.id === `race-new-${i}`), `race-new-${i} lost`);
+  // interleaved status flips: the last write wins and every reply survives
+  const flips = await Promise.all([
+    call('PATCH', '/threads/race1', { body: { status: 'open' } }),
+    call('POST', '/threads/race1/comments', { body: { author: 'agent', body: 'during flip' } }),
+    call('PATCH', '/threads/race1', { body: { status: 'fixed' } }),
+  ]);
+  for (const r of flips) assert.ok(r.status < 300, r.text);
+  const after = (await call('GET', '/threads/race1')).json;
+  assert.ok(after.status === 'open' || after.status === 'fixed');
+  assert.ok(after.comments.some((c) => c.body === 'during flip'));
+  assert.strictEqual(after.comments.length, 2 * N + 2);
+});
+
 server.close();
 fs.rmSync(configDir, { recursive: true, force: true });
 console.log(`\n${passed} passed, ${failed} failed`);

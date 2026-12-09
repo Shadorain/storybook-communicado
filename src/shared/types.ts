@@ -222,7 +222,8 @@ export interface Thread {
   author: string;
   story: StoryRef;
   component?: ComponentRef | null;
-  target: ThreadTarget;
+  /** Absent on whole-story notes (pinned:false). */
+  target?: ThreadTarget;
   comments: Comment[];
   /** false = a whole-story note (the target is the story root). */
   pinned: boolean;
@@ -257,7 +258,7 @@ export interface ThreadInput {
   storyId: string;
   story?: Partial<StoryRef>;
   component?: ComponentRef | null;
-  target: ThreadTarget;
+  target?: ThreadTarget;
   comments: Comment[];
   /** Default true. */
   pinned?: boolean;
@@ -271,11 +272,20 @@ export interface ThreadInput {
 export interface ExportBundle {
   generatedAt: string;
   exportUrl: string;
+  /** Commit of the running checkout (threads with another commit carry commitMismatch). */
+  commit?: string | null;
   stories: ExportedStory[];
 }
 
 export interface ExportedStory {
   story: StoryRef;
   counts: { open: number; fixed: number; rejected: number; resolved: number };
-  threads: Thread[];
+  threads: ExportedThread[];
+}
+
+export interface ExportedThread extends Thread {
+  /** Storybook URL reopening the story in the note's captured state, panel on this thread. */
+  restoreUrl: string;
+  /** The note was left on a different commit than the running checkout. */
+  commitMismatch: boolean;
 }

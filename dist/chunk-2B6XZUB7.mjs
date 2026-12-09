@@ -9,6 +9,7 @@ var LAYER_STATE = "communicado/layer-state";
 var UI_COMMAND = "communicado/ui-command";
 var TOGGLE_THREADS_PANEL = "communicado/toggle-threads-panel";
 var UI_STATE = "communicado/ui-state";
+var CONTEXT_STATE = "communicado/context-state";
 var API_BASE = "/communicado/api";
 
 // src/shared/mode.ts
@@ -37,6 +38,7 @@ export {
   UI_COMMAND,
   TOGGLE_THREADS_PANEL,
   UI_STATE,
+  CONTEXT_STATE,
   API_BASE,
   probeMode,
   MAX_BODY_CHARS

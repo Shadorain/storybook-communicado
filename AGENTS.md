@@ -13,11 +13,29 @@ and mark notes ready to check. People decide whether a note is resolved.
   reopening and deleting are reserved for people; the server answers 403 if you try.
 - Reply with evidence: what changed and where (commit, file:line).
 
+## CLI
+
+The `communicado` bin wraps the API (base URL from `--url`, `--port`,
+`COMMUNICADO_URL`, else `http://127.0.0.1:6006`; `COMMUNICADO_API_KEY` is
+sent when set):
+
+```sh
+communicado list                       # open notes, one block each; !commit marks a mismatch
+communicado show <id|#n> [--story <id>]
+communicado reply <id|#n> "what changed, where"   # or - to read stdin
+communicado fixed <id|#n> "Fixed in a1b2c3: …"    # reply + mark fixed
+```
+
+Replies are authored `agent` unless you pass `--author`. There is no reopen
+command; `resolve` and `reject` exit 4 with a 403 because people resolve, agents don't.
+
 ## Endpoint
 
 `http://127.0.0.1:<storybook-port>/communicado/api`. Call it from the same
 machine, with no proxy in between, or send `Authorization: Bearer $COMMUNICADO_API_KEY`.
 Send writes as `Content-Type: application/json`. `GET /schema` lists every route.
+Each exported thread has a `restoreUrl` that opens the story in the state the
+note was left in, and a `commitMismatch` flag.
 
 ## Loop
 

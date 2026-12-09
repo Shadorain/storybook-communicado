@@ -10,7 +10,7 @@ import {
   UI_COMMAND,
   UI_STATE,
   probeMode
-} from "./chunk-QOSUZIFN.mjs";
+} from "./chunk-2B6XZUB7.mjs";
 import {
   DEFAULT_HOTKEYS,
   hotkeyLabel,

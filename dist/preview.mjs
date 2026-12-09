@@ -4,6 +4,7 @@ import {
 } from "./chunk-ZOZ62SG3.mjs";
 import {
   API_BASE,
+  CONTEXT_STATE,
   FOCUS_THREAD,
   LAYER_STATE,
   MAX_BODY_CHARS,
@@ -16,7 +17,7 @@ import {
   UI_COMMAND,
   UI_STATE,
   probeMode
-} from "./chunk-QOSUZIFN.mjs";
+} from "./chunk-2B6XZUB7.mjs";
 import {
   DEFAULT_HOTKEYS,
   altMatches,
@@ -49,7 +50,7 @@ import React2 from "react";
 
 // src/preview/layer.tsx
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { addons } from "storybook/preview-api";
+import { addons as addons2 } from "storybook/preview-api";
 
 // src/preview/fiber.ts
 var COMPONENT_TAGS = /* @__PURE__ */ new Set([0, 1, 11, 14, 15, 16, 22]);
@@ -378,6 +379,11 @@ async function buildStoryRef(storyId, context = {}) {
 // src/preview/api.ts
 var FETCH_TIMEOUT_MS = 1e4;
 var fetchTimeout = () => ({ signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
+function isNetworkError(e) {
+  if (e instanceof TypeError) return true;
+  if (e instanceof DOMException && (e.name === "AbortError" || e.name === "TimeoutError")) return true;
+  return e instanceof Error && /\b50[234]\b/.test(e.message);
+}
 async function json(res) {
   const text = await res.text();
   let body = null;
@@ -462,6 +468,196 @@ async function postSnapshot(threadId, snapshot) {
 }
 async function getSnapshot(threadId) {
   return await json(await fetch(`${API_BASE}/threads/${encodeURIComponent(threadId)}/snapshot`, { cache: "no-store", ...fetchTimeout() }));
+}
+
+// src/preview/context.ts
+import { addons } from "storybook/preview-api";
+import { GLOBALS_UPDATED, STORY_ARGS_UPDATED, STORY_RENDERED } from "storybook/internal/core-events";
+
+// src/shared/context.ts
+var INTERNAL_GLOBALS = /* @__PURE__ */ new Set(["measureEnabled", "outline", "backgrounds", "grid", "locale", "vision"]);
+function isEmptyViewport(v) {
+  if (v == null || v === "") return true;
+  if (typeof v === "object" && !Array.isArray(v)) {
+    if (Object.keys(v).length === 0) return true;
+    return "value" in v && (v.value === void 0 || v.value === "");
+  }
+  return false;
+}
+function filterGlobals(globals) {
+  const out = {};
+  if (!globals) return out;
+  for (const [k, v] of Object.entries(globals)) {
+    if (INTERNAL_GLOBALS.has(k) || v === void 0 || v === "") continue;
+    if (k === "viewport" && isEmptyViewport(v)) continue;
+    out[k] = v;
+  }
+  return out;
+}
+function sameValue(a, b) {
+  if (Object.is(a, b)) return true;
+  if (typeof a === "function" || typeof b === "function") return false;
+  if (a && b && typeof a === "object" && typeof b === "object") {
+    try {
+      return JSON.stringify(a) === JSON.stringify(b);
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+function diffArgs(initial, current) {
+  const out = {};
+  const a = initial ?? {};
+  const b = current ?? {};
+  for (const k of /* @__PURE__ */ new Set([...Object.keys(a), ...Object.keys(b)])) {
+    const next = b[k];
+    if (typeof next === "function" || typeof a[k] === "function") continue;
+    if (!sameValue(a[k], next)) out[k] = next;
+  }
+  return out;
+}
+function buildContext(input) {
+  const globals = filterGlobals(input.globals);
+  const args = diffArgs(input.initialArgs, input.args);
+  const ctx = {};
+  if (typeof globals.theme === "string") ctx.theme = globals.theme;
+  if (Object.keys(globals).length) ctx.globals = globals;
+  if (input.viewport) ctx.viewport = { width: Math.round(input.viewport.width), height: Math.round(input.viewport.height) };
+  if (Object.keys(args).length) ctx.args = args;
+  return ctx;
+}
+
+// src/preview/context.ts
+var live = { storyId: "" };
+var wired = false;
+var lastSent = "";
+function currentContext() {
+  return buildContext({
+    globals: live.globals,
+    args: live.args,
+    initialArgs: live.initialArgs,
+    viewport: { width: window.innerWidth, height: window.innerHeight }
+  });
+}
+function publish() {
+  if (!live.storyId) return;
+  const state = { storyId: live.storyId, context: currentContext() };
+  const key = JSON.stringify(state);
+  if (key === lastSent) return;
+  lastSent = key;
+  try {
+    addons.getChannel().emit(CONTEXT_STATE, state);
+  } catch {
+  }
+}
+function wire() {
+  if (wired) return;
+  wired = true;
+  const ch = addons.getChannel();
+  ch.on(GLOBALS_UPDATED, (p) => {
+    if (p?.globals) live.globals = p.globals;
+    publish();
+  });
+  ch.on(STORY_ARGS_UPDATED, (p) => {
+    if (p?.storyId === live.storyId && p.args) live.args = p.args;
+    publish();
+  });
+  ch.on(STORY_RENDERED, publish);
+  window.addEventListener("resize", publish);
+}
+function trackStoryContext(ctx) {
+  wire();
+  live.storyId = ctx.id ?? live.storyId;
+  live.globals = ctx.globals;
+  live.args = ctx.args;
+  live.initialArgs = ctx.initialArgs;
+  queueMicrotask(publish);
+}
+
+// src/shared/outbox.ts
+var OUTBOX_KEY = "communicado:outbox";
+var TEMP_PREFIX = "tmp-";
+var isTempId = (id) => id.startsWith(TEMP_PREFIX);
+function enqueue(queue, op) {
+  return [...queue, op];
+}
+function applyOutbox(threads, queue, storyId) {
+  const byId = new Map(threads.map((t) => [t.id, t]));
+  const created = [];
+  const unsent = /* @__PURE__ */ new Set();
+  for (const op of queue) {
+    if (op.kind === "create") {
+      if (storyId && op.input.storyId !== storyId) continue;
+      const t2 = {
+        id: op.threadId,
+        number: 0,
+        storyId: op.input.storyId,
+        status: "open",
+        createdAt: op.at,
+        updatedAt: op.at,
+        author: op.input.comments[0]?.author ?? "",
+        story: { ...op.input.story, storyId: op.input.storyId },
+        component: op.input.component ?? null,
+        target: op.input.target,
+        comments: op.input.comments,
+        pinned: op.input.pinned !== false,
+        context: op.input.context
+      };
+      byId.set(t2.id, t2);
+      created.push(t2);
+      unsent.add(t2.id);
+      continue;
+    }
+    const t = byId.get(op.threadId);
+    if (!t) continue;
+    unsent.add(t.id);
+    byId.set(
+      t.id,
+      op.kind === "comment" ? { ...t, updatedAt: op.at, comments: [...t.comments, { id: op.id, author: op.author, body: op.body, createdAt: op.at }] } : { ...t, updatedAt: op.at, status: op.status }
+    );
+  }
+  const createdIds = new Set(created.map((t) => t.id));
+  return {
+    threads: [...created.map((t) => byId.get(t.id)), ...threads.map((t) => byId.get(t.id)).filter((t) => !createdIds.has(t.id))],
+    unsent
+  };
+}
+function loadOutbox() {
+  try {
+    const raw = localStorage.getItem(OUTBOX_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+function saveOutbox(queue) {
+  try {
+    if (queue.length) localStorage.setItem(OUTBOX_KEY, JSON.stringify(queue));
+    else localStorage.removeItem(OUTBOX_KEY);
+  } catch {
+  }
+  listeners.forEach((fn) => fn());
+}
+var listeners = /* @__PURE__ */ new Set();
+function onOutboxChange(fn) {
+  listeners.add(fn);
+  const onStorage = (e) => {
+    if (e.key === OUTBOX_KEY) fn();
+  };
+  window.addEventListener("storage", onStorage);
+  return () => {
+    listeners.delete(fn);
+    window.removeEventListener("storage", onStorage);
+  };
+}
+var rid = (p) => `${p}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+var tempThreadId = () => rid(TEMP_PREFIX);
+function queueOp(op) {
+  const full = { ...op, id: rid("op-"), at: (/* @__PURE__ */ new Date()).toISOString() };
+  saveOutbox(enqueue(loadOutbox(), full));
+  return full;
 }
 
 // src/preview/styles.ts
@@ -825,17 +1021,27 @@ async function correctComponent(raw) {
   return source === raw.source ? raw : { ...raw, source };
 }
 function sbChannel() {
-  return addons.getChannel();
+  return addons2.getChannel();
 }
 var AUTHOR_KEY = "communicado:author";
 var COMMENT_ORDER_KEY = "communicado:commentOrder";
-function getAuthor() {
+function storedAuthor() {
   try {
-    return localStorage.getItem(AUTHOR_KEY) || "reviewer";
+    return localStorage.getItem(AUTHOR_KEY)?.trim() ?? "";
   } catch {
-    return "reviewer";
+    return "";
   }
 }
+function getAuthor() {
+  return storedAuthor() || "reviewer";
+}
+function saveAuthor(name) {
+  try {
+    localStorage.setItem(AUTHOR_KEY, name);
+  } catch {
+  }
+}
+var hasPin = (t) => t.pinned !== false && !!t.target;
 function uid(prefix) {
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
 }
@@ -848,7 +1054,10 @@ function clamp(v, min, max) {
 function CommunicadoLayer({ storyId, title, name, hotkeys, frozenView = true }) {
   const [apiOk, setApiOk] = useState(null);
   const [modeResolved, setModeResolved] = useState(false);
-  const [threads, setThreads] = useState([]);
+  const [serverThreads, setThreads] = useState([]);
+  const [outbox, setOutbox] = useState(loadOutbox);
+  const allThreads = useMemo(() => applyOutbox(serverThreads, outbox, storyId).threads, [serverThreads, outbox, storyId]);
+  const threads = useMemo(() => allThreads.filter(hasPin), [allThreads]);
   const [anchors, setAnchors] = useState(/* @__PURE__ */ new Map());
   const [visible, setVisible] = useState(true);
   const [mode, setMode] = useState("idle");
@@ -1056,8 +1265,13 @@ function CommunicadoLayer({ storyId, title, name, hotkeys, frozenView = true }) 
       if (!payload?.storyId || payload.storyId === storyIdRef.current) void refresh();
     };
     ch.on(THREADS_CHANGED, onChange);
+    const offOutbox = onOutboxChange(() => {
+      setOutbox(loadOutbox());
+      void refresh();
+    });
     return () => {
       ch.removeListener(THREADS_CHANGED, onChange);
+      offOutbox();
     };
   }, [refresh]);
   useEffect(() => {
@@ -1069,6 +1283,7 @@ function CommunicadoLayer({ storyId, title, name, hotkeys, frozenView = true }) 
           if (!alive) return;
           if (m === "dev") {
             setApiOk(true);
+            void refresh();
             setModeResolved(true);
           } else if (attempt < 4) {
             attempt++;
@@ -1076,6 +1291,8 @@ function CommunicadoLayer({ storyId, title, name, hotkeys, frozenView = true }) 
           } else {
             setApiOk(false);
             setModeResolved(true);
+            attempt = 0;
+            window.setTimeout(tryProbe, 5e3);
           }
         },
         () => {
@@ -1086,6 +1303,8 @@ function CommunicadoLayer({ storyId, title, name, hotkeys, frozenView = true }) 
           } else {
             setApiOk(false);
             setModeResolved(true);
+            attempt = 0;
+            window.setTimeout(tryProbe, 5e3);
           }
         }
       );
@@ -1161,11 +1380,15 @@ function CommunicadoLayer({ storyId, title, name, hotkeys, frozenView = true }) 
   useEffect(() => {
     emitLayerState(visible);
   }, [visible, emitLayerState]);
-  const openCountMemo = threads.filter((t) => t.status !== "fixed" && t.status !== "rejected" && t.status !== "resolved").length;
-  const fixedCountMemo = threads.filter((t) => t.status === "fixed").length;
-  const rejectedCountMemo = threads.filter((t) => t.status === "rejected").length;
+  const openCountMemo = allThreads.filter((t) => t.status !== "fixed" && t.status !== "rejected" && t.status !== "resolved").length;
+  const fixedCountMemo = allThreads.filter((t) => t.status === "fixed").length;
+  const rejectedCountMemo = allThreads.filter((t) => t.status === "rejected").length;
   const anchorsResolved = anchors.size > 0 || threads.length === 0;
-  const unanchoredCountMemo = anchorsResolved ? threads.filter((t) => (anchors.get(t.id)?.status ?? "unanchored") === "unanchored").length : 0;
+  const unanchoredIds = useMemo(
+    () => anchorsResolved ? threads.filter((t) => t.target?.kind !== "region" && (anchors.get(t.id)?.status ?? "unanchored") === "unanchored").map((t) => t.id) : [],
+    [anchorsResolved, threads, anchors]
+  );
+  const unanchoredCountMemo = unanchoredIds.length;
   useEffect(() => {
     const state = {
       apiOk,
@@ -1175,7 +1398,8 @@ function CommunicadoLayer({ storyId, title, name, hotkeys, frozenView = true }) 
       fixed: fixedCountMemo,
       rejected: rejectedCountMemo,
       unanchored: unanchoredCountMemo,
-      total: threads.length,
+      unanchoredIds,
+      total: allThreads.length,
       frozen: !!frozen,
       // v0.6.10 (S6-D3d/D7): the ACTIVE hotkey map rides UI_STATE so the
       // manager-side bridge + tool titles render the real config (null while
@@ -1188,7 +1412,7 @@ function CommunicadoLayer({ storyId, title, name, hotkeys, frozenView = true }) 
       sbChannel().emit(UI_STATE, state);
     } catch {
     }
-  }, [apiOk, visible, mode, openCountMemo, fixedCountMemo, rejectedCountMemo, unanchoredCountMemo, threads.length, frozen, hk, hotkeys, frozenView, anchors]);
+  }, [apiOk, visible, mode, openCountMemo, fixedCountMemo, rejectedCountMemo, unanchoredIds, allThreads.length, frozen, hk, hotkeys, frozenView, anchors]);
   const focusThread = useCallback(
     (threadId) => {
       setActiveThread(threadId);
@@ -1583,13 +1807,16 @@ function CommunicadoLayer({ storyId, title, name, hotkeys, frozenView = true }) 
     return () => document.removeEventListener("keydown", onKey);
   }, [mode, composer, activeThread, helpOpen, frozen, enterMode, exitMode, exitFrozenView, toggleFreeze, hkPin, hkRegion, hkLayer, hkDrawer, hkHelp, hkFreeze, hotkeys, apiOk, showHint]);
   const submitThread = useCallback(
-    async (body) => {
+    async (body, authorName) => {
       if (!composer) return;
+      if (authorName?.trim()) saveAuthor(authorName.trim());
       setBusy(true);
+      let input = null;
+      let snap = null;
       try {
         const fm = frozenMountRef.current;
         const frozenPin = !!fm && frozenRef.current?.kind === "freeze";
-        const snap = frozenPin && fm ? captureFrozenSnapshot(fm, composer.target.kind === "pin" ? composer.element ?? null : null) : captureSnapshot(
+        snap = frozenPin && fm ? captureFrozenSnapshot(fm, composer.target.kind === "pin" ? composer.element ?? null : null) : captureSnapshot(
           storyRoot(),
           composer.target.kind === "pin" ? composer.element ?? null : null
         );
@@ -1600,37 +1827,55 @@ function CommunicadoLayer({ storyId, title, name, hotkeys, frozenView = true }) 
         if (!draftIdRef.current || draftIdRef.current.composer !== composer) {
           draftIdRef.current = { composer, id: uid("th") };
         }
-        const created = await dataRef.current.create({
+        input = {
           id: draftIdRef.current.id,
           storyId,
           story,
           component,
           target: composer.target,
           comments: [comment],
+          pinned: true,
+          context: currentContext(),
           ...frozenPin ? { transient: true } : {}
-        });
+        };
+        const created = await dataRef.current.create(input);
         setComposer(null);
         setThreads((prev) => [created, ...prev.filter((t) => t.id !== created.id)]);
         if (snap) void dataRef.current.snapshot(created.id, snap).catch(() => void 0);
         void refresh();
       } catch (e) {
+        if (input && isNetworkError(e)) {
+          queueOp({ kind: "create", threadId: tempThreadId(), input });
+          setComposer(null);
+          showHint("Offline \u2014 note saved as Unsent; it sends when the server is back");
+          return;
+        }
         setError(e instanceof Error ? e.message : String(e));
       } finally {
         setBusy(false);
       }
     },
-    [composer, storyId, title, name, refresh]
+    [composer, storyId, title, name, refresh, showHint]
   );
   const reply = useCallback(
     async (thread, body) => {
       if (!body.trim()) return false;
       setBusy(true);
+      const author = getAuthor();
       try {
-        const updated = await dataRef.current.comment(thread.id, body, getAuthor());
+        if (isTempId(thread.id)) {
+          queueOp({ kind: "comment", threadId: thread.id, body, author });
+          return true;
+        }
+        const updated = await dataRef.current.comment(thread.id, body, author);
         setThreads((prev) => prev.map((t) => t.id === updated.id ? updated : t));
         void refresh();
         return true;
       } catch (e) {
+        if (isNetworkError(e)) {
+          queueOp({ kind: "comment", threadId: thread.id, body, author });
+          return true;
+        }
         setError(e instanceof Error ? e.message : String(e));
         return false;
       } finally {
@@ -1642,16 +1887,25 @@ function CommunicadoLayer({ storyId, title, name, hotkeys, frozenView = true }) 
   const setStatus = useCallback(
     async (thread, status) => {
       setBusy(true);
+      const author = getAuthor();
       try {
+        if (isTempId(thread.id)) {
+          queueOp({ kind: "status", threadId: thread.id, status, author });
+          return;
+        }
         const next = {
           ...thread,
           status,
           resolvedAt: status === "resolved" ? thread.resolvedAt ?? (/* @__PURE__ */ new Date()).toISOString() : void 0
         };
-        const updated = await dataRef.current.patch(next, getAuthor());
+        const updated = await dataRef.current.patch(next, author);
         setThreads((prev) => prev.map((t) => t.id === updated.id ? updated : t));
         void refresh();
       } catch (e) {
+        if (isNetworkError(e)) {
+          queueOp({ kind: "status", threadId: thread.id, status, author });
+          return;
+        }
         setError(e instanceof Error ? e.message : String(e));
       } finally {
         setBusy(false);
@@ -1816,10 +2070,24 @@ function prettyName(name) {
 }
 function ComposerCard(props) {
   const [body, setBody] = React.useState("");
+  const [askName] = React.useState(() => !storedAuthor());
+  const [authorName, setAuthorName] = React.useState("");
+  const canSubmit = !!body.trim() && body.length <= MAX_BODY_CHARS && !props.busy && (!askName || !!authorName.trim());
+  const submit = () => props.onSubmit(body, askName ? authorName.trim() : void 0);
   const [discardArmed, setDiscardArmed] = React.useState(false);
   const { ref, style } = useClampedPosition(props.x, props.y);
   const summary = elementSummary(props.context);
-  return /* @__PURE__ */ React.createElement("div", { ref, className: "communicado-card communicado-composer", style }, /* @__PURE__ */ React.createElement("div", { className: "communicado-card-header" }, /* @__PURE__ */ React.createElement("span", { className: "communicado-grow" }, "New comment"), /* @__PURE__ */ React.createElement("span", { className: "communicado-chip is-meta" }, "<", props.context.tag, ">")), /* @__PURE__ */ React.createElement("div", { className: "communicado-meta-rows" }, /* @__PURE__ */ React.createElement("div", { className: "communicado-element-summary", title: props.context.outerHTML }, /* @__PURE__ */ React.createElement("b", null, "element:"), " ", summary), props.component && prettyName(props.component.name) && /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("b", null, "component:"), " ", prettyName(props.component.name), props.component.key != null && /* @__PURE__ */ React.createElement("span", { className: "communicado-chip is-meta" }, 'key="', props.component.key, '"')), props.component?.source && /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("b", null, "jsx:"), " ", props.component.source.file, props.component.source.line ? `:${props.component.source.line}` : ""), props.frozenView && !props.component && /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("b", null, "view:"), " \u2744 frozen capture (static \u2014 no live component data)")), props.error && /* @__PURE__ */ React.createElement("div", { className: "communicado-status-banner is-error" }, props.error), discardArmed && body.trim() && /* @__PURE__ */ React.createElement("div", { className: "communicado-status-banner is-info", role: "status" }, "Press Esc again to discard this comment."), /* @__PURE__ */ React.createElement("div", { style: { padding: "10px 12px" } }, /* @__PURE__ */ React.createElement(
+  return /* @__PURE__ */ React.createElement("div", { ref, className: "communicado-card communicado-composer", style }, /* @__PURE__ */ React.createElement("div", { className: "communicado-card-header" }, /* @__PURE__ */ React.createElement("span", { className: "communicado-grow" }, "New comment"), /* @__PURE__ */ React.createElement("span", { className: "communicado-chip is-meta" }, "<", props.context.tag, ">")), /* @__PURE__ */ React.createElement("div", { className: "communicado-meta-rows" }, /* @__PURE__ */ React.createElement("div", { className: "communicado-element-summary", title: props.context.outerHTML }, /* @__PURE__ */ React.createElement("b", null, "element:"), " ", summary), props.component && prettyName(props.component.name) && /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("b", null, "component:"), " ", prettyName(props.component.name), props.component.key != null && /* @__PURE__ */ React.createElement("span", { className: "communicado-chip is-meta" }, 'key="', props.component.key, '"')), props.component?.source && /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("b", null, "jsx:"), " ", props.component.source.file, props.component.source.line ? `:${props.component.source.line}` : ""), props.frozenView && !props.component && /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("b", null, "view:"), " \u2744 frozen capture (static \u2014 no live component data)")), props.error && /* @__PURE__ */ React.createElement("div", { className: "communicado-status-banner is-error" }, props.error), discardArmed && body.trim() && /* @__PURE__ */ React.createElement("div", { className: "communicado-status-banner is-info", role: "status" }, "Press Esc again to discard this comment."), /* @__PURE__ */ React.createElement("div", { style: { padding: "10px 12px" } }, askName && /* @__PURE__ */ React.createElement(
+    "input",
+    {
+      className: "communicado-input",
+      style: { width: "100%", marginBottom: 6 },
+      placeholder: "Your name (asked once, remembered here)",
+      value: authorName,
+      maxLength: 80,
+      onChange: (e) => setAuthorName(e.target.value)
+    }
+  ), /* @__PURE__ */ React.createElement(
     "textarea",
     {
       className: "communicado-textarea",
@@ -1833,9 +2101,9 @@ function ComposerCard(props) {
         props.onDraftChange?.(e.target.value);
       },
       onKeyDown: (e) => {
-        if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && body.trim() && body.length <= MAX_BODY_CHARS && !props.busy) {
+        if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && canSubmit) {
           e.preventDefault();
-          props.onSubmit(body);
+          submit();
         }
         if (e.key === "Escape") {
           e.stopPropagation();
@@ -1847,7 +2115,7 @@ function ComposerCard(props) {
         }
       }
     }
-  ), body.length > MAX_BODY_CHARS - 2e3 && /* @__PURE__ */ React.createElement("div", { className: "communicado-status-banner is-info", style: { marginTop: 4 } }, MAX_BODY_CHARS - body.length, " characters left")), /* @__PURE__ */ React.createElement("div", { className: "communicado-reply-row" }, /* @__PURE__ */ React.createElement("span", { style: { flex: 1 } }), /* @__PURE__ */ React.createElement("button", { className: "communicado-btn", onClick: props.onCancel }, "Cancel"), /* @__PURE__ */ React.createElement("button", { className: "communicado-btn is-primary", disabled: !body.trim() || body.length > MAX_BODY_CHARS || props.busy, onClick: () => props.onSubmit(body) }, "Pin it")));
+  ), body.length > MAX_BODY_CHARS - 2e3 && /* @__PURE__ */ React.createElement("div", { className: "communicado-status-banner is-info", style: { marginTop: 4 } }, MAX_BODY_CHARS - body.length, " characters left")), /* @__PURE__ */ React.createElement("div", { className: "communicado-reply-row" }, /* @__PURE__ */ React.createElement("span", { style: { flex: 1 } }), /* @__PURE__ */ React.createElement("button", { className: "communicado-btn", onClick: props.onCancel }, "Cancel"), /* @__PURE__ */ React.createElement("button", { className: "communicado-btn is-primary", disabled: !canSubmit, onClick: submit }, "Pin it")));
 }
 function ThreadCard(props) {
   const [replyBody, setReplyBody] = React.useState("");
@@ -1878,7 +2146,7 @@ function ThreadCard(props) {
     prevCountRef.current = t.comments.length;
     if (grew && newestFirst && ref.current) ref.current.scrollTop = 0;
   }, [t.comments.length, newestFirst, ref]);
-  return /* @__PURE__ */ React.createElement("div", { ref, className: "communicado-card", style }, /* @__PURE__ */ React.createElement("div", { className: "communicado-card-header" }, /* @__PURE__ */ React.createElement("span", { className: "communicado-grow" }, "#", t.number, " ", t.status === "open" ? "" : t.status === "fixed" ? "(fixed \u2014 awaiting your review)" : t.status === "rejected" ? "(rejected \u2014 re-work expected)" : "(resolved)"), comp?.name && prettyName(comp.name) && /* @__PURE__ */ React.createElement("span", { className: "communicado-chip is-component" }, prettyName(comp.name)), t.transient && /* @__PURE__ */ React.createElement(
+  return /* @__PURE__ */ React.createElement("div", { ref, className: "communicado-card", style }, /* @__PURE__ */ React.createElement("div", { className: "communicado-card-header" }, /* @__PURE__ */ React.createElement("span", { className: "communicado-grow" }, "#", t.number, " ", t.status === "open" ? "" : t.status === "fixed" ? "(ready to check)" : t.status === "rejected" ? "(rejected)" : "(resolved)"), comp?.name && prettyName(comp.name) && /* @__PURE__ */ React.createElement("span", { className: "communicado-chip is-component" }, prettyName(comp.name)), t.transient && /* @__PURE__ */ React.createElement(
     "span",
     {
       className: "communicado-chip is-meta",
@@ -1909,7 +2177,7 @@ function ThreadCard(props) {
         }
       }
     }
-  ), t.status === "open" && /* @__PURE__ */ React.createElement("button", { className: "communicado-btn is-ok", disabled: props.busy, onClick: () => props.onSetStatus(t, "resolved"), title: "Resolve (reviewer-confirmed)" }, "Resolve"), t.status === "fixed" && /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("button", { className: "communicado-btn is-ok", disabled: props.busy, onClick: () => props.onSetStatus(t, "resolved"), title: "Confirm the fix \u2014 the agent addressed this, you verified it" }, "\u2713 Confirm"), /* @__PURE__ */ React.createElement("button", { className: "communicado-btn is-danger", disabled: props.busy, onClick: () => props.onSetStatus(t, "rejected"), title: "Reject \u2014 the fix is not accepted (reply with why); the thread stays marked rejected until re-addressed" }, "Reject")), t.status === "rejected" && /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("button", { className: "communicado-btn is-ok", disabled: props.busy, onClick: () => props.onSetStatus(t, "resolved"), title: "Confirm after all \u2014 you re-verified and accept the fix" }, "\u2713 Confirm"), /* @__PURE__ */ React.createElement("button", { className: "communicado-btn is-danger", disabled: props.busy, onClick: () => props.onSetStatus(t, "open"), title: "Clear the rejection \u2014 back to plain open (the verdict is erased)" }, "\u21A9 Clear")), t.status === "resolved" && /* @__PURE__ */ React.createElement("button", { className: "communicado-btn is-danger", disabled: props.busy, onClick: () => props.onSetStatus(t, "open") }, "Reopen")));
+  ), t.status === "open" && /* @__PURE__ */ React.createElement("button", { className: "communicado-btn is-ok", disabled: props.busy, onClick: () => props.onSetStatus(t, "resolved"), title: "Resolve (reviewer-confirmed)" }, "Resolve"), t.status === "fixed" && /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("button", { className: "communicado-btn is-ok", disabled: props.busy, onClick: () => props.onSetStatus(t, "resolved"), title: "Confirm the fix \u2014 the agent addressed this, you verified it" }, "\u2713 Confirm"), /* @__PURE__ */ React.createElement("button", { className: "communicado-btn is-danger", disabled: props.busy, onClick: () => props.onSetStatus(t, "rejected"), title: "Reject \u2014 the fix is not accepted (reply with why); the thread stays marked rejected until re-addressed" }, "Reject")), t.status === "rejected" && /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("button", { className: "communicado-btn is-ok", disabled: props.busy, onClick: () => props.onSetStatus(t, "resolved"), title: "Confirm after all \u2014 you re-verified and accept the fix" }, "\u2713 Confirm"), /* @__PURE__ */ React.createElement("button", { className: "communicado-btn is-danger", disabled: props.busy, onClick: () => props.onSetStatus(t, "open"), title: "Reopen \u2014 clears the rejection, back to open" }, "Reopen")), t.status === "resolved" && /* @__PURE__ */ React.createElement("button", { className: "communicado-btn is-danger", disabled: props.busy, onClick: () => props.onSetStatus(t, "open") }, "Reopen")));
 }
 function HelpCard(props) {
   const k = (spec, fallback) => hotkeyLabel(spec, fallback);
@@ -1923,6 +2191,7 @@ var decorators = [
     const params = context?.parameters?.communicado;
     if (params?.disabled) return React2.createElement(StoryFn);
     const storyId = context?.id ?? "";
+    trackStoryContext(context ?? {});
     return React2.createElement(
       React2.Fragment,
       null,
