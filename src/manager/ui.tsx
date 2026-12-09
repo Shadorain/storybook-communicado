@@ -1,0 +1,87 @@
+import React from 'react';
+import type { useTheme } from 'storybook/theming';
+import type { PanelToggleApi } from '../shared/panelToggle';
+import { pendingSelect } from './state';
+
+export const ADDON_ID = 'communicado';
+export const PANEL_ID = `${ADDON_ID}/panel`;
+export const TOOL_ID = `${ADDON_ID}/tool`;
+
+export type ManagerTheme = ReturnType<typeof useTheme>;
+
+/** Show the Notes panel, selecting `threadId` once it is listed. */
+export function openNotesPanel(api: PanelToggleApi, threadId?: string): void {
+  if (threadId) pendingSelect.set(threadId);
+  api.setSelectedPanel(PANEL_ID);
+  api.togglePanel(true);
+}
+
+export const chip = (bg: string, color: string): React.CSSProperties => ({
+  background: bg,
+  color,
+  borderRadius: 999,
+  padding: '1px 7px',
+  fontSize: 10,
+  fontWeight: 700,
+  whiteSpace: 'nowrap',
+  border: `1px solid ${color}33`,
+});
+
+export const banner = (color: string): React.CSSProperties => ({
+  margin: '6px 0',
+  padding: '6px 8px',
+  fontSize: 11,
+  borderRadius: 6,
+  background: `${color}22`,
+  color,
+  whiteSpace: 'pre-wrap',
+});
+
+export const inputStyle = (theme: ManagerTheme): React.CSSProperties => ({
+  padding: '3px 8px',
+  fontSize: 12,
+  borderRadius: 6,
+  border: `1px solid ${theme.input.border}`,
+  background: theme.input.background,
+  color: theme.input.color,
+  fontFamily: 'inherit',
+});
+
+export function MiniButton(props: { theme: ManagerTheme; onClick: () => void; children: React.ReactNode }): React.ReactElement {
+  return (
+    <button
+      style={{ padding: '2px 8px', fontSize: 10.5, fontWeight: 600, cursor: 'pointer', borderRadius: 6, border: `1px solid ${props.theme.appBorderColor}`, background: 'transparent', color: props.theme.textColor }}
+      onClick={props.onClick}
+    >
+      {props.children}
+    </button>
+  );
+}
+
+/** A segmented control: one button per option, the current one filled. */
+export function Segmented<T extends string>(props: {
+  theme: ManagerTheme;
+  value: T;
+  onChange: (v: T) => void;
+  options: Array<{ value: T; label: string; title?: string }>;
+}): React.ReactElement {
+  const { theme } = props;
+  return (
+    <div style={{ display: 'flex', border: `1px solid ${theme.appBorderColor}`, borderRadius: 7, overflow: 'hidden' }}>
+      {props.options.map((o) => {
+        const on = o.value === props.value;
+        return (
+          <button
+            key={o.value}
+            aria-pressed={on}
+            title={o.title}
+            onClick={() => props.onChange(o.value)}
+            style={{ padding: '3px 10px', fontSize: 11, fontWeight: 700, cursor: 'pointer', border: 'none', background: on ? theme.color.secondary : 'transparent', color: on ? '#fff' : theme.textColor }}
+          >
+            {o.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}

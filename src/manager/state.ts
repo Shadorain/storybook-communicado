@@ -1,8 +1,8 @@
 /**
- * storybook-communicado — manager-wide state that outlives the panel (it
+ * Manager-wide state that outlives the panel (it
  * unmounts on every addon-tab switch): connection health, the running
  * checkout's meta, the preview's capture context, open-note counts for the
- * sidebar, and requests the toolbar/URL hand to the panel.
+ * sidebar, and the note a URL asks the panel to select.
  */
 
 import { useSyncExternalStore } from 'react';
@@ -56,8 +56,6 @@ export const counts = createStore<Map<string, number>>(new Map());
 export const previewContext = createStore<ContextState | null>(null);
 /** Thread to select once the panel has it (from `?communicado=<id>`). */
 export const pendingSelect = createStore<string | null>(readUrlThread());
-/** Bumped by the toolbar's "Note on story": the panel opens its composer. */
-export const composeRequest = createStore(0);
 /** Bumped after a reconnect or a flush: the panel refetches. */
 export const dataVersion = createStore(0);
 /** Outbox ops the server refused (dropped from the queue), for the panel. */
