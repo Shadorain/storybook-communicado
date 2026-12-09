@@ -12,6 +12,9 @@ var UI_STATE = "communicado/ui-state";
 var CONTEXT_STATE = "communicado/context-state";
 var API_BASE = "/communicado/api";
 var AUTHOR_KEY = "communicado:author";
+var REQUEST_AUTHOR = "communicado/request-author";
+var AUTHOR_SET = "communicado/author-set";
+var THEME_STATE = "communicado/theme-state";
 
 // src/shared/api.ts
 var TIMEOUT_MS = 1e4;
@@ -536,6 +539,9 @@ export {
   CONTEXT_STATE,
   API_BASE,
   AUTHOR_KEY,
+  REQUEST_AUTHOR,
+  AUTHOR_SET,
+  THEME_STATE,
   threadPath,
   apiFetch,
   apiSend,

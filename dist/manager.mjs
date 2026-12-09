@@ -2,6 +2,7 @@ import {
   API_BASE,
   ATTACHMENT_MIMES,
   AUTHOR_KEY,
+  AUTHOR_SET,
   CONTEXT_STATE,
   DEFAULT_HOTKEYS,
   FOCUS_THREAD,
@@ -9,6 +10,8 @@ import {
   MAX_BODY_CHARS,
   PINS_STATE,
   RECALL_THREAD,
+  REQUEST_AUTHOR,
+  THEME_STATE,
   THREADS_CHANGED,
   THREAD_FOCUSED,
   THREAD_RECALLED,
@@ -44,11 +47,11 @@ import {
   tempThreadId,
   threadPath,
   uploadAttachment
-} from "./chunk-OXYNS63M.mjs";
+} from "./chunk-VVFCH6Y5.mjs";
 
 // src/manager/index.tsx
-import React12 from "react";
-import { addons as addons6, types } from "storybook/manager-api";
+import React13 from "react";
+import { addons as addons8, types } from "storybook/manager-api";
 
 // src/shared/panelToggle.ts
 function isPanelShownFromLayout(layout) {
@@ -70,10 +73,10 @@ function toggleThreadsPanel(api, panelId) {
 }
 
 // src/manager/DocsPopover.tsx
-import React8, { useEffect as useEffect5, useLayoutEffect, useMemo as useMemo3, useRef as useRef3, useState as useState6 } from "react";
-import { createPortal as createPortal2 } from "react-dom";
+import React9, { useEffect as useEffect6, useLayoutEffect, useMemo as useMemo3, useRef as useRef4, useState as useState7 } from "react";
+import { createPortal as createPortal3 } from "react-dom";
 import { useStorybookApi } from "storybook/manager-api";
-import { useTheme as useTheme5 } from "storybook/theming";
+import { useTheme as useTheme6 } from "storybook/theming";
 import { PinIcon as PinIcon2 } from "@storybook/icons";
 
 // src/shared/restore.ts
@@ -167,8 +170,8 @@ function restoreView(t) {
 var noteLink = (t) => `${window.location.origin}${window.location.pathname}${restoreSearch(t, { threadId: t.id })}`;
 
 // src/manager/Composer.tsx
-import React3, { useRef, useState as useState2 } from "react";
-import { useTheme } from "storybook/theming";
+import React4, { useRef as useRef2, useState as useState3 } from "react";
+import { useTheme as useTheme2 } from "storybook/theming";
 
 // src/manager/Attachments.tsx
 import React, { useEffect, useState } from "react";
@@ -264,8 +267,278 @@ function Lightbox(props) {
 
 // src/manager/state.ts
 import { useSyncExternalStore } from "react";
-import { addons } from "storybook/manager-api";
+import { addons as addons3 } from "storybook/manager-api";
 import { CHANNEL_CREATED, CHANNEL_WS_DISCONNECT } from "storybook/internal/core-events";
+
+// src/manager/NameGate.tsx
+import React3, { useEffect as useEffect2, useRef, useState as useState2 } from "react";
+import { createPortal as createPortal2 } from "react-dom";
+import { addons as addons2 } from "storybook/manager-api";
+import { useTheme } from "storybook/theming";
+
+// src/manager/ui.tsx
+import React2 from "react";
+import { addons } from "storybook/manager-api";
+var ADDON_ID = "communicado";
+var PANEL_ID = `${ADDON_ID}/panel`;
+var TOOL_ID = `${ADDON_ID}/tool`;
+function openNotesPanel(api, threadId) {
+  if (threadId) pendingSelect.set(threadId);
+  api.setSelectedPanel(PANEL_ID);
+  api.togglePanel(true);
+}
+function sendUiCommand(cmd) {
+  addons.getChannel().emit(UI_COMMAND, cmd);
+}
+var fg = (theme) => theme.base === "dark" ? theme.color.lightest : theme.color.defaultText;
+var META = 11;
+var STATUS_LABEL = {
+  open: "Open",
+  fixed: "Ready to check",
+  resolved: "Resolved",
+  rejected: "Rejected"
+};
+function statusColor(theme, status) {
+  if (status === "fixed") return theme.color.secondary;
+  if (status === "rejected") return theme.color.negative;
+  if (status === "resolved") return theme.color.positive;
+  return theme.color.warning;
+}
+function StatusDot(props) {
+  const color = statusColor(props.theme, props.status);
+  return /* @__PURE__ */ React2.createElement("span", { title: props.title, style: { display: "inline-flex", alignItems: "center", gap: 4, fontSize: META, color: props.theme.textMutedColor, whiteSpace: "nowrap" } }, /* @__PURE__ */ React2.createElement("span", { "aria-hidden": true, style: { width: 8, height: 8, borderRadius: "50%", background: color, flexShrink: 0 } }), STATUS_LABEL[props.status]);
+}
+function buttonStyle(theme, variant = "outline", tone = "neutral") {
+  const toneColor = tone === "accent" ? theme.color.secondary : tone === "positive" ? theme.color.positive : tone === "negative" ? theme.color.negative : fg(theme);
+  const base = {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: 4,
+    height: 24,
+    padding: "0 8px",
+    borderRadius: theme.appBorderRadius,
+    fontSize: META,
+    fontWeight: theme.typography.weight.bold,
+    fontFamily: "inherit",
+    lineHeight: 1,
+    cursor: "pointer",
+    whiteSpace: "nowrap",
+    flexShrink: 0
+  };
+  if (variant === "solid") {
+    const bg = tone === "neutral" ? theme.color.secondary : toneColor;
+    return { ...base, border: `1px solid ${bg}`, background: bg, color: theme.color.lightest };
+  }
+  if (variant === "ghost") return { ...base, border: "1px solid transparent", background: "transparent", color: tone === "neutral" ? theme.textMutedColor : toneColor };
+  return { ...base, border: `1px solid ${theme.appBorderColor}`, background: theme.base === "dark" ? "rgba(255,255,255,0.06)" : theme.background.content, color: toneColor };
+}
+function Button(props) {
+  const { theme, variant, tone, style, disabled, ...rest } = props;
+  return /* @__PURE__ */ React2.createElement("button", { type: "button", disabled, ...rest, style: { ...buttonStyle(theme, variant, tone), ...disabled ? { opacity: 0.5, cursor: "default" } : null, ...style } });
+}
+function Chip(props) {
+  const { theme } = props;
+  const color = props.tone === "accent" ? theme.color.secondary : props.tone === "warning" ? theme.color.warning : theme.textMutedColor;
+  return /* @__PURE__ */ React2.createElement(
+    "span",
+    {
+      title: props.title,
+      style: { display: "inline-flex", alignItems: "center", gap: 4, height: 18, padding: "0 6px", borderRadius: 9, fontSize: 10, fontWeight: theme.typography.weight.bold, whiteSpace: "nowrap", color, border: `1px solid ${theme.appBorderColor}` }
+    },
+    props.children
+  );
+}
+var banner = (color) => ({
+  margin: "8px 0",
+  padding: "8px",
+  fontSize: META,
+  borderRadius: 4,
+  background: `${color}22`,
+  color,
+  whiteSpace: "pre-wrap"
+});
+var inputStyle = (theme) => ({
+  height: 24,
+  padding: "0 8px",
+  fontSize: 12,
+  borderRadius: theme.input.borderRadius ?? 4,
+  border: `1px solid ${theme.input.border}`,
+  background: theme.input.background,
+  color: theme.input.color,
+  fontFamily: "inherit",
+  boxSizing: "border-box",
+  // native controls (select, search clear) follow the manager theme
+  colorScheme: theme.base === "dark" ? "dark" : "light"
+});
+function Segmented(props) {
+  const { theme } = props;
+  return /* @__PURE__ */ React2.createElement("div", { role: "group", "aria-label": props.label, style: { display: "flex", border: `1px solid ${theme.appBorderColor}`, borderRadius: theme.appBorderRadius, overflow: "hidden", flexShrink: 0 } }, props.options.map((o) => {
+    const on = o.value === props.value;
+    return /* @__PURE__ */ React2.createElement(
+      "button",
+      {
+        key: o.value,
+        type: "button",
+        "aria-pressed": on,
+        title: o.title,
+        onClick: () => props.onChange(o.value),
+        style: {
+          height: 22,
+          padding: "0 8px",
+          fontSize: META,
+          fontWeight: theme.typography.weight.bold,
+          fontFamily: "inherit",
+          cursor: "pointer",
+          border: "none",
+          background: on ? `${theme.color.secondary}22` : "transparent",
+          color: on ? theme.color.secondary : fg(theme),
+          whiteSpace: "nowrap"
+        }
+      },
+      o.label
+    );
+  }));
+}
+
+// src/manager/NameGate.tsx
+function readAuthor() {
+  try {
+    return localStorage.getItem(AUTHOR_KEY)?.trim() ?? "";
+  } catch {
+    return "";
+  }
+}
+var authorStore = createStore(readAuthor());
+if (typeof window !== "undefined") {
+  window.addEventListener("storage", (e) => {
+    if (e.key === AUTHOR_KEY) authorStore.set(readAuthor());
+  });
+}
+function writeAuthor(name) {
+  try {
+    localStorage.setItem(AUTHOR_KEY, name);
+  } catch {
+  }
+  authorStore.set(name);
+}
+var dialog = createStore(null);
+var pending = null;
+function ask(initial) {
+  pending ??= new Promise((resolve) => {
+    dialog.set({
+      initial,
+      resolve: (name) => {
+        dialog.set(null);
+        pending = null;
+        if (name) writeAuthor(name);
+        resolve(name);
+      }
+    });
+  });
+  return pending;
+}
+function requireAuthor() {
+  const name = authorStore.get();
+  return name ? Promise.resolve(name) : ask("");
+}
+function withAuthor(action) {
+  void requireAuthor().then((name) => {
+    if (name) action(name);
+  });
+}
+function changeAuthor() {
+  void ask(authorStore.get()).then((name) => {
+    if (!name) return;
+    const msg = { name };
+    addons2.getChannel().emit(AUTHOR_SET, msg);
+  });
+}
+var useAuthorName = () => useStore(authorStore);
+function NameDialog() {
+  const d = useStore(dialog);
+  return d ? createPortal2(/* @__PURE__ */ React3.createElement(NameForm, { key: d.initial, dialog: d }), document.body) : null;
+}
+function NameForm(props) {
+  const theme = useTheme();
+  const [name, setName] = useState2(props.dialog.initial);
+  const box = useRef(null);
+  const input = useRef(null);
+  const done = (value) => props.dialog.resolve(value);
+  const ok = name.trim().length > 0;
+  useEffect2(() => {
+    const before = document.activeElement;
+    input.current?.focus();
+    input.current?.select();
+    return () => before?.focus?.();
+  }, []);
+  const onKeyDown = (e) => {
+    e.stopPropagation();
+    if (e.key === "Escape") {
+      e.preventDefault();
+      done(null);
+    } else if (e.key === "Enter" && ok) {
+      e.preventDefault();
+      done(name.trim());
+    } else if (e.key === "Tab") {
+      const items = [...box.current?.querySelectorAll("input, button:not([disabled])") ?? []];
+      if (!items.length) return;
+      const i = items.indexOf(document.activeElement);
+      const next = e.shiftKey ? i <= 0 ? items.length - 1 : i - 1 : (i + 1) % items.length;
+      e.preventDefault();
+      items[next].focus();
+    }
+  };
+  const dark = theme.base === "dark";
+  return /* @__PURE__ */ React3.createElement(
+    "div",
+    {
+      "data-communicado-overlay": "",
+      onMouseDown: (e) => {
+        if (e.target === e.currentTarget) done(null);
+      },
+      style: { position: "fixed", inset: 0, zIndex: 1e5, background: dark ? "rgba(0,0,0,0.6)" : "rgba(0,0,0,0.35)", display: "flex", alignItems: "center", justifyContent: "center" }
+    },
+    /* @__PURE__ */ React3.createElement(
+      "div",
+      {
+        ref: box,
+        role: "dialog",
+        "aria-modal": "true",
+        "aria-labelledby": "communicado-name-title",
+        onKeyDown,
+        style: {
+          width: 360,
+          maxWidth: "calc(100vw - 32px)",
+          boxSizing: "border-box",
+          padding: 24,
+          borderRadius: 8,
+          border: `1px solid ${theme.appBorderColor}`,
+          background: theme.background.content,
+          color: theme.color.defaultText,
+          boxShadow: dark ? "0 16px 48px rgba(0,0,0,0.6)" : "0 16px 48px rgba(0,0,0,0.2)",
+          fontFamily: theme.typography.fonts.base,
+          display: "flex",
+          flexDirection: "column",
+          gap: 16
+        }
+      },
+      /* @__PURE__ */ React3.createElement("div", { style: { display: "flex", flexDirection: "column", gap: 4 } }, /* @__PURE__ */ React3.createElement("h2", { id: "communicado-name-title", style: { margin: 0, fontSize: theme.typography.size.s3, fontWeight: theme.typography.weight.bold, color: theme.textColor } }, "What name should your notes show?"), /* @__PURE__ */ React3.createElement("p", { style: { margin: 0, fontSize: META, color: theme.textMutedColor } }, "Shown on your notes and replies. Remembered in this browser.")),
+      /* @__PURE__ */ React3.createElement(
+        "input",
+        {
+          ref: input,
+          "aria-label": "Your name",
+          placeholder: "e.g. Ana Lima",
+          value: name,
+          maxLength: 80,
+          onChange: (e) => setName(e.target.value),
+          style: { ...inputStyle(theme), height: 32, fontSize: 14 }
+        }
+      ),
+      /* @__PURE__ */ React3.createElement("div", { style: { display: "flex", gap: 8, justifyContent: "flex-end" } }, /* @__PURE__ */ React3.createElement(Button, { theme, variant: "ghost", onClick: () => done(null) }, "Cancel"), /* @__PURE__ */ React3.createElement(Button, { theme, variant: "solid", disabled: !ok, onClick: () => done(name.trim()), style: { height: 28, padding: "0 16px" } }, "Continue"))
+    )
+  );
+}
 
 // src/manager/notify.ts
 var ENABLED_KEY = "communicado:notify";
@@ -289,13 +562,6 @@ async function setNotify(on) {
   return granted;
 }
 var seen = null;
-var me = () => {
-  try {
-    return localStorage.getItem(AUTHOR_KEY)?.trim() ?? "";
-  } catch {
-    return "";
-  }
-};
 function show(t, title, body) {
   const n = new Notification(title, { body: markdownToText(body).slice(0, 180), tag: `communicado-${t.id}` });
   n.onclick = () => {
@@ -308,7 +574,7 @@ function observeThreads(list) {
   const prev = seen;
   seen = next;
   if (!prev || !notifyEnabled.get()) return;
-  const name = me();
+  const name = authorStore.get();
   for (const t of list) {
     const before = prev.get(t.id);
     const label = `#${t.number} ${[t.story?.title, t.story?.name].filter(Boolean).join(" \u203A ")}`;
@@ -432,7 +698,7 @@ var started = false;
 function startMonitor() {
   if (started) return;
   started = true;
-  void addons.ready().then((ch) => {
+  void addons3.ready().then((ch) => {
     ch.on(CHANNEL_WS_DISCONNECT, () => connection.set({ ...connection.get(), channel: false }));
     ch.on(CHANNEL_CREATED, () => connection.set({ ...connection.get(), channel: true }));
     ch.on(THREADS_CHANGED, () => {
@@ -455,151 +721,25 @@ function startMonitor() {
   void probe();
 }
 
-// src/manager/ui.tsx
-import React2 from "react";
-import { addons as addons2 } from "storybook/manager-api";
-var ADDON_ID = "communicado";
-var PANEL_ID = `${ADDON_ID}/panel`;
-var TOOL_ID = `${ADDON_ID}/tool`;
-function openNotesPanel(api, threadId) {
-  if (threadId) pendingSelect.set(threadId);
-  api.setSelectedPanel(PANEL_ID);
-  api.togglePanel(true);
-}
-function sendUiCommand(cmd) {
-  addons2.getChannel().emit(UI_COMMAND, cmd);
-}
-var fg = (theme) => theme.base === "dark" ? theme.color.lightest : theme.color.defaultText;
-var META = 11;
-var STATUS_LABEL = {
-  open: "Open",
-  fixed: "Ready to check",
-  resolved: "Resolved",
-  rejected: "Rejected"
-};
-function statusColor(theme, status) {
-  if (status === "fixed") return theme.color.secondary;
-  if (status === "rejected") return theme.color.negative;
-  if (status === "resolved") return theme.color.positive;
-  return theme.color.warning;
-}
-function StatusDot(props) {
-  const color = statusColor(props.theme, props.status);
-  return /* @__PURE__ */ React2.createElement("span", { title: props.title, style: { display: "inline-flex", alignItems: "center", gap: 4, fontSize: META, color: props.theme.textMutedColor, whiteSpace: "nowrap" } }, /* @__PURE__ */ React2.createElement("span", { "aria-hidden": true, style: { width: 8, height: 8, borderRadius: "50%", background: color, flexShrink: 0 } }), STATUS_LABEL[props.status]);
-}
-function buttonStyle(theme, variant = "outline", tone = "neutral") {
-  const toneColor = tone === "accent" ? theme.color.secondary : tone === "positive" ? theme.color.positive : tone === "negative" ? theme.color.negative : fg(theme);
-  const base = {
-    display: "inline-flex",
-    alignItems: "center",
-    gap: 4,
-    height: 24,
-    padding: "0 8px",
-    borderRadius: theme.appBorderRadius,
-    fontSize: META,
-    fontWeight: theme.typography.weight.bold,
-    fontFamily: "inherit",
-    lineHeight: 1,
-    cursor: "pointer",
-    whiteSpace: "nowrap",
-    flexShrink: 0
-  };
-  if (variant === "solid") {
-    const bg = tone === "neutral" ? theme.color.secondary : toneColor;
-    return { ...base, border: `1px solid ${bg}`, background: bg, color: theme.color.lightest };
-  }
-  if (variant === "ghost") return { ...base, border: "1px solid transparent", background: "transparent", color: tone === "neutral" ? theme.textMutedColor : toneColor };
-  return { ...base, border: `1px solid ${theme.appBorderColor}`, background: theme.base === "dark" ? "rgba(255,255,255,0.06)" : theme.background.content, color: toneColor };
-}
-function Button(props) {
-  const { theme, variant, tone, style, disabled, ...rest } = props;
-  return /* @__PURE__ */ React2.createElement("button", { type: "button", disabled, ...rest, style: { ...buttonStyle(theme, variant, tone), ...disabled ? { opacity: 0.5, cursor: "default" } : null, ...style } });
-}
-function Chip(props) {
-  const { theme } = props;
-  const color = props.tone === "accent" ? theme.color.secondary : props.tone === "warning" ? theme.color.warning : theme.textMutedColor;
-  return /* @__PURE__ */ React2.createElement(
-    "span",
-    {
-      title: props.title,
-      style: { display: "inline-flex", alignItems: "center", gap: 4, height: 18, padding: "0 6px", borderRadius: 9, fontSize: 10, fontWeight: theme.typography.weight.bold, whiteSpace: "nowrap", color, border: `1px solid ${theme.appBorderColor}` }
-    },
-    props.children
-  );
-}
-var banner = (color) => ({
-  margin: "8px 0",
-  padding: "8px",
-  fontSize: META,
-  borderRadius: 4,
-  background: `${color}22`,
-  color,
-  whiteSpace: "pre-wrap"
-});
-var inputStyle = (theme) => ({
-  height: 24,
-  padding: "0 8px",
-  fontSize: 12,
-  borderRadius: theme.input.borderRadius ?? 4,
-  border: `1px solid ${theme.input.border}`,
-  background: theme.input.background,
-  color: theme.input.color,
-  fontFamily: "inherit",
-  boxSizing: "border-box",
-  // native controls (select, search clear) follow the manager theme
-  colorScheme: theme.base === "dark" ? "dark" : "light"
-});
-function Segmented(props) {
-  const { theme } = props;
-  return /* @__PURE__ */ React2.createElement("div", { role: "group", "aria-label": props.label, style: { display: "flex", border: `1px solid ${theme.appBorderColor}`, borderRadius: theme.appBorderRadius, overflow: "hidden", flexShrink: 0 } }, props.options.map((o) => {
-    const on = o.value === props.value;
-    return /* @__PURE__ */ React2.createElement(
-      "button",
-      {
-        key: o.value,
-        type: "button",
-        "aria-pressed": on,
-        title: o.title,
-        onClick: () => props.onChange(o.value),
-        style: {
-          height: 22,
-          padding: "0 8px",
-          fontSize: META,
-          fontWeight: theme.typography.weight.bold,
-          fontFamily: "inherit",
-          cursor: "pointer",
-          border: "none",
-          background: on ? `${theme.color.secondary}22` : "transparent",
-          color: on ? theme.color.secondary : fg(theme),
-          whiteSpace: "nowrap"
-        }
-      },
-      o.label
-    );
-  }));
-}
-
 // src/manager/Composer.tsx
 function NoteInput(props) {
-  const theme = useTheme();
+  const theme = useTheme2();
   const conn = useStore(connection);
-  const [body, setBody] = useState2(props.initial ?? "");
-  const [askName] = useState2(() => !props.author.trim());
+  const [body, setBody] = useState3(props.initial ?? "");
   const draft = useAttachmentDraft();
-  const picker = useRef(null);
+  const picker = useRef2(null);
   const withImages = props.attachments !== false;
-  const author = props.author.trim();
   const offlineImages = draft.items.length > 0 && conn.api === false;
-  const canSave = !props.busy && !draft.uploading && !!body.trim() && !!author && !offlineImages;
+  const canSave = !props.busy && !draft.uploading && !!body.trim() && !offlineImages;
   const submit = () => {
     if (!canSave) return;
-    void props.onSubmit({ body, author, attachments: draft.items.map((a) => a.id) }).then((ok) => {
+    void props.onSubmit({ body, attachments: draft.items.map((a) => a.id) }).then((ok) => {
       if (!ok) return;
       setBody("");
       draft.clear();
     });
   };
-  return /* @__PURE__ */ React3.createElement(
+  return /* @__PURE__ */ React4.createElement(
     "div",
     {
       style: { display: "flex", flexDirection: "column", gap: 8 },
@@ -612,19 +752,8 @@ function NoteInput(props) {
         draft.add(files);
       } : void 0
     },
-    props.heading && /* @__PURE__ */ React3.createElement("div", { style: { fontSize: META, color: theme.textMutedColor } }, props.heading),
-    askName && props.onAuthorChange && /* @__PURE__ */ React3.createElement(
-      "input",
-      {
-        style: inputStyle(theme),
-        "aria-label": "Your name",
-        placeholder: "Your name (asked once, remembered here)",
-        value: props.author,
-        maxLength: 80,
-        onChange: (e) => props.onAuthorChange?.(e.target.value)
-      }
-    ),
-    /* @__PURE__ */ React3.createElement(
+    props.heading && /* @__PURE__ */ React4.createElement("div", { style: { fontSize: META, color: theme.textMutedColor } }, props.heading),
+    /* @__PURE__ */ React4.createElement(
       "textarea",
       {
         autoFocus: props.autoFocus,
@@ -647,9 +776,9 @@ function NoteInput(props) {
         }
       }
     ),
-    /* @__PURE__ */ React3.createElement(AttachmentStrip, { items: draft.items, theme, onRemove: draft.remove }),
-    (draft.error || offlineImages) && /* @__PURE__ */ React3.createElement("div", { role: "alert", style: { fontSize: META, color: theme.color.negative } }, offlineImages ? "Screenshots cannot be kept offline. Remove them, or wait until the notes API is back." : draft.error),
-    /* @__PURE__ */ React3.createElement("div", { style: { display: "flex", gap: 8, alignItems: "center" } }, withImages && /* @__PURE__ */ React3.createElement(React3.Fragment, null, /* @__PURE__ */ React3.createElement(
+    /* @__PURE__ */ React4.createElement(AttachmentStrip, { items: draft.items, theme, onRemove: draft.remove }),
+    (draft.error || offlineImages) && /* @__PURE__ */ React4.createElement("div", { role: "alert", style: { fontSize: META, color: theme.color.negative } }, offlineImages ? "Screenshots cannot be kept offline. Remove them, or wait until the notes API is back." : draft.error),
+    /* @__PURE__ */ React4.createElement("div", { style: { display: "flex", gap: 8, alignItems: "center" } }, withImages && /* @__PURE__ */ React4.createElement(React4.Fragment, null, /* @__PURE__ */ React4.createElement(
       "input",
       {
         ref: picker,
@@ -662,29 +791,29 @@ function NoteInput(props) {
           e.target.value = "";
         }
       }
-    ), /* @__PURE__ */ React3.createElement(Button, { theme, variant: "ghost", onClick: () => picker.current?.click(), disabled: conn.api === false, title: conn.api === false ? "Screenshots need the notes API" : "Attach a screenshot" }, draft.uploading ? "Uploading\u2026" : "+ Screenshot")), /* @__PURE__ */ React3.createElement("span", { style: { flex: 1, fontSize: 10, color: theme.textMutedColor } }, "**bold**, *italic*, `code`, lists"), props.onCancel && /* @__PURE__ */ React3.createElement(Button, { theme, variant: "ghost", onClick: props.onCancel }, "Cancel"), /* @__PURE__ */ React3.createElement(Button, { theme, variant: "solid", tone: props.submitTone ?? "accent", disabled: !canSave, title: author ? "\u2318/Ctrl+Enter" : "Enter your name first", onClick: submit }, props.busy ? "Saving\u2026" : props.submitLabel))
+    ), /* @__PURE__ */ React4.createElement(Button, { theme, variant: "ghost", onClick: () => picker.current?.click(), disabled: conn.api === false, title: conn.api === false ? "Screenshots need the notes API" : "Attach a screenshot" }, draft.uploading ? "Uploading\u2026" : "+ Screenshot")), /* @__PURE__ */ React4.createElement("span", { style: { flex: 1, fontSize: 10, color: theme.textMutedColor } }, "**bold**, *italic*, `code`, lists"), props.onCancel && /* @__PURE__ */ React4.createElement(Button, { theme, variant: "ghost", onClick: props.onCancel }, "Cancel"), /* @__PURE__ */ React4.createElement(Button, { theme, variant: "solid", tone: props.submitTone ?? "accent", disabled: !canSave, title: "\u2318/Ctrl+Enter", onClick: submit }, props.busy ? "Saving\u2026" : props.submitLabel))
   );
 }
 function Composer(props) {
-  const theme = useTheme();
-  return /* @__PURE__ */ React3.createElement("div", { style: { margin: "8px 0", padding: 8, borderRadius: 4, border: `1px solid ${theme.color.secondary}` } }, /* @__PURE__ */ React3.createElement(NoteInput, { ...props, submitLabel: "Comment", autoFocus: true }));
+  const theme = useTheme2();
+  return /* @__PURE__ */ React4.createElement("div", { style: { margin: "8px 0", padding: 8, borderRadius: 4, border: `1px solid ${theme.color.secondary}` } }, /* @__PURE__ */ React4.createElement(NoteInput, { ...props, submitLabel: "Comment", autoFocus: true }));
 }
 
 // src/manager/ConnectionBanner.tsx
-import React4, { useEffect as useEffect2, useState as useState3 } from "react";
-import { useTheme as useTheme2 } from "storybook/theming";
+import React5, { useEffect as useEffect3, useState as useState4 } from "react";
+import { useTheme as useTheme3 } from "storybook/theming";
 function ConnectionBanner() {
-  const theme = useTheme2();
+  const theme = useTheme3();
   const conn = useStore(connection);
   const refused = useStore(rejectedOps);
-  const [queued, setQueued] = useState3(() => loadOutbox().length);
-  useEffect2(() => onOutboxChange(() => setQueued(loadOutbox().length)), []);
-  return /* @__PURE__ */ React4.createElement(React4.Fragment, null, conn.api === false && /* @__PURE__ */ React4.createElement("div", { role: "alert", style: banner(theme.color.negative) }, /* @__PURE__ */ React4.createElement("b", null, "Offline"), ": the notes API is unreachable. New notes, replies and status changes are kept in this browser as ", /* @__PURE__ */ React4.createElement("b", null, "Unsent"), " and go out in order when it is back.", queued > 0 && ` (${queued} queued)`), conn.api !== false && !conn.channel && /* @__PURE__ */ React4.createElement("div", { role: "status", style: banner(theme.color.warning) }, "Live updates are disconnected (Storybook's server channel dropped); the list refreshes every few seconds. Reload the page to reconnect."), refused.length > 0 && /* @__PURE__ */ React4.createElement("div", { style: banner(theme.color.negative) }, "The server refused ", refused.length, " queued change", refused.length === 1 ? "" : "s", ": ", refused.join("; "), " ", /* @__PURE__ */ React4.createElement(Button, { theme, variant: "ghost", onClick: () => rejectedOps.set([]) }, "Dismiss")));
+  const [queued, setQueued] = useState4(() => loadOutbox().length);
+  useEffect3(() => onOutboxChange(() => setQueued(loadOutbox().length)), []);
+  return /* @__PURE__ */ React5.createElement(React5.Fragment, null, conn.api === false && /* @__PURE__ */ React5.createElement("div", { role: "alert", style: banner(theme.color.negative) }, /* @__PURE__ */ React5.createElement("b", null, "Offline"), ": the notes API is unreachable. New notes, replies and status changes are kept in this browser as ", /* @__PURE__ */ React5.createElement("b", null, "Unsent"), " and go out in order when it is back.", queued > 0 && ` (${queued} queued)`), conn.api !== false && !conn.channel && /* @__PURE__ */ React5.createElement("div", { role: "status", style: banner(theme.color.warning) }, "Live updates are disconnected (Storybook's server channel dropped); the list refreshes every few seconds. Reload the page to reconnect."), refused.length > 0 && /* @__PURE__ */ React5.createElement("div", { style: banner(theme.color.negative) }, "The server refused ", refused.length, " queued change", refused.length === 1 ? "" : "s", ": ", refused.join("; "), " ", /* @__PURE__ */ React5.createElement(Button, { theme, variant: "ghost", onClick: () => rejectedOps.set([]) }, "Dismiss")));
 }
 
 // src/manager/hooks.ts
-import { useCallback, useEffect as useEffect3, useMemo, useRef as useRef2, useState as useState4 } from "react";
-import { addons as addons3 } from "storybook/manager-api";
+import { useCallback, useEffect as useEffect4, useMemo, useRef as useRef3, useState as useState5 } from "react";
+import { addons as addons4 } from "storybook/manager-api";
 
 // src/manager/api.ts
 var storyQuery = (storyId) => storyId ? `storyId=${encodeURIComponent(storyId)}` : "";
@@ -703,9 +832,9 @@ async function fetchExport(format, storyId) {
 // src/manager/hooks.ts
 var lastUiState = null;
 function usePreviewUi() {
-  const [ui, setUi] = useState4(lastUiState);
-  useEffect3(() => {
-    const ch = addons3.getChannel();
+  const [ui, setUi] = useState5(lastUiState);
+  useEffect4(() => {
+    const ch = addons4.getChannel();
     const onState = (s) => {
       if (!s || typeof s !== "object") return;
       lastUiState = s;
@@ -723,49 +852,24 @@ function usePreviewUi() {
     frozenViewEnabled: ui?.frozenViewEnabled !== false
   };
 }
-function useAuthor() {
-  const read = () => {
-    try {
-      return localStorage.getItem(AUTHOR_KEY) ?? "";
-    } catch {
-      return "";
-    }
-  };
-  const [author, setAuthor] = useState4(read);
-  useEffect3(() => {
-    const onStorage = (e) => {
-      if (e.key === AUTHOR_KEY) setAuthor(read());
-    };
-    window.addEventListener("storage", onStorage);
-    return () => window.removeEventListener("storage", onStorage);
-  }, []);
-  const save = useCallback((name) => {
-    setAuthor(name);
-    try {
-      localStorage.setItem(AUTHOR_KEY, name);
-    } catch {
-    }
-  }, []);
-  return [author, save];
-}
 var message = (e) => e instanceof Error ? e.message : String(e);
-function useThreads(storyId, author) {
+function useThreads(storyId) {
   const conn = useStore(connection);
   const version = useStore(dataVersion);
-  const [threads, setThreads] = useState4([]);
-  const [snapshots, setSnapshots] = useState4(/* @__PURE__ */ new Set());
-  const [error, setError] = useState4(null);
-  const [notice, setNoticeText] = useState4(null);
-  const [busy, setBusy] = useState4(false);
-  const [outbox, setOutbox] = useState4(loadOutbox);
-  useEffect3(() => onOutboxChange(() => setOutbox(loadOutbox())), []);
-  const noticeTimer = useRef2(void 0);
+  const [threads, setThreads] = useState5([]);
+  const [snapshots, setSnapshots] = useState5(/* @__PURE__ */ new Set());
+  const [error, setError] = useState5(null);
+  const [notice, setNoticeText] = useState5(null);
+  const [busy, setBusy] = useState5(false);
+  const [outbox, setOutbox] = useState5(loadOutbox);
+  useEffect4(() => onOutboxChange(() => setOutbox(loadOutbox())), []);
+  const noticeTimer = useRef3(void 0);
   const setNotice = useCallback((text, ms) => {
     setNoticeText(text);
     window.clearTimeout(noticeTimer.current);
     noticeTimer.current = window.setTimeout(() => setNoticeText(null), ms);
   }, []);
-  const seqRef = useRef2(0);
+  const seqRef = useRef3(0);
   const refresh = useCallback(async () => {
     const seq = ++seqRef.current;
     try {
@@ -781,10 +885,10 @@ function useThreads(storyId, author) {
     }
   }, [storyId]);
   const probed = conn.api !== null;
-  useEffect3(() => {
+  useEffect4(() => {
     if (probed) void refresh();
   }, [refresh, probed, version]);
-  useEffect3(() => {
+  useEffect4(() => {
     if (conn.channel || !conn.api) return void 0;
     const timer = window.setInterval(() => {
       void refresh();
@@ -792,8 +896,8 @@ function useThreads(storyId, author) {
     }, 5e3);
     return () => window.clearInterval(timer);
   }, [conn.channel, conn.api, refresh]);
-  useEffect3(() => {
-    const ch = addons3.getChannel();
+  useEffect4(() => {
+    const ch = addons4.getChannel();
     const onChange = (p) => {
       if (!storyId || !p?.storyId || p.storyId === storyId) void refresh();
     };
@@ -803,7 +907,6 @@ function useThreads(storyId, author) {
     };
   }, [storyId, refresh]);
   const view = useMemo(() => applyOutbox(threads, outbox, storyId), [threads, outbox, storyId]);
-  const actingAuthor = author.trim() || "reviewer";
   const write = async (send, offline) => {
     setBusy(true);
     try {
@@ -822,14 +925,16 @@ function useThreads(storyId, author) {
       setBusy(false);
     }
   };
-  const create = (n) => {
+  const create = async (n) => {
+    const name = await requireAuthor();
+    if (!name) return false;
     const now = (/* @__PURE__ */ new Date()).toISOString();
     const input = {
       // client id: a retried POST replays instead of duplicating
       id: `th_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`,
       storyId: n.storyId,
       story: n.story,
-      comments: [{ id: `c_${Date.now().toString(36)}`, author: n.author, body: n.body, createdAt: now, attachments: n.attachments?.length ? n.attachments : void 0 }],
+      comments: [{ id: `c_${Date.now().toString(36)}`, author: name, body: n.body, createdAt: now, attachments: n.attachments?.length ? n.attachments : void 0 }],
       pinned: false,
       context: n.context
     };
@@ -839,38 +944,47 @@ function useThreads(storyId, author) {
       n.attachments?.length ? void 0 : () => queueOp({ kind: "create", threadId: tempThreadId(), input })
     );
   };
-  const reply = (t, body, attachments = []) => {
+  const reply = async (t, body, attachments = []) => {
+    const name = await requireAuthor();
+    if (!name) return false;
     const queue = () => {
-      queueOp({ kind: "comment", threadId: t.id, body, author: actingAuthor });
+      queueOp({ kind: "comment", threadId: t.id, body, author: name });
     };
     if (isTempId(t.id) && !attachments.length) {
       queue();
-      return Promise.resolve(true);
+      return true;
     }
     const id = `c_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
-    const payload = { id, body, author: actingAuthor, attachments: attachments.length ? attachments : void 0 };
+    const payload = { id, body, author: name, attachments: attachments.length ? attachments : void 0 };
     return write(() => apiSend(`${threadPath(t.id)}/comments`, "POST", payload), attachments.length ? void 0 : queue);
   };
-  const reject = (t, body, attachments = []) => {
+  const reject = async (t, body, attachments = []) => {
+    const name = await requireAuthor();
+    if (!name) return false;
     const queue = attachments.length ? void 0 : () => {
-      queueOp({ kind: "status", threadId: t.id, status: "rejected", author: actingAuthor, comment: body });
+      queueOp({ kind: "status", threadId: t.id, status: "rejected", author: name, comment: body });
     };
     if (isTempId(t.id) && queue) {
       queue();
-      return Promise.resolve(true);
+      return true;
     }
-    return write(() => rejectThread(t.id, { author: actingAuthor, body, attachments: attachments.length ? attachments : void 0 }), queue);
+    return write(() => rejectThread(t.id, { author: name, body, attachments: attachments.length ? attachments : void 0 }), queue);
   };
-  const edit = (t, commentId, body) => write(() => editComment(t.id, commentId, actingAuthor, body));
-  const setStatus = (t, status) => {
+  const edit = async (t, commentId, body) => {
+    const name = await requireAuthor();
+    return !!name && write(() => editComment(t.id, commentId, name, body));
+  };
+  const setStatus = async (t, status) => {
+    const name = await requireAuthor();
+    if (!name) return false;
     const queue = () => {
-      queueOp({ kind: "status", threadId: t.id, status, author: actingAuthor });
+      queueOp({ kind: "status", threadId: t.id, status, author: name });
     };
     if (isTempId(t.id)) {
       queue();
-      return Promise.resolve(true);
+      return true;
     }
-    return write(() => apiSend(threadPath(t.id), "PATCH", { status, statusAuthor: actingAuthor }), queue);
+    return write(() => apiSend(threadPath(t.id), "PATCH", { status, statusAuthor: name }), queue);
   };
   const remove = async (t) => {
     if (isTempId(t.id)) {
@@ -887,18 +1001,18 @@ function useThreads(storyId, author) {
 }
 
 // src/manager/ThreadList.tsx
-import React5 from "react";
-import { useTheme as useTheme3 } from "storybook/theming";
+import React6 from "react";
+import { useTheme as useTheme4 } from "storybook/theming";
 import { SearchIcon } from "@storybook/icons";
 function ThreadList(props) {
-  const theme = useTheme3();
+  const theme = useTheme4();
   const { threads } = props;
-  if (threads.length === 0) return /* @__PURE__ */ React5.createElement("div", { style: { padding: "16px 0", fontSize: 12, color: theme.textMutedColor } }, props.empty);
-  return /* @__PURE__ */ React5.createElement(React5.Fragment, null, threads.map((t, i) => /* @__PURE__ */ React5.createElement(React5.Fragment, { key: t.id }, props.grouped && (i === 0 || threads[i - 1].storyId !== t.storyId) && /* @__PURE__ */ React5.createElement("div", { style: { marginTop: i === 0 ? 8 : 16, fontSize: META, fontWeight: 700, color: theme.textMutedColor, textTransform: "uppercase", letterSpacing: "0.04em" } }, [t.story.title, t.story.name].filter(Boolean).join(" \u203A ") || t.storyId), props.renderCard(t))));
+  if (threads.length === 0) return /* @__PURE__ */ React6.createElement("div", { style: { padding: "16px 0", fontSize: 12, color: theme.textMutedColor } }, props.empty);
+  return /* @__PURE__ */ React6.createElement(React6.Fragment, null, threads.map((t, i) => /* @__PURE__ */ React6.createElement(React6.Fragment, { key: t.id }, props.grouped && (i === 0 || threads[i - 1].storyId !== t.storyId) && /* @__PURE__ */ React6.createElement("div", { style: { marginTop: i === 0 ? 8 : 16, fontSize: META, fontWeight: 700, color: theme.textMutedColor, textTransform: "uppercase", letterSpacing: "0.04em" } }, [t.story.title, t.story.name].filter(Boolean).join(" \u203A ") || t.storyId), props.renderCard(t))));
 }
 function SearchBar(props) {
   const { theme, value } = props;
-  return /* @__PURE__ */ React5.createElement("div", { style: { display: "flex", gap: 8, alignItems: "center", minWidth: 0, ...props.style } }, /* @__PURE__ */ React5.createElement("label", { style: { position: "relative", flex: 1, minWidth: 120, display: "flex" } }, /* @__PURE__ */ React5.createElement(SearchIcon, { width: 12, height: 12, style: { position: "absolute", left: 8, top: 6, color: theme.textMutedColor, pointerEvents: "none" } }), /* @__PURE__ */ React5.createElement(
+  return /* @__PURE__ */ React6.createElement("div", { style: { display: "flex", gap: 8, alignItems: "center", minWidth: 0, ...props.style } }, /* @__PURE__ */ React6.createElement("label", { style: { position: "relative", flex: 1, minWidth: 120, display: "flex" } }, /* @__PURE__ */ React6.createElement(SearchIcon, { width: 12, height: 12, style: { position: "absolute", left: 8, top: 6, color: theme.textMutedColor, pointerEvents: "none" } }), /* @__PURE__ */ React6.createElement(
     "input",
     {
       type: "search",
@@ -908,32 +1022,32 @@ function SearchBar(props) {
       onChange: (e) => props.onChange({ ...value, query: e.target.value }),
       style: { ...inputStyle(theme), width: "100%", paddingLeft: 24 }
     }
-  )), props.authors.length > 1 && /* @__PURE__ */ React5.createElement("select", { "aria-label": "Filter by author", value: value.author, onChange: (e) => props.onChange({ ...value, author: e.target.value }), style: { ...inputStyle(theme), maxWidth: 140, flexShrink: 0, appearance: "none", WebkitAppearance: "none" } }, /* @__PURE__ */ React5.createElement("option", { value: "" }, "Anyone"), props.authors.map((a) => /* @__PURE__ */ React5.createElement("option", { key: a, value: a }, a))));
+  )), props.authors.length > 1 && /* @__PURE__ */ React6.createElement("select", { "aria-label": "Filter by author", value: value.author, onChange: (e) => props.onChange({ ...value, author: e.target.value }), style: { ...inputStyle(theme), maxWidth: 140, flexShrink: 0, appearance: "none", WebkitAppearance: "none" } }, /* @__PURE__ */ React6.createElement("option", { value: "" }, "Anyone"), props.authors.map((a) => /* @__PURE__ */ React6.createElement("option", { key: a, value: a }, a))));
 }
 
 // src/manager/ThreadView.tsx
-import React7, { useEffect as useEffect4, useState as useState5 } from "react";
-import { useTheme as useTheme4 } from "storybook/theming";
+import React8, { useEffect as useEffect5, useState as useState6 } from "react";
+import { useTheme as useTheme5 } from "storybook/theming";
 import { CameraIcon, EyeIcon, LinkIcon, PinIcon, UndoIcon } from "@storybook/icons";
 
 // src/manager/Markdown.tsx
-import React6, { useMemo as useMemo2 } from "react";
+import React7, { useMemo as useMemo2 } from "react";
 function Inline(props) {
   const { theme } = props;
-  return /* @__PURE__ */ React6.createElement(React6.Fragment, null, props.nodes.map((n, i) => {
+  return /* @__PURE__ */ React7.createElement(React7.Fragment, null, props.nodes.map((n, i) => {
     switch (n.type) {
       case "text":
-        return /* @__PURE__ */ React6.createElement(React6.Fragment, { key: i }, n.text);
+        return /* @__PURE__ */ React7.createElement(React7.Fragment, { key: i }, n.text);
       case "br":
-        return /* @__PURE__ */ React6.createElement("br", { key: i });
+        return /* @__PURE__ */ React7.createElement("br", { key: i });
       case "code":
-        return /* @__PURE__ */ React6.createElement("code", { key: i, style: { fontFamily: theme.typography.fonts.mono, fontSize: "0.92em", padding: "0 4px", borderRadius: 3, background: `${theme.textMutedColor}22` } }, n.text);
+        return /* @__PURE__ */ React7.createElement("code", { key: i, style: { fontFamily: theme.typography.fonts.mono, fontSize: "0.92em", padding: "0 4px", borderRadius: 3, background: `${theme.textMutedColor}22` } }, n.text);
       case "strong":
-        return /* @__PURE__ */ React6.createElement("strong", { key: i }, /* @__PURE__ */ React6.createElement(Inline, { nodes: n.children, theme }));
+        return /* @__PURE__ */ React7.createElement("strong", { key: i }, /* @__PURE__ */ React7.createElement(Inline, { nodes: n.children, theme }));
       case "em":
-        return /* @__PURE__ */ React6.createElement("em", { key: i }, /* @__PURE__ */ React6.createElement(Inline, { nodes: n.children, theme }));
+        return /* @__PURE__ */ React7.createElement("em", { key: i }, /* @__PURE__ */ React7.createElement(Inline, { nodes: n.children, theme }));
       case "link":
-        return /* @__PURE__ */ React6.createElement("a", { key: i, href: n.href, target: "_blank", rel: "noreferrer noopener", onClick: (e) => e.stopPropagation(), style: { color: theme.color.secondary } }, /* @__PURE__ */ React6.createElement(Inline, { nodes: n.children, theme }));
+        return /* @__PURE__ */ React7.createElement("a", { key: i, href: n.href, target: "_blank", rel: "noreferrer noopener", onClick: (e) => e.stopPropagation(), style: { color: theme.color.secondary } }, /* @__PURE__ */ React7.createElement(Inline, { nodes: n.children, theme }));
     }
   }));
 }
@@ -941,13 +1055,13 @@ function Markdown(props) {
   const { theme } = props;
   const blocks = useMemo2(() => parseMarkdown(props.text), [props.text]);
   const gap = { margin: "0 0 4px" };
-  return /* @__PURE__ */ React6.createElement("div", { style: { overflowWrap: "anywhere", ...props.style } }, blocks.map((b, i) => {
+  return /* @__PURE__ */ React7.createElement("div", { style: { overflowWrap: "anywhere", ...props.style } }, blocks.map((b, i) => {
     if (b.type === "paragraph")
-      return /* @__PURE__ */ React6.createElement("p", { key: i, style: gap }, /* @__PURE__ */ React6.createElement(Inline, { nodes: b.children, theme }));
+      return /* @__PURE__ */ React7.createElement("p", { key: i, style: gap }, /* @__PURE__ */ React7.createElement(Inline, { nodes: b.children, theme }));
     if (b.type === "code")
-      return /* @__PURE__ */ React6.createElement("pre", { key: i, style: { ...gap, padding: 8, borderRadius: 4, overflowX: "auto", fontFamily: theme.typography.fonts.mono, fontSize: 11, background: `${theme.textMutedColor}18` } }, b.text);
+      return /* @__PURE__ */ React7.createElement("pre", { key: i, style: { ...gap, padding: 8, borderRadius: 4, overflowX: "auto", fontFamily: theme.typography.fonts.mono, fontSize: 11, background: `${theme.textMutedColor}18` } }, b.text);
     const List = b.ordered ? "ol" : "ul";
-    return /* @__PURE__ */ React6.createElement(List, { key: i, style: { ...gap, paddingLeft: 20 } }, b.items.map((item, j) => /* @__PURE__ */ React6.createElement("li", { key: j }, /* @__PURE__ */ React6.createElement(Inline, { nodes: item, theme }))));
+    return /* @__PURE__ */ React7.createElement(List, { key: i, style: { ...gap, paddingLeft: 20 } }, b.items.map((item, j) => /* @__PURE__ */ React7.createElement("li", { key: j }, /* @__PURE__ */ React7.createElement(Inline, { nodes: item, theme }))));
   }));
 }
 
@@ -958,7 +1072,7 @@ var STATUS_TITLE = {
 };
 function Avatar(props) {
   const size = props.size ?? 24;
-  return /* @__PURE__ */ React7.createElement(
+  return /* @__PURE__ */ React8.createElement(
     "span",
     {
       "aria-hidden": true,
@@ -992,17 +1106,17 @@ function ContextLine(props) {
   const mismatch = c.commit && m?.commit && !sameCommit(c.commit, m.commit) ? { left: c.commit, running: m.commit } : null;
   const lost = unrestorable(c);
   if (!parts.length && !mismatch && !lost.length) return null;
-  return /* @__PURE__ */ React7.createElement("div", { style: { display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", fontSize: 10, color: theme.textMutedColor, fontFamily: theme.typography.fonts.mono } }, parts.length > 0 && /* @__PURE__ */ React7.createElement("span", null, parts.join(" \xB7 ")), mismatch && /* @__PURE__ */ React7.createElement("span", { title: "Left on a different commit from the one running now; the code may have changed since.", style: { color: theme.color.warning, fontWeight: 700, fontFamily: theme.typography.fonts.base } }, "\u26A0 left on ", mismatch.left.slice(0, 7), ", running ", mismatch.running.slice(0, 7)), lost.length > 0 && /* @__PURE__ */ React7.createElement("span", { title: "Restore view cannot put these in the URL (objects, functions, or unsafe text)", style: { fontFamily: theme.typography.fonts.base } }, "not restorable: ", lost.join(", ")));
+  return /* @__PURE__ */ React8.createElement("div", { style: { display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", fontSize: 10, color: theme.textMutedColor, fontFamily: theme.typography.fonts.mono } }, parts.length > 0 && /* @__PURE__ */ React8.createElement("span", null, parts.join(" \xB7 ")), mismatch && /* @__PURE__ */ React8.createElement("span", { title: "Left on a different commit from the one running now; the code may have changed since.", style: { color: theme.color.warning, fontWeight: 700, fontFamily: theme.typography.fonts.base } }, "\u26A0 left on ", mismatch.left.slice(0, 7), ", running ", mismatch.running.slice(0, 7)), lost.length > 0 && /* @__PURE__ */ React8.createElement("span", { title: "Restore view cannot put these in the URL (objects, functions, or unsafe text)", style: { fontFamily: theme.typography.fonts.base } }, "not restorable: ", lost.join(", ")));
 }
 function Byline(props) {
   const { comment: c, theme } = props;
-  return /* @__PURE__ */ React7.createElement("div", { style: { display: "flex", alignItems: "center", gap: 8, minWidth: 0 } }, /* @__PURE__ */ React7.createElement(Avatar, { name: c.author, size: props.size }), /* @__PURE__ */ React7.createElement("b", { style: { fontSize: 12, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, c.author), /* @__PURE__ */ React7.createElement("span", { style: { fontSize: META, color: theme.textMutedColor, whiteSpace: "nowrap" }, title: c.createdAt }, ago(c.createdAt), c.editedAt && /* @__PURE__ */ React7.createElement("span", { title: `edited ${c.editedAt}` }, " \xB7 edited")), props.trailing);
+  return /* @__PURE__ */ React8.createElement("div", { style: { display: "flex", alignItems: "center", gap: 8, minWidth: 0 } }, /* @__PURE__ */ React8.createElement(Avatar, { name: c.author, size: props.size }), /* @__PURE__ */ React8.createElement("b", { style: { fontSize: 12, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, c.author), /* @__PURE__ */ React8.createElement("span", { style: { fontSize: META, color: theme.textMutedColor, whiteSpace: "nowrap" }, title: c.createdAt }, ago(c.createdAt), c.editedAt && /* @__PURE__ */ React8.createElement("span", { title: `edited ${c.editedAt}` }, " \xB7 edited")), props.trailing);
 }
 function ThreadCard(props) {
   const { thread: t, active, canvas, actions } = props;
-  const theme = useTheme4();
-  const [hover, setHover] = useState5(false);
-  const [copied, setCopied] = useState5(false);
+  const theme = useTheme5();
+  const [hover, setHover] = useState6(false);
+  const [copied, setCopied] = useState6(false);
   const first = t.comments[0];
   const replies = t.comments.slice(1);
   const showActions = hover || active;
@@ -1020,7 +1134,7 @@ function ThreadCard(props) {
     );
   };
   const whole = isWholeEntry(t);
-  return /* @__PURE__ */ React7.createElement(
+  return /* @__PURE__ */ React8.createElement(
     "div",
     {
       onMouseEnter: () => setHover(true),
@@ -1041,7 +1155,7 @@ function ThreadCard(props) {
         opacity: t.status === "resolved" && !active ? 0.7 : 1
       }
     },
-    /* @__PURE__ */ React7.createElement(
+    /* @__PURE__ */ React8.createElement(
       "div",
       {
         role: "button",
@@ -1057,15 +1171,15 @@ function ThreadCard(props) {
         title: props.rowTitle,
         style: { display: "flex", flexDirection: "column", gap: 4, cursor: "pointer", outlineOffset: 2 }
       },
-      first && /* @__PURE__ */ React7.createElement(
+      first && /* @__PURE__ */ React8.createElement(
         Byline,
         {
           comment: first,
           theme,
-          trailing: /* @__PURE__ */ React7.createElement(React7.Fragment, null, /* @__PURE__ */ React7.createElement("span", { style: { flex: 1 } }), t.number > 0 && /* @__PURE__ */ React7.createElement("span", { style: { fontSize: META, color: theme.textMutedColor } }, "#", t.number), /* @__PURE__ */ React7.createElement(StatusDot, { theme, status: t.status, title: STATUS_TITLE[t.status] }))
+          trailing: /* @__PURE__ */ React8.createElement(React8.Fragment, null, /* @__PURE__ */ React8.createElement("span", { style: { flex: 1 } }), t.number > 0 && /* @__PURE__ */ React8.createElement("span", { style: { fontSize: META, color: theme.textMutedColor } }, "#", t.number), /* @__PURE__ */ React8.createElement(StatusDot, { theme, status: t.status, title: STATUS_TITLE[t.status] }))
         }
       ),
-      /* @__PURE__ */ React7.createElement("div", { style: { paddingLeft: 32, display: "flex", flexDirection: "column", gap: 4 } }, /* @__PURE__ */ React7.createElement(
+      /* @__PURE__ */ React8.createElement("div", { style: { paddingLeft: 32, display: "flex", flexDirection: "column", gap: 4 } }, /* @__PURE__ */ React8.createElement(
         Markdown,
         {
           text: first?.body ?? "",
@@ -1077,9 +1191,9 @@ function ThreadCard(props) {
             ...active ? null : { maxHeight: "4.4em", overflow: "hidden" }
           }
         }
-      ), first?.attachments && /* @__PURE__ */ React7.createElement(AttachmentStrip, { items: first.attachments, theme }), /* @__PURE__ */ React7.createElement("div", { style: { display: "flex", gap: 4, flexWrap: "wrap", alignItems: "center" } }, props.unsent && /* @__PURE__ */ React7.createElement(Chip, { theme, tone: "warning", title: "Saved in this browser; sends when the API is reachable" }, "Unsent"), whole && /* @__PURE__ */ React7.createElement(Chip, { theme, title: "A note on the whole entry, not one element" }, canvas ? "Whole story" : "Whole page"), canvas?.unpinned && /* @__PURE__ */ React7.createElement(Chip, { theme, tone: "warning", title: "Its element is not in the story right now; the note stays on the story" }, "Unpinned"), t.component?.name && /* @__PURE__ */ React7.createElement(Chip, { theme }, t.component.name), t.transient && /* @__PURE__ */ React7.createElement(Chip, { theme, title: "Left inside a frozen view; View shows the exact state" }, "\u2744 frozen"), !active && replies.length > 0 && /* @__PURE__ */ React7.createElement("span", { style: { fontSize: META, color: theme.textMutedColor } }, replies.length, " ", replies.length === 1 ? "reply" : "replies", " \xB7 last ", ago(replies[replies.length - 1].createdAt))), /* @__PURE__ */ React7.createElement(ContextLine, { thread: t, meta: props.meta, theme }), t.component?.source && /* @__PURE__ */ React7.createElement("div", { style: { fontSize: 10, color: theme.textMutedColor, fontFamily: theme.typography.fonts.mono } }, t.component.source.file, t.component.source.line ? `:${t.component.source.line}` : ""))
+      ), first?.attachments && /* @__PURE__ */ React8.createElement(AttachmentStrip, { items: first.attachments, theme }), /* @__PURE__ */ React8.createElement("div", { style: { display: "flex", gap: 4, flexWrap: "wrap", alignItems: "center" } }, props.unsent && /* @__PURE__ */ React8.createElement(Chip, { theme, tone: "warning", title: "Saved in this browser; sends when the API is reachable" }, "Unsent"), whole && /* @__PURE__ */ React8.createElement(Chip, { theme, title: "A note on the whole entry, not one element" }, canvas ? "Whole story" : "Whole page"), canvas?.unpinned && /* @__PURE__ */ React8.createElement(Chip, { theme, tone: "warning", title: "Its element is not in the story right now; the note stays on the story" }, "Unpinned"), t.component?.name && /* @__PURE__ */ React8.createElement(Chip, { theme }, t.component.name), t.transient && /* @__PURE__ */ React8.createElement(Chip, { theme, title: "Left inside a frozen view; View shows the exact state" }, "\u2744 frozen"), !active && replies.length > 0 && /* @__PURE__ */ React8.createElement("span", { style: { fontSize: META, color: theme.textMutedColor } }, replies.length, " ", replies.length === 1 ? "reply" : "replies", " \xB7 last ", ago(replies[replies.length - 1].createdAt))), /* @__PURE__ */ React8.createElement(ContextLine, { thread: t, meta: props.meta, theme }), t.component?.source && /* @__PURE__ */ React8.createElement("div", { style: { fontSize: 10, color: theme.textMutedColor, fontFamily: theme.typography.fonts.mono } }, t.component.source.file, t.component.source.line ? `:${t.component.source.line}` : ""))
     ),
-    /* @__PURE__ */ React7.createElement("div", { style: { paddingLeft: 32, display: "flex", gap: 4, flexWrap: "wrap", alignItems: "center", visibility: showActions ? "visible" : "hidden", height: showActions ? void 0 : 0, marginTop: showActions ? 0 : -8 } }, canvas?.hasSnapshot && /* @__PURE__ */ React7.createElement(React7.Fragment, null, /* @__PURE__ */ React7.createElement(
+    /* @__PURE__ */ React8.createElement("div", { style: { paddingLeft: 32, display: "flex", gap: 4, flexWrap: "wrap", alignItems: "center", visibility: showActions ? "visible" : "hidden", height: showActions ? void 0 : 0, marginTop: showActions ? 0 : -8 } }, canvas?.hasSnapshot && /* @__PURE__ */ React8.createElement(React8.Fragment, null, /* @__PURE__ */ React8.createElement(
       Button,
       {
         theme,
@@ -1088,9 +1202,9 @@ function ThreadCard(props) {
         title: canvas.recallPending ? "The story is still loading" : "Re-create the view the note was left on and show its pin alone (Esc returns)",
         onClick: stop(canvas.onRecall)
       },
-      /* @__PURE__ */ React7.createElement(EyeIcon, { width: 12, height: 12 }),
+      /* @__PURE__ */ React8.createElement(EyeIcon, { width: 12, height: 12 }),
       " View"
-    ), /* @__PURE__ */ React7.createElement(
+    ), /* @__PURE__ */ React8.createElement(
       "a",
       {
         href: `${API_BASE}/threads/${encodeURIComponent(t.id)}/snapshot?format=html`,
@@ -1100,10 +1214,10 @@ function ThreadCard(props) {
         style: { ...ghostLink(theme) },
         onClick: (e) => e.stopPropagation()
       },
-      /* @__PURE__ */ React7.createElement(CameraIcon, { width: 12, height: 12 }),
+      /* @__PURE__ */ React8.createElement(CameraIcon, { width: 12, height: 12 }),
       " DOM"
-    )), props.restorable && /* @__PURE__ */ React7.createElement(Button, { theme, variant: "ghost", title: "Reopen this story with the note's theme and args", onClick: stop(() => restoreView(t)) }, /* @__PURE__ */ React7.createElement(UndoIcon, { width: 12, height: 12 }), " Restore view"), props.onRepin && (whole || canvas?.unpinned) && /* @__PURE__ */ React7.createElement(Button, { theme, variant: "ghost", title: "Click an element to attach this note to it (Esc cancels)", onClick: stop(props.onRepin) }, /* @__PURE__ */ React7.createElement(PinIcon, { width: 12, height: 12 }), " ", whole ? "Pin to element" : "Re-attach"), /* @__PURE__ */ React7.createElement(Button, { theme, variant: "ghost", title: "Copy a link that reopens this note", onClick: stop(copyLink) }, /* @__PURE__ */ React7.createElement(LinkIcon, { width: 12, height: 12 }), " ", copied ? "Copied" : "Copy link")),
-    active && /* @__PURE__ */ React7.createElement(Conversation, { thread: t, replies, actions, me: props.me, theme })
+    )), props.restorable && /* @__PURE__ */ React8.createElement(Button, { theme, variant: "ghost", title: "Reopen this story with the note's theme and args", onClick: stop(() => restoreView(t)) }, /* @__PURE__ */ React8.createElement(UndoIcon, { width: 12, height: 12 }), " Restore view"), props.onRepin && (whole || canvas?.unpinned) && /* @__PURE__ */ React8.createElement(Button, { theme, variant: "ghost", title: "Click an element to attach this note to it (Esc cancels)", onClick: stop(props.onRepin) }, /* @__PURE__ */ React8.createElement(PinIcon, { width: 12, height: 12 }), " ", whole ? "Pin to element" : "Re-attach"), /* @__PURE__ */ React8.createElement(Button, { theme, variant: "ghost", title: "Copy a link that reopens this note", onClick: stop(copyLink) }, /* @__PURE__ */ React8.createElement(LinkIcon, { width: 12, height: 12 }), " ", copied ? "Copied" : "Copy link")),
+    active && /* @__PURE__ */ React8.createElement(Conversation, { thread: t, replies, actions, me: props.me, theme })
   );
 }
 function ghostLink(theme) {
@@ -1111,20 +1225,19 @@ function ghostLink(theme) {
 }
 function CommentView(props) {
   const { comment: c, theme, actions } = props;
-  const [editing, setEditing] = useState5(false);
+  const [editing, setEditing] = useState6(false);
   const mine = !!props.me.trim() && props.me.trim() === c.author;
-  return /* @__PURE__ */ React7.createElement("div", { style: { display: "flex", flexDirection: "column", gap: 4 } }, /* @__PURE__ */ React7.createElement(
+  return /* @__PURE__ */ React8.createElement("div", { style: { display: "flex", flexDirection: "column", gap: 4 } }, /* @__PURE__ */ React8.createElement(
     Byline,
     {
       comment: c,
       theme,
       size: props.size,
-      trailing: mine && !editing ? /* @__PURE__ */ React7.createElement(Button, { theme, variant: "ghost", style: { height: 20, padding: "0 4px" }, onClick: () => setEditing(true), "aria-label": "Edit comment" }, "Edit") : null
+      trailing: mine && !editing ? /* @__PURE__ */ React8.createElement(Button, { theme, variant: "ghost", style: { height: 20, padding: "0 4px" }, onClick: () => setEditing(true), "aria-label": "Edit comment" }, "Edit") : null
     }
-  ), /* @__PURE__ */ React7.createElement("div", { style: { paddingLeft: (props.size ?? 24) + 8 } }, editing ? /* @__PURE__ */ React7.createElement(
+  ), /* @__PURE__ */ React8.createElement("div", { style: { paddingLeft: (props.size ?? 24) + 8 } }, editing ? /* @__PURE__ */ React8.createElement(
     NoteInput,
     {
-      author: props.me,
       initial: c.body,
       placeholder: "Edit your comment.",
       submitLabel: "Save",
@@ -1138,7 +1251,7 @@ function CommentView(props) {
         return ok;
       }
     }
-  ) : /* @__PURE__ */ React7.createElement(React7.Fragment, null, /* @__PURE__ */ React7.createElement(Markdown, { text: c.body, theme, style: { fontSize: 12, lineHeight: 1.45 } }), c.attachments && /* @__PURE__ */ React7.createElement(AttachmentStrip, { items: c.attachments, theme }))));
+  ) : /* @__PURE__ */ React8.createElement(React8.Fragment, null, /* @__PURE__ */ React8.createElement(Markdown, { text: c.body, theme, style: { fontSize: 12, lineHeight: 1.45 } }), c.attachments && /* @__PURE__ */ React8.createElement(AttachmentStrip, { items: c.attachments, theme }))));
 }
 var STATUS_ACTIONS = {
   open: [{ to: "resolved", label: "Resolve", title: "Resolve", tone: "positive" }],
@@ -1154,15 +1267,15 @@ var STATUS_ACTIONS = {
 };
 function Conversation(props) {
   const { thread: t, actions, theme } = props;
-  const [rejecting, setRejecting] = useState5(false);
-  const [confirmingDelete, setConfirmingDelete] = useState5(false);
-  useEffect4(() => {
+  const [rejecting, setRejecting] = useState6(false);
+  const [confirmingDelete, setConfirmingDelete] = useState6(false);
+  useEffect5(() => {
     if (!confirmingDelete) return void 0;
     const reset = window.setTimeout(() => setConfirmingDelete(false), 3e3);
     return () => window.clearTimeout(reset);
   }, [confirmingDelete]);
   const first = t.comments[0];
-  return /* @__PURE__ */ React7.createElement("div", { style: { display: "flex", flexDirection: "column", gap: 8, paddingLeft: 32 }, onClick: (e) => e.stopPropagation() }, first && props.me.trim() === first.author && /* @__PURE__ */ React7.createElement(OwnFirstEdit, { thread: t, comment: first, actions, me: props.me, theme }), props.replies.map((c) => /* @__PURE__ */ React7.createElement("div", { key: c.id, style: { paddingLeft: 8, borderLeft: `2px solid ${theme.appBorderColor}` } }, /* @__PURE__ */ React7.createElement(CommentView, { thread: t, comment: c, actions, me: props.me, theme, size: 20 }))), /* @__PURE__ */ React7.createElement("div", { style: { display: "flex", gap: 4, flexWrap: "wrap", alignItems: "center" } }, STATUS_ACTIONS[t.status].map((a) => /* @__PURE__ */ React7.createElement(
+  return /* @__PURE__ */ React8.createElement("div", { style: { display: "flex", flexDirection: "column", gap: 8, paddingLeft: 32 }, onClick: (e) => e.stopPropagation() }, first && props.me.trim() === first.author && /* @__PURE__ */ React8.createElement(OwnFirstEdit, { thread: t, comment: first, actions, me: props.me, theme }), props.replies.map((c) => /* @__PURE__ */ React8.createElement("div", { key: c.id, style: { paddingLeft: 8, borderLeft: `2px solid ${theme.appBorderColor}` } }, /* @__PURE__ */ React8.createElement(CommentView, { thread: t, comment: c, actions, me: props.me, theme, size: 20 }))), /* @__PURE__ */ React8.createElement("div", { style: { display: "flex", gap: 4, flexWrap: "wrap", alignItems: "center" } }, STATUS_ACTIONS[t.status].map((a) => /* @__PURE__ */ React8.createElement(
     Button,
     {
       key: a.to,
@@ -1175,7 +1288,7 @@ function Conversation(props) {
       onClick: () => a.to === "rejected" ? setRejecting((v) => !v) : void actions.setStatus(t, a.to)
     },
     a.label
-  )), /* @__PURE__ */ React7.createElement("span", { style: { flex: 1 } }), /* @__PURE__ */ React7.createElement(
+  )), /* @__PURE__ */ React8.createElement("span", { style: { flex: 1 } }), /* @__PURE__ */ React8.createElement(
     Button,
     {
       theme,
@@ -1190,11 +1303,10 @@ function Conversation(props) {
       }
     },
     confirmingDelete ? "Click again to delete" : "Delete"
-  )), rejecting ? /* @__PURE__ */ React7.createElement(
+  )), rejecting ? /* @__PURE__ */ React8.createElement(
     NoteInput,
     {
       key: "reject",
-      author: props.me,
       placeholder: "Why is the fix not right? The agent sees this reply.",
       submitLabel: "Reject fix",
       submitTone: "negative",
@@ -1207,11 +1319,10 @@ function Conversation(props) {
         return ok;
       }
     }
-  ) : /* @__PURE__ */ React7.createElement(
+  ) : /* @__PURE__ */ React8.createElement(
     NoteInput,
     {
       key: "reply",
-      author: props.me,
       placeholder: "Reply\u2026",
       submitLabel: "Reply",
       busy: actions.busy,
@@ -1220,13 +1331,12 @@ function Conversation(props) {
   ));
 }
 function OwnFirstEdit(props) {
-  const [editing, setEditing] = useState5(false);
+  const [editing, setEditing] = useState6(false);
   if (!editing)
-    return /* @__PURE__ */ React7.createElement("div", null, /* @__PURE__ */ React7.createElement(Button, { theme: props.theme, variant: "ghost", style: { height: 20, padding: "0 4px" }, onClick: () => setEditing(true) }, "Edit note"));
-  return /* @__PURE__ */ React7.createElement(
+    return /* @__PURE__ */ React8.createElement("div", null, /* @__PURE__ */ React8.createElement(Button, { theme: props.theme, variant: "ghost", style: { height: 20, padding: "0 4px" }, onClick: () => setEditing(true) }, "Edit note"));
+  return /* @__PURE__ */ React8.createElement(
     NoteInput,
     {
-      author: props.me,
       initial: props.comment.body,
       placeholder: "Edit your note.",
       submitLabel: "Save",
@@ -1250,14 +1360,14 @@ var openDocsPopover = (patch) => docsPopover.set({ ...docsPopover.get(), open: t
 var close = () => docsPopover.set({ open: false, composing: false, threadId: null });
 function DocsPopover(props) {
   const state = useStore(docsPopover);
-  const [pos, setPos] = useState6(null);
-  const box = useRef3(null);
+  const [pos, setPos] = useState7(null);
+  const box = useRef4(null);
   useLayoutEffect(() => {
     if (!state.open || !props.anchor.current) return;
     const r = props.anchor.current.getBoundingClientRect();
     setPos({ top: r.bottom + 6, left: Math.max(8, Math.min(r.left, window.innerWidth - POPOVER_WIDTH - 8)) });
   }, [state.open, props.anchor]);
-  useEffect5(() => {
+  useEffect6(() => {
     if (!state.open) return void 0;
     const onDown = (e) => {
       const t = e.target;
@@ -1277,29 +1387,29 @@ function DocsPopover(props) {
     };
   }, [state.open, props.anchor]);
   if (!state.open || !pos) return null;
-  return createPortal2(
-    /* @__PURE__ */ React8.createElement("div", { ref: box, role: "dialog", "aria-label": "Notes on this page", style: { position: "fixed", top: pos.top, left: pos.left, zIndex: 1e3 } }, /* @__PURE__ */ React8.createElement(DocsNotes, { entryId: props.entryId, state })),
+  return createPortal3(
+    /* @__PURE__ */ React9.createElement("div", { ref: box, role: "dialog", "aria-label": "Notes on this page", style: { position: "fixed", top: pos.top, left: pos.left, zIndex: 1e3 } }, /* @__PURE__ */ React9.createElement(DocsNotes, { entryId: props.entryId, state })),
     document.body
   );
 }
 function DocsNotes(props) {
   const { entryId, state } = props;
-  const theme = useTheme5();
+  const theme = useTheme6();
   const api = useStorybookApi();
   const { ui } = usePreviewUi();
   const metaInfo = useStore(meta);
-  const [author, saveAuthor] = useAuthor();
-  const threads = useThreads(entryId, author);
-  const [search, setSearch] = useState6({ query: "", author: "" });
+  const author = useAuthorName();
+  const threads = useThreads(entryId);
+  const [search, setSearch] = useState7({ query: "", author: "" });
   const all = threads.view.threads;
   const authors = useMemo3(() => authorsOf(all), [all]);
   const list = useMemo3(() => byRecent(all).filter((t) => matchesSearch(t, search.query, search.author)), [all, search]);
-  const [activeId, setActiveId] = useState6(state.threadId);
-  useEffect5(() => setActiveId(state.threadId), [state.threadId]);
+  const [activeId, setActiveId] = useState7(state.threadId);
+  useEffect6(() => setActiveId(state.threadId), [state.threadId]);
   const canPin = ui?.storyId === entryId;
   const entry = api.getData(entryId);
   const title = `Notes on ${[entry?.title, entry?.name].filter(Boolean).join(" \u203A ") || "this page"}`;
-  return /* @__PURE__ */ React8.createElement(
+  return /* @__PURE__ */ React9.createElement(
     "div",
     {
       style: {
@@ -1317,38 +1427,35 @@ function DocsNotes(props) {
         fontSize: 12
       }
     },
-    /* @__PURE__ */ React8.createElement("div", { style: { display: "flex", flexDirection: "column", gap: 8, paddingBottom: 8, borderBottom: `1px solid ${theme.appBorderColor}` } }, /* @__PURE__ */ React8.createElement("div", { style: { display: "flex", gap: 8, alignItems: "center" } }, /* @__PURE__ */ React8.createElement("b", { style: { flex: 1, fontSize: theme.typography.size.s2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }, title }, title), /* @__PURE__ */ React8.createElement(Button, { theme, variant: "ghost", "aria-label": "Close", title: "Close (Esc)", onClick: close }, "\xD7")), /* @__PURE__ */ React8.createElement("div", { style: { display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" } }, /* @__PURE__ */ React8.createElement(Button, { theme, variant: "solid", "aria-expanded": state.composing, onClick: () => openDocsPopover({ composing: !state.composing }), title: "A note on this whole page" }, "+ Note on page"), canPin && /* @__PURE__ */ React8.createElement(
+    /* @__PURE__ */ React9.createElement("div", { style: { display: "flex", flexDirection: "column", gap: 8, paddingBottom: 8, borderBottom: `1px solid ${theme.appBorderColor}` } }, /* @__PURE__ */ React9.createElement("div", { style: { display: "flex", gap: 8, alignItems: "center" } }, /* @__PURE__ */ React9.createElement("b", { style: { flex: 1, fontSize: theme.typography.size.s2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }, title }, title), /* @__PURE__ */ React9.createElement(Button, { theme, variant: "ghost", "aria-label": "Close", title: "Close (Esc)", onClick: close }, "\xD7")), /* @__PURE__ */ React9.createElement("div", { style: { display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" } }, /* @__PURE__ */ React9.createElement(Button, { theme, variant: "solid", "aria-expanded": state.composing, onClick: () => state.composing ? openDocsPopover({ composing: false }) : withAuthor(() => openDocsPopover({ composing: true })), title: "A note on this whole page" }, "+ Note on page"), canPin && /* @__PURE__ */ React9.createElement(
       Button,
       {
         theme,
         variant: "outline",
         title: "Click an element on the page to leave a note on it",
-        onClick: () => {
+        onClick: () => withAuthor(() => {
           sendUiCommand({ command: "pin" });
           close();
-        }
+        })
       },
-      /* @__PURE__ */ React8.createElement(PinIcon2, { width: 12, height: 12 }),
+      /* @__PURE__ */ React9.createElement(PinIcon2, { width: 12, height: 12 }),
       " Pin to element"
-    )), all.length > 2 && /* @__PURE__ */ React8.createElement(SearchBar, { theme, value: search, onChange: setSearch, authors })),
-    /* @__PURE__ */ React8.createElement(ConnectionBanner, null),
-    threads.error && /* @__PURE__ */ React8.createElement("div", { role: "alert", style: banner(theme.color.negative) }, threads.error),
-    threads.notice && /* @__PURE__ */ React8.createElement("div", { role: "status", style: banner(theme.color.positive) }, threads.notice),
-    state.composing && /* @__PURE__ */ React8.createElement(
+    )), all.length > 2 && /* @__PURE__ */ React9.createElement(SearchBar, { theme, value: search, onChange: setSearch, authors })),
+    /* @__PURE__ */ React9.createElement(ConnectionBanner, null),
+    threads.error && /* @__PURE__ */ React9.createElement("div", { role: "alert", style: banner(theme.color.negative) }, threads.error),
+    threads.notice && /* @__PURE__ */ React9.createElement("div", { role: "status", style: banner(theme.color.positive) }, threads.notice),
+    state.composing && /* @__PURE__ */ React9.createElement(
       Composer,
       {
         heading: "Note on this whole page",
         placeholder: "What's wrong with this page?",
-        author,
-        onAuthorChange: saveAuthor,
         busy: threads.busy,
         onCancel: () => openDocsPopover({ composing: false }),
-        onSubmit: async ({ body, author: name, attachments }) => {
+        onSubmit: async ({ body, attachments }) => {
           const ok = await threads.create({
             storyId: entryId,
             story: { storyId: entryId, title: entry?.title, name: entry?.name, importPath: entry?.importPath },
             body,
-            author: name,
             attachments
           });
           if (ok) openDocsPopover({ composing: false });
@@ -1356,13 +1463,13 @@ function DocsNotes(props) {
         }
       }
     ),
-    /* @__PURE__ */ React8.createElement(
+    /* @__PURE__ */ React9.createElement(
       ThreadList,
       {
         threads: list,
         grouped: false,
         empty: search.query || search.author ? "No notes match the search." : "No notes on this page yet.",
-        renderCard: (t) => /* @__PURE__ */ React8.createElement(
+        renderCard: (t) => /* @__PURE__ */ React9.createElement(
           ThreadCard,
           {
             key: t.id,
@@ -1374,8 +1481,10 @@ function DocsNotes(props) {
             actions: threads,
             me: author,
             onRepin: canPin ? () => {
-              sendUiCommand({ command: "repin", threadId: t.id });
-              close();
+              withAuthor(() => {
+                sendUiCommand({ command: "repin", threadId: t.id });
+                close();
+              });
             } : void 0,
             onClick: () => setActiveId(t.id === activeId ? null : t.id)
           }
@@ -1386,9 +1495,9 @@ function DocsNotes(props) {
 }
 
 // src/manager/Panel.tsx
-import React9, { useEffect as useEffect6, useMemo as useMemo4, useState as useState7 } from "react";
-import { addons as addons4, useStorybookApi as useStorybookApi2, useStorybookState } from "storybook/manager-api";
-import { useTheme as useTheme6 } from "storybook/theming";
+import React10, { useEffect as useEffect7, useMemo as useMemo4, useState as useState8 } from "react";
+import { addons as addons5, useStorybookApi as useStorybookApi2, useStorybookState } from "storybook/manager-api";
+import { useTheme as useTheme7 } from "storybook/theming";
 import { BellIcon } from "@storybook/icons";
 var SORT_KEY = "communicado:sort";
 var FILTERS = {
@@ -1399,7 +1508,7 @@ var FILTERS = {
   all: { label: "All", title: "Every note, resolved included", test: () => true, empty: "" }
 };
 function emitUntilAck(event, ackEvent, id, onDone) {
-  const ch = addons4.getChannel();
+  const ch = addons5.getChannel();
   let attempts = 0;
   let done = false;
   const finish = () => {
@@ -1428,20 +1537,20 @@ var readSort = () => {
   }
 };
 function NotesPanel() {
-  const theme = useTheme6();
+  const theme = useTheme7();
   const api = useStorybookApi2();
   const state = useStorybookState();
   const storyId = state.storyId;
   const { ui, hk, hotkeysOn } = usePreviewUi();
   const metaInfo = useStore(meta);
-  const pending = useStore(pendingSelect);
+  const pending2 = useStore(pendingSelect);
   const notifying = useStore(notifyEnabled);
-  const [author, saveAuthor] = useAuthor();
-  const [scope, setScope] = useState7("story");
+  const author = useAuthorName();
+  const [scope, setScope] = useState8("story");
   const inbox = scope === "all";
-  const [filter, setFilter] = useState7("active");
-  const [search, setSearch] = useState7({ query: "", author: "" });
-  const [sort, setSortState] = useState7(readSort);
+  const [filter, setFilter] = useState8("active");
+  const [search, setSearch] = useState8({ query: "", author: "" });
+  const [sort, setSortState] = useState8(readSort);
   const setSort = (s) => {
     setSortState(s);
     try {
@@ -1449,21 +1558,21 @@ function NotesPanel() {
     } catch {
     }
   };
-  const [activeId, setActiveId] = useState7(null);
-  const [composing, setComposing] = useState7(false);
-  const [recallsPending, setRecallsPending] = useState7(0);
-  const threads = useThreads(inbox ? void 0 : storyId, author);
+  const [activeId, setActiveId] = useState8(null);
+  const [composing, setComposing] = useState8(false);
+  const [recallsPending, setRecallsPending] = useState8(0);
+  const threads = useThreads(inbox ? void 0 : storyId);
   const all = threads.view.threads;
   const focus = (t) => {
     setActiveId(t.id);
-    if (t.storyId === storyId) return addons4.getChannel().emit(FOCUS_THREAD, t.id);
+    if (t.storyId === storyId) return addons5.getChannel().emit(FOCUS_THREAD, t.id);
     api.selectStory(t.storyId);
     emitUntilAck(FOCUS_THREAD, THREAD_FOCUSED, t.id, () => {
     });
   };
   const recall = (t) => {
     setActiveId(t.id);
-    if (t.storyId === storyId) return addons4.getChannel().emit(RECALL_THREAD, t.id);
+    if (t.storyId === storyId) return addons5.getChannel().emit(RECALL_THREAD, t.id);
     api.selectStory(t.storyId);
     setRecallsPending((n) => n + 1);
     emitUntilAck(RECALL_THREAD, THREAD_RECALLED, t.id, () => setRecallsPending((n) => n - 1));
@@ -1473,16 +1582,16 @@ function NotesPanel() {
     if (isWholeEntry(t)) setActiveId(t.id);
     else focus(t);
   };
-  useEffect6(() => {
-    if (!pending) return;
-    const t = all.find((x) => x.id === pending);
+  useEffect7(() => {
+    if (!pending2) return;
+    const t = all.find((x) => x.id === pending2);
     if (!t) return;
     pendingSelect.set(null);
     setScope("story");
     if (!FILTERS[filter].test(t)) setFilter("all");
     if (isWholeEntry(t)) setActiveId(t.id);
     else focus(t);
-  }, [pending, all]);
+  }, [pending2, all]);
   const ordered = useMemo4(() => sort === "recent" && !inbox ? byRecent(all) : byStory(all), [all, sort, inbox]);
   const authors = useMemo4(() => authorsOf(all), [all]);
   const shown = useMemo4(
@@ -1507,8 +1616,8 @@ function NotesPanel() {
   const contextText = context ? [context.theme && `theme ${context.theme}`, context.viewport && `${context.viewport.width}\xD7${context.viewport.height}`, compactArgs(context.args)].filter(Boolean).join(" \xB7 ") || "default view" : "context not reported yet";
   const searching = !!search.query.trim() || !!search.author;
   const pinKey = hotkeyLabel(hk.pin, DEFAULT_HOTKEYS.pin);
-  const empty = searching ? "No notes match the search." : all.length ? FILTERS[filter].empty : inbox ? "Nothing waiting on any story." : /* @__PURE__ */ React9.createElement(React9.Fragment, null, "No notes yet. Click ", /* @__PURE__ */ React9.createElement("b", null, "Comment"), " in the toolbar", hotkeysOn ? /* @__PURE__ */ React9.createElement(React9.Fragment, null, " (or press ", /* @__PURE__ */ React9.createElement("b", null, pinKey), ")") : null, ", then click an element.");
-  return /* @__PURE__ */ React9.createElement("div", { style: { fontFamily: theme.typography.fonts.base, fontSize: 12, padding: "8px 16px 0", height: "100%", display: "flex", flexDirection: "column", overflow: "hidden", boxSizing: "border-box", color: theme.textColor } }, /* @__PURE__ */ React9.createElement("div", { style: { flexShrink: 0, display: "flex", flexDirection: "column", gap: 8, paddingBottom: 8, borderBottom: `1px solid ${theme.appBorderColor}` } }, /* @__PURE__ */ React9.createElement("div", { style: { display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" } }, /* @__PURE__ */ React9.createElement(
+  const empty = searching ? "No notes match the search." : all.length ? FILTERS[filter].empty : inbox ? "Nothing waiting on any story." : /* @__PURE__ */ React10.createElement(React10.Fragment, null, "No notes yet. Click ", /* @__PURE__ */ React10.createElement("b", null, "Comment"), " in the toolbar", hotkeysOn ? /* @__PURE__ */ React10.createElement(React10.Fragment, null, " (or press ", /* @__PURE__ */ React10.createElement("b", null, pinKey), ")") : null, ", then click an element.");
+  return /* @__PURE__ */ React10.createElement("div", { style: { fontFamily: theme.typography.fonts.base, fontSize: 12, padding: "8px 16px 0", height: "100%", display: "flex", flexDirection: "column", overflow: "hidden", boxSizing: "border-box", color: theme.textColor } }, /* @__PURE__ */ React10.createElement("div", { style: { flexShrink: 0, display: "flex", flexDirection: "column", gap: 8, paddingBottom: 8, borderBottom: `1px solid ${theme.appBorderColor}` } }, /* @__PURE__ */ React10.createElement("div", { style: { display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" } }, /* @__PURE__ */ React10.createElement(
     Segmented,
     {
       theme,
@@ -1520,7 +1629,7 @@ function NotesPanel() {
         { value: "all", label: "Inbox", title: "Unresolved notes on every story; click one to restore its view" }
       ]
     }
-  ), !inbox && /* @__PURE__ */ React9.createElement(
+  ), !inbox && /* @__PURE__ */ React10.createElement(
     Segmented,
     {
       theme,
@@ -1529,7 +1638,7 @@ function NotesPanel() {
       onChange: setFilter,
       options: Object.keys(FILTERS).map((f) => ({ value: f, label: FILTERS[f].label, title: FILTERS[f].title }))
     }
-  ), !inbox && /* @__PURE__ */ React9.createElement(
+  ), !inbox && /* @__PURE__ */ React10.createElement(
     Segmented,
     {
       theme,
@@ -1541,7 +1650,7 @@ function NotesPanel() {
         { value: "story", label: "By number", title: "Note number: resolving never reorders the list" }
       ]
     }
-  ), /* @__PURE__ */ React9.createElement("span", { style: { flex: 1 } }), notifySupported && /* @__PURE__ */ React9.createElement(
+  ), /* @__PURE__ */ React10.createElement("span", { style: { flex: 1 } }), notifySupported && /* @__PURE__ */ React10.createElement(
     Button,
     {
       theme,
@@ -1551,20 +1660,18 @@ function NotesPanel() {
       title: notifying ? "Desktop notifications on: click to turn off" : "Notify me when my notes are ready to check or get a reply, and of new notes while this tab is hidden",
       onClick: () => void setNotify(!notifying).then((ok) => !ok && !notifying && threads.setError("Notifications are blocked for this site in the browser settings"))
     },
-    /* @__PURE__ */ React9.createElement(BellIcon, { width: 12, height: 12 }),
+    /* @__PURE__ */ React10.createElement(BellIcon, { width: 12, height: 12 }),
     " ",
     notifying ? "Notifying" : "Notify me"
-  ), /* @__PURE__ */ React9.createElement(
-    "input",
+  ), /* @__PURE__ */ React10.createElement("span", { style: { fontSize: META, color: theme.textMutedColor, whiteSpace: "nowrap" } }, author ? /* @__PURE__ */ React10.createElement(React10.Fragment, null, "Commenting as ", /* @__PURE__ */ React10.createElement("b", { style: { color: theme.textColor } }, author), " \xB7", " ") : null, /* @__PURE__ */ React10.createElement(
+    "button",
     {
-      style: { ...inputStyle(theme), width: 120 },
-      value: author,
-      onChange: (e) => saveAuthor(e.target.value),
-      placeholder: "Your name",
-      "aria-label": "Your name",
-      title: "Your name on notes and replies (remembered in this browser)"
-    }
-  )), /* @__PURE__ */ React9.createElement("div", { style: { display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" } }, /* @__PURE__ */ React9.createElement(SearchBar, { theme, value: search, onChange: setSearch, authors, style: { flex: "1 1 260px", maxWidth: 480 } }), /* @__PURE__ */ React9.createElement("span", { style: { fontSize: META, color: theme.textMutedColor, whiteSpace: "nowrap" } }, summary), /* @__PURE__ */ React9.createElement("span", { style: { flex: 1 } }), /* @__PURE__ */ React9.createElement(
+      type: "button",
+      onClick: changeAuthor,
+      style: { padding: 0, border: "none", background: "none", font: "inherit", color: theme.color.secondary, cursor: "pointer", textDecoration: "underline" }
+    },
+    author ? "change" : "Set your name"
+  ))), /* @__PURE__ */ React10.createElement("div", { style: { display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" } }, /* @__PURE__ */ React10.createElement(SearchBar, { theme, value: search, onChange: setSearch, authors, style: { flex: "1 1 260px", maxWidth: 480 } }), /* @__PURE__ */ React10.createElement("span", { style: { fontSize: META, color: theme.textMutedColor, whiteSpace: "nowrap" } }, summary), /* @__PURE__ */ React10.createElement("span", { style: { flex: 1 } }), /* @__PURE__ */ React10.createElement(
     Button,
     {
       theme,
@@ -1572,28 +1679,28 @@ function NotesPanel() {
       disabled: !storyId,
       "aria-expanded": composing,
       onClick: () => {
-        setScope("story");
-        setComposing((v) => !v);
+        if (composing) return setComposing(false);
+        withAuthor(() => {
+          setScope("story");
+          setComposing(true);
+        });
       },
       title: "A note on the whole story, not one element"
     },
     "+ Note on story"
-  ))), /* @__PURE__ */ React9.createElement("div", { style: { flex: 1, minHeight: 0, overflowY: "auto" } }, /* @__PURE__ */ React9.createElement(ConnectionBanner, null), threads.error && /* @__PURE__ */ React9.createElement("div", { role: "alert", style: banner(theme.color.negative) }, threads.error), composing && storyId && /* @__PURE__ */ React9.createElement(
+  ))), /* @__PURE__ */ React10.createElement("div", { style: { flex: 1, minHeight: 0, overflowY: "auto" } }, /* @__PURE__ */ React10.createElement(ConnectionBanner, null), threads.error && /* @__PURE__ */ React10.createElement("div", { role: "alert", style: banner(theme.color.negative) }, threads.error), composing && storyId && /* @__PURE__ */ React10.createElement(
     Composer,
     {
       heading: `Note on the whole story \xB7 ${contextText}`,
       placeholder: "What's wrong with this story?",
-      author,
-      onAuthorChange: saveAuthor,
       busy: threads.busy,
       onCancel: () => setComposing(false),
-      onSubmit: async ({ body, author: name, attachments }) => {
+      onSubmit: async ({ body, attachments }) => {
         const story = api.getCurrentStoryData();
         const ok = await threads.create({
           storyId,
           story: { storyId, title: story?.title, name: story?.name, importPath: story?.importPath },
           body,
-          author: name,
           context,
           attachments
         });
@@ -1601,13 +1708,13 @@ function NotesPanel() {
         return ok;
       }
     }
-  ), threads.notice && /* @__PURE__ */ React9.createElement("div", { role: "status", style: banner(theme.color.positive) }, threads.notice), /* @__PURE__ */ React9.createElement(
+  ), threads.notice && /* @__PURE__ */ React10.createElement("div", { role: "status", style: banner(theme.color.positive) }, threads.notice), /* @__PURE__ */ React10.createElement(
     ThreadList,
     {
       threads: shown,
       grouped: inbox,
       empty,
-      renderCard: (t) => /* @__PURE__ */ React9.createElement(
+      renderCard: (t) => /* @__PURE__ */ React10.createElement(
         ThreadCard,
         {
           key: t.id,
@@ -1619,13 +1726,13 @@ function NotesPanel() {
           actions: threads,
           me: author,
           canvas: { hasSnapshot: threads.snapshots.has(t.id), unpinned: unpinnedIds.has(t.id), recallPending: recallsPending > 0, onRecall: () => recall(t) },
-          onRepin: inbox || t.storyId !== storyId ? void 0 : () => sendUiCommand({ command: "repin", threadId: t.id }),
+          onRepin: inbox || t.storyId !== storyId ? void 0 : () => withAuthor(() => sendUiCommand({ command: "repin", threadId: t.id })),
           onClick: () => inbox ? restoreView(t) : select(t),
           rowTitle: inbox ? "Restore this note\u2019s view (story, theme, args)" : void 0
         }
       )
     }
-  )), /* @__PURE__ */ React9.createElement("div", { style: { flexShrink: 0, display: "flex", gap: 4, alignItems: "center", flexWrap: "wrap", padding: "4px 0", borderTop: `1px solid ${theme.appBorderColor}`, minWidth: 0 } }, /* @__PURE__ */ React9.createElement("span", { style: { fontSize: META, color: theme.textMutedColor, marginRight: 4 } }, "Agent digest"), /* @__PURE__ */ React9.createElement(Button, { theme, variant: "ghost", onClick: () => exportTo("md", "copy") }, "Copy Markdown"), /* @__PURE__ */ React9.createElement(Button, { theme, variant: "ghost", onClick: () => exportTo("json", "copy") }, "Copy JSON"), /* @__PURE__ */ React9.createElement(Button, { theme, variant: "ghost", onClick: () => exportTo("md", "download") }, "Download .md"), /* @__PURE__ */ React9.createElement(Button, { theme, variant: "ghost", onClick: () => exportTo("json", "download") }, "Download .json"), /* @__PURE__ */ React9.createElement("code", { style: { flex: "1 1 0", minWidth: 0, textAlign: "right", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: 10, color: theme.textMutedColor, fontFamily: theme.typography.fonts.mono } }, `curl ${API_BASE}/export?format=md`)));
+  )), /* @__PURE__ */ React10.createElement("div", { style: { flexShrink: 0, display: "flex", gap: 4, alignItems: "center", flexWrap: "wrap", padding: "4px 0", borderTop: `1px solid ${theme.appBorderColor}`, minWidth: 0 } }, /* @__PURE__ */ React10.createElement("span", { style: { fontSize: META, color: theme.textMutedColor, marginRight: 4 } }, "Agent digest"), /* @__PURE__ */ React10.createElement(Button, { theme, variant: "ghost", onClick: () => exportTo("md", "copy") }, "Copy Markdown"), /* @__PURE__ */ React10.createElement(Button, { theme, variant: "ghost", onClick: () => exportTo("json", "copy") }, "Copy JSON"), /* @__PURE__ */ React10.createElement(Button, { theme, variant: "ghost", onClick: () => exportTo("md", "download") }, "Download .md"), /* @__PURE__ */ React10.createElement(Button, { theme, variant: "ghost", onClick: () => exportTo("json", "download") }, "Download .json"), /* @__PURE__ */ React10.createElement("code", { style: { flex: "1 1 0", minWidth: 0, textAlign: "right", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: 10, color: theme.textMutedColor, fontFamily: theme.typography.fonts.mono } }, `curl ${API_BASE}/export?format=md`)));
 }
 function download(text, filename) {
   const url = URL.createObjectURL(new Blob([text], { type: "text/plain;charset=utf-8" }));
@@ -1637,15 +1744,15 @@ function download(text, filename) {
 }
 
 // src/manager/sidebar.tsx
-import React10 from "react";
-import { addons as addons5 } from "storybook/manager-api";
-import { useTheme as useTheme7 } from "storybook/theming";
+import React11 from "react";
+import { addons as addons6 } from "storybook/manager-api";
+import { useTheme as useTheme8 } from "storybook/theming";
 var WRAPPED = /* @__PURE__ */ Symbol.for("communicado.renderLabel");
 function CountBadge({ id }) {
   const c = useStore(counts).get(id);
-  const theme = useTheme7();
+  const theme = useTheme8();
   if (!c) return null;
-  return /* @__PURE__ */ React10.createElement(
+  return /* @__PURE__ */ React11.createElement(
     "span",
     {
       title: countsTitle(c),
@@ -1668,25 +1775,25 @@ function CountBadge({ id }) {
   );
 }
 function installSidebarBadges() {
-  const sidebar = addons5.getConfig().sidebar ?? {};
+  const sidebar = addons6.getConfig().sidebar ?? {};
   const inner = sidebar.renderLabel;
   if (inner?.[WRAPPED]) return;
   const renderLabel = (item, api) => {
     const label = inner ? inner(item, api) : void 0;
     if (item.type !== "story" && item.type !== "component") return label;
-    return /* @__PURE__ */ React10.createElement("span", { style: { display: "inline-flex", alignItems: "center", minWidth: 0 } }, /* @__PURE__ */ React10.createElement("span", { style: { overflow: "hidden", textOverflow: "ellipsis" } }, label ?? item.name), /* @__PURE__ */ React10.createElement(CountBadge, { id: item.id }));
+    return /* @__PURE__ */ React11.createElement("span", { style: { display: "inline-flex", alignItems: "center", minWidth: 0 } }, /* @__PURE__ */ React11.createElement("span", { style: { overflow: "hidden", textOverflow: "ellipsis" } }, label ?? item.name), /* @__PURE__ */ React11.createElement(CountBadge, { id: item.id }));
   };
   renderLabel[WRAPPED] = true;
-  addons5.setConfig({ sidebar: { ...sidebar, renderLabel } });
+  addons6.setConfig({ sidebar: { ...sidebar, renderLabel } });
 }
 
 // src/manager/Toolbar.tsx
-import React11, { useEffect as useEffect7, useMemo as useMemo5, useRef as useRef4 } from "react";
-import { useStorybookApi as useStorybookApi3, useStorybookState as useStorybookState2 } from "storybook/manager-api";
-import { useTheme as useTheme8 } from "storybook/theming";
+import React12, { useEffect as useEffect8, useMemo as useMemo5, useRef as useRef5 } from "react";
+import { addons as addons7, useStorybookApi as useStorybookApi3, useStorybookState as useStorybookState2 } from "storybook/manager-api";
+import { useTheme as useTheme9 } from "storybook/theming";
 import { BoxIcon, ChevronDownIcon, CommentIcon, CommentsIcon, EyeCloseIcon, EyeIcon as EyeIcon2 } from "@storybook/icons";
 function IconButton(props) {
-  return /* @__PURE__ */ React11.createElement(
+  return /* @__PURE__ */ React12.createElement(
     "button",
     {
       title: props.label,
@@ -1708,7 +1815,7 @@ function IconButton(props) {
   );
 }
 function Toolbar() {
-  const theme = useTheme8();
+  const theme = useTheme9();
   const api = useStorybookApi3();
   const sb = useStorybookState2();
   const { ui, hk, hotkeysOn, frozenViewEnabled } = usePreviewUi();
@@ -1718,7 +1825,7 @@ function Toolbar() {
   const todo = noteCount?.todo ?? 0;
   const check = noteCount?.check ?? 0;
   const popover = useStore(docsPopover);
-  const anchor = useRef4(null);
+  const anchor = useRef5(null);
   const keys = useMemo5(
     () => ({
       pin: parseHotkey(hk.pin, DEFAULT_HOTKEYS.pin),
@@ -1729,12 +1836,12 @@ function Toolbar() {
     }),
     [hk]
   );
-  useEffect7(() => {
+  useEffect8(() => {
     if (!hotkeysOn) return void 0;
     const onKey = (e) => {
       if (!e.isTrusted || isTypingTarget(e.target)) return;
-      if (hotkeyMatches(e, keys.pin)) sendUiCommand({ command: "pin" });
-      else if (hotkeyMatches(e, keys.region)) sendUiCommand({ command: "region" });
+      if (hotkeyMatches(e, keys.pin)) withAuthor(() => sendUiCommand({ command: "pin" }));
+      else if (hotkeyMatches(e, keys.region)) withAuthor(() => sendUiCommand({ command: "region" }));
       else if (hotkeyMatches(e, keys.layer)) sendUiCommand({ command: "layer" });
       else if (!e.repeat && hotkeyMatches(e, keys.drawer)) docs ? openDocsPopover({}) : toggleThreadsPanel(api, PANEL_ID);
       else if (frozenViewEnabled && hotkeyMatches(e, keys.freeze)) sendUiCommand({ command: "freeze" });
@@ -1743,17 +1850,26 @@ function Toolbar() {
     return () => document.removeEventListener("keydown", onKey);
   }, [keys, hotkeysOn, frozenViewEnabled, api, docs]);
   const mode = ui?.mode;
-  useEffect7(() => {
+  useEffect8(() => {
     if (!docs && (mode === "pin" || mode === "region")) openNotesPanel(api);
   }, [mode, docs, api]);
+  const base = theme.base === "dark" ? "dark" : "light";
+  const previewStory = ui?.storyId;
+  useEffect8(() => {
+    const msg = { base };
+    addons7.getChannel().emit(THEME_STATE, msg);
+  }, [base, previewStory]);
   const apiDown = ui?.apiOk === false;
   const key = (spec, fallback) => hotkeysOn ? ` (${hotkeyLabel(spec, fallback)})` : "";
   const panelShown = !docs && sb.selectedPanel === PANEL_ID && panelShownNow(api, sb.layout);
   const picking = mode === "pin";
   const comment = () => {
-    if (docs) return popover.open ? docsPopover.set({ ...popover, open: false }) : openDocsPopover({ composing: true, threadId: null });
-    sendUiCommand({ command: "pin" });
-    openNotesPanel(api);
+    if (docs && popover.open) return docsPopover.set({ ...popover, open: false });
+    withAuthor(() => {
+      if (docs) return openDocsPopover({ composing: true, threadId: null });
+      sendUiCommand({ command: "pin" });
+      openNotesPanel(api);
+    });
   };
   const showList = () => {
     if (docs) return popover.open ? docsPopover.set({ ...popover, open: false }) : openDocsPopover({ composing: false });
@@ -1772,7 +1888,7 @@ function Toolbar() {
     cursor: "pointer",
     fontFamily: theme.typography.fonts.base
   };
-  return /* @__PURE__ */ React11.createElement("div", { ref: anchor, style: { display: "inline-flex", alignItems: "center", gap: 4 } }, /* @__PURE__ */ React11.createElement(
+  return /* @__PURE__ */ React12.createElement("div", { ref: anchor, style: { display: "inline-flex", alignItems: "center", gap: 4 } }, /* @__PURE__ */ React12.createElement(
     "button",
     {
       type: "button",
@@ -1786,9 +1902,9 @@ function Toolbar() {
         color: picking ? theme.color.lightest : theme.color.secondary
       }
     },
-    /* @__PURE__ */ React11.createElement(CommentIcon, { width: 14, height: 14 }),
+    /* @__PURE__ */ React12.createElement(CommentIcon, { width: 14, height: 14 }),
     "Comment"
-  ), /* @__PURE__ */ React11.createElement(
+  ), /* @__PURE__ */ React12.createElement(
     "button",
     {
       type: "button",
@@ -1798,10 +1914,10 @@ function Toolbar() {
       onClick: showList,
       style: { ...pill, padding: "0 6px", border: "none", background: listOpen ? `${theme.color.secondary}1f` : "transparent", color: listOpen ? theme.barSelectedColor : theme.barTextColor }
     },
-    /* @__PURE__ */ React11.createElement(CommentsIcon, { width: 14, height: 14 }),
-    /* @__PURE__ */ React11.createElement("span", { style: { minWidth: 8, textAlign: "center", color: todo ? theme.color.warning : void 0 } }, todo),
-    check > 0 && /* @__PURE__ */ React11.createElement("span", { title: `${check} to check`, style: { display: "inline-flex", alignItems: "center", gap: 2, color: theme.color.secondary } }, /* @__PURE__ */ React11.createElement("span", { "aria-hidden": true, style: { width: 6, height: 6, borderRadius: "50%", background: theme.color.secondary } }), check)
-  ), !docs && /* @__PURE__ */ React11.createElement(React11.Fragment, null, /* @__PURE__ */ React11.createElement("span", { "aria-hidden": true, style: { width: 1, height: 16, background: theme.appBorderColor, margin: "0 4px" } }), /* @__PURE__ */ React11.createElement(IconButton, { theme, label: `Mark a region${key(hk.region, DEFAULT_HOTKEYS.region)}`, on: mode === "region", disabled: apiDown, onClick: () => sendUiCommand({ command: "region" }) }, /* @__PURE__ */ React11.createElement(BoxIcon, { width: 14, height: 14 })), frozenViewEnabled && /* @__PURE__ */ React11.createElement(
+    /* @__PURE__ */ React12.createElement(CommentsIcon, { width: 14, height: 14 }),
+    /* @__PURE__ */ React12.createElement("span", { style: { minWidth: 8, textAlign: "center", color: todo ? theme.color.warning : void 0 } }, todo),
+    check > 0 && /* @__PURE__ */ React12.createElement("span", { title: `${check} to check`, style: { display: "inline-flex", alignItems: "center", gap: 2, color: theme.color.secondary } }, /* @__PURE__ */ React12.createElement("span", { "aria-hidden": true, style: { width: 6, height: 6, borderRadius: "50%", background: theme.color.secondary } }), check)
+  ), !docs && /* @__PURE__ */ React12.createElement(React12.Fragment, null, /* @__PURE__ */ React12.createElement("span", { "aria-hidden": true, style: { width: 1, height: 16, background: theme.appBorderColor, margin: "0 4px" } }), /* @__PURE__ */ React12.createElement(IconButton, { theme, label: `Mark a region${key(hk.region, DEFAULT_HOTKEYS.region)}`, on: mode === "region", disabled: apiDown, onClick: () => sendUiCommand({ command: "region" }) }, /* @__PURE__ */ React12.createElement(BoxIcon, { width: 14, height: 14 })), frozenViewEnabled && /* @__PURE__ */ React12.createElement(
     IconButton,
     {
       theme,
@@ -1810,14 +1926,14 @@ function Toolbar() {
       disabled: apiDown,
       onClick: () => sendUiCommand({ command: "freeze" })
     },
-    /* @__PURE__ */ React11.createElement("span", { style: { fontSize: 14, lineHeight: "14px" }, "aria-hidden": true }, "\u2744")
-  ), /* @__PURE__ */ React11.createElement(PinsControl, { theme, layerKey: key(hk.layer, DEFAULT_HOTKEYS.layer) })), docs && entryId && /* @__PURE__ */ React11.createElement(DocsPopover, { anchor, entryId }));
+    /* @__PURE__ */ React12.createElement("span", { style: { fontSize: 14, lineHeight: "14px" }, "aria-hidden": true }, "\u2744")
+  ), /* @__PURE__ */ React12.createElement(PinsControl, { theme, layerKey: key(hk.layer, DEFAULT_HOTKEYS.layer) })), docs && entryId && /* @__PURE__ */ React12.createElement(DocsPopover, { anchor, entryId }), /* @__PURE__ */ React12.createElement(NameDialog, null));
 }
 var PINS_LABEL = { active: "Active pins", all: "All pins", none: "No pins" };
 function PinsControl(props) {
   const { theme } = props;
   const mode = useStore(pinsMode);
-  return /* @__PURE__ */ React11.createElement("label", { title: `Which note pins the canvas shows: active hides resolved ones${props.layerKey}`, style: { position: "relative", display: "inline-flex", alignItems: "center", gap: 4, height: 28, padding: "0 4px", color: mode === "none" ? theme.barTextColor : theme.barSelectedColor, cursor: "pointer" } }, mode === "none" ? /* @__PURE__ */ React11.createElement(EyeCloseIcon, { width: 14, height: 14 }) : /* @__PURE__ */ React11.createElement(EyeIcon2, { width: 14, height: 14 }), /* @__PURE__ */ React11.createElement("span", { style: { fontSize: 12, fontWeight: theme.typography.weight.bold, color: theme.barTextColor } }, PINS_LABEL[mode]), /* @__PURE__ */ React11.createElement(ChevronDownIcon, { width: 10, height: 10, style: { color: theme.barTextColor } }), /* @__PURE__ */ React11.createElement(
+  return /* @__PURE__ */ React12.createElement("label", { title: `Which note pins the canvas shows: active hides resolved ones${props.layerKey}`, style: { position: "relative", display: "inline-flex", alignItems: "center", gap: 4, height: 28, padding: "0 4px", color: mode === "none" ? theme.barTextColor : theme.barSelectedColor, cursor: "pointer" } }, mode === "none" ? /* @__PURE__ */ React12.createElement(EyeCloseIcon, { width: 14, height: 14 }) : /* @__PURE__ */ React12.createElement(EyeIcon2, { width: 14, height: 14 }), /* @__PURE__ */ React12.createElement("span", { style: { fontSize: 12, fontWeight: theme.typography.weight.bold, color: theme.barTextColor } }, PINS_LABEL[mode]), /* @__PURE__ */ React12.createElement(ChevronDownIcon, { width: 10, height: 10, style: { color: theme.barTextColor } }), /* @__PURE__ */ React12.createElement(
     "select",
     {
       "aria-label": "Pins shown",
@@ -1825,20 +1941,28 @@ function PinsControl(props) {
       onChange: (e) => sendUiCommand({ command: "pins", mode: e.target.value }),
       style: { position: "absolute", inset: 0, opacity: 0, cursor: "pointer" }
     },
-    /* @__PURE__ */ React11.createElement("option", { value: "active" }, "Active pins (hide resolved)"),
-    /* @__PURE__ */ React11.createElement("option", { value: "all" }, "All pins"),
-    /* @__PURE__ */ React11.createElement("option", { value: "none" }, "No pins")
+    /* @__PURE__ */ React12.createElement("option", { value: "active" }, "Active pins (hide resolved)"),
+    /* @__PURE__ */ React12.createElement("option", { value: "all" }, "All pins"),
+    /* @__PURE__ */ React12.createElement("option", { value: "none" }, "No pins")
   ));
 }
 
 // src/manager/index.tsx
 function PanelTitle(props) {
   const n = useStore(counts).get(props.storyId ?? "")?.todo ?? 0;
-  return /* @__PURE__ */ React12.createElement(React12.Fragment, null, n ? `Notes (${n})` : "Notes");
+  return /* @__PURE__ */ React13.createElement(React13.Fragment, null, n ? `Notes (${n})` : "Notes");
 }
-addons6.register(ADDON_ID, (api) => {
-  void addons6.ready().then((ch) => {
+addons8.register(ADDON_ID, (api) => {
+  void addons8.ready().then((ch) => {
     ch.on(TOGGLE_THREADS_PANEL, () => toggleThreadsPanel(api, PANEL_ID));
+    ch.on(REQUEST_AUTHOR, (req) => {
+      if (!req || typeof req !== "object" || !("requestId" in req) || typeof req.requestId !== "string") return;
+      const requestId = req.requestId;
+      void requireAuthor().then((name) => {
+        const msg = { requestId, name };
+        addons8.getChannel().emit(AUTHOR_SET, msg);
+      });
+    });
     ch.on(THREAD_SELECTED, (id) => {
       if (typeof id !== "string") return;
       if (api.getUrlState().viewMode === "docs") openDocsPopover({ threadId: id, composing: false });
@@ -1848,16 +1972,16 @@ addons6.register(ADDON_ID, (api) => {
   startMonitor();
   installSidebarBadges();
   if (pendingSelect.get()) openNotesPanel(api);
-  addons6.add(PANEL_ID, {
+  addons8.add(PANEL_ID, {
     type: types.PANEL,
-    title: () => /* @__PURE__ */ React12.createElement(PanelTitle, { storyId: api.getUrlState().storyId }),
+    title: () => /* @__PURE__ */ React13.createElement(PanelTitle, { storyId: api.getUrlState().storyId }),
     match: ({ viewMode }) => viewMode === "story",
-    render: ({ active }) => active ? /* @__PURE__ */ React12.createElement(NotesPanel, null) : null
+    render: ({ active }) => active ? /* @__PURE__ */ React13.createElement(NotesPanel, null) : null
   });
-  addons6.add(TOOL_ID, {
+  addons8.add(TOOL_ID, {
     type: types.TOOL,
     title: "Comment",
     match: ({ viewMode }) => viewMode === "story" || viewMode === "docs",
-    render: () => /* @__PURE__ */ React12.createElement(Toolbar, null)
+    render: () => /* @__PURE__ */ React13.createElement(Toolbar, null)
   });
 });

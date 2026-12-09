@@ -1,6 +1,7 @@
 import {
   ATTACHMENT_MIMES,
   AUTHOR_KEY,
+  AUTHOR_SET,
   CONTEXT_STATE,
   DEFAULT_HOTKEYS,
   FOCUS_THREAD,
@@ -8,6 +9,8 @@ import {
   MAX_BODY_CHARS,
   PINS_STATE,
   RECALL_THREAD,
+  REQUEST_AUTHOR,
+  THEME_STATE,
   THREADS_CHANGED,
   THREAD_FOCUSED,
   THREAD_RECALLED,
@@ -39,7 +42,7 @@ import {
   tempThreadId,
   threadPath,
   uploadAttachment
-} from "./chunk-OXYNS63M.mjs";
+} from "./chunk-VVFCH6Y5.mjs";
 
 // src/preview/index.ts
 import React5 from "react";
@@ -872,7 +875,6 @@ var HINT_SEEN_KEY = "communicado:firstRunHintSeen";
 var PINS_MODE_KEY = "communicado:pinsMode";
 var storedAuthor = () => readPref(AUTHOR_KEY)?.trim() ?? "";
 var getAuthor = () => storedAuthor() || "reviewer";
-var saveAuthor = (name) => writePref(AUTHOR_KEY, name);
 var newestFirstPref = () => readPref(COMMENT_ORDER_KEY) !== "oldest";
 var saveNewestFirst = (v) => writePref(COMMENT_ORDER_KEY, v ? "newest" : "oldest");
 function storedPinsMode() {
@@ -882,15 +884,18 @@ function storedPinsMode() {
 var savePinsMode = (m) => writePref(PINS_MODE_KEY, m);
 var firstRunHintSeen = () => readPref(HINT_SEEN_KEY) === "1";
 var dismissFirstRunHint = () => writePref(HINT_SEEN_KEY, "1");
-function prefersDark(el) {
-  for (let n = el; n; n = n.parentElement) {
-    const m = /rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)/.exec(getComputedStyle(n).backgroundColor);
-    if (m && (m[4] === void 0 || Number(m[4]) > 0.5)) {
-      const [r, g, b] = [m[1], m[2], m[3]].map(Number);
-      return 0.2126 * r + 0.7152 * g + 0.0722 * b < 128;
-    }
-  }
-  return window.matchMedia?.("(prefers-color-scheme: dark)").matches ?? false;
+var themeBase = null;
+var themeListeners = /* @__PURE__ */ new Set();
+function setThemeBase(base) {
+  themeBase = base;
+  themeListeners.forEach((l) => l());
+}
+function currentTheme() {
+  return themeBase ?? (window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+}
+function onThemeChange(l) {
+  themeListeners.add(l);
+  return () => themeListeners.delete(l);
 }
 function reviewRoot(docs) {
   const id = docs ? "storybook-docs" : "storybook-root";
@@ -990,38 +995,15 @@ function PendingAttachments(props) {
 }
 function ComposerCard(props) {
   const [body, setBody] = useState("");
-  const [askName, setAskName] = useState(() => !storedAuthor());
-  const [authorName, setAuthorName] = useState("");
-  useEffect(() => {
-    const onStorage = (e) => {
-      if (e.key === AUTHOR_KEY && e.newValue?.trim() && !authorName.trim()) setAskName(false);
-    };
-    window.addEventListener("storage", onStorage);
-    return () => window.removeEventListener("storage", onStorage);
-  }, [authorName]);
   const [discardArmed, setDiscardArmed] = useState(false);
   const [localError, setLocalError] = useState(null);
   const files = useAttachments(setLocalError);
   const { ref, style } = useClampedPosition(props.x, props.y);
-  const canSubmit = !!body.trim() && body.length <= MAX_BODY_CHARS && !props.busy && !files.uploading && (!askName || !!authorName.trim());
+  const canSubmit = !!body.trim() && body.length <= MAX_BODY_CHARS && !props.busy && !files.uploading;
   const submit = () => props.onSubmit(body, files.ids);
   const componentName2 = prettyName(props.component?.name);
   const error = localError ?? props.error;
-  return /* @__PURE__ */ React2.createElement("div", { ref, className: "communicado-card communicado-composer", style, role: "dialog", "aria-label": "New note" }, /* @__PURE__ */ React2.createElement("div", { className: "communicado-card-header" }, /* @__PURE__ */ React2.createElement("span", { className: "communicado-grow" }, "New note"), /* @__PURE__ */ React2.createElement("span", { className: "communicado-chip" }, "<", props.context.tag, ">")), /* @__PURE__ */ React2.createElement("div", { className: "communicado-meta-rows" }, /* @__PURE__ */ React2.createElement("div", { className: "communicado-element-summary", title: props.context.outerHTML }, elementSummary(props.context)), componentName2 && /* @__PURE__ */ React2.createElement("div", null, /* @__PURE__ */ React2.createElement("b", null, componentName2), props.component?.key != null && ` key="${props.component.key}"`), /* @__PURE__ */ React2.createElement(SourceLine, { source: props.component?.source }), props.frozenView && !props.component && /* @__PURE__ */ React2.createElement("div", null, "\u2744 frozen capture (static, no live component data)")), error && /* @__PURE__ */ React2.createElement("div", { className: "communicado-status-banner is-error" }, error), discardArmed && body.trim() && /* @__PURE__ */ React2.createElement("div", { className: "communicado-status-banner", role: "status" }, "Press Esc again to discard this note."), /* @__PURE__ */ React2.createElement("div", { style: { padding: "8px 12px" } }, askName && /* @__PURE__ */ React2.createElement(
-    "input",
-    {
-      className: "communicado-input",
-      style: { marginBottom: 8 },
-      placeholder: "Your name (asked once, remembered here)",
-      "aria-label": "Your name",
-      value: authorName,
-      maxLength: 80,
-      onChange: (e) => {
-        setAuthorName(e.target.value);
-        saveAuthor(e.target.value.trim());
-      }
-    }
-  ), /* @__PURE__ */ React2.createElement(
+  return /* @__PURE__ */ React2.createElement("div", { ref, className: "communicado-card communicado-composer", style, role: "dialog", "aria-label": "New note" }, /* @__PURE__ */ React2.createElement("div", { className: "communicado-card-header" }, /* @__PURE__ */ React2.createElement("span", { className: "communicado-grow" }, "New note"), /* @__PURE__ */ React2.createElement("span", { className: "communicado-chip" }, "<", props.context.tag, ">")), /* @__PURE__ */ React2.createElement("div", { className: "communicado-meta-rows" }, /* @__PURE__ */ React2.createElement("div", { className: "communicado-element-summary", title: props.context.outerHTML }, elementSummary(props.context)), componentName2 && /* @__PURE__ */ React2.createElement("div", null, /* @__PURE__ */ React2.createElement("b", null, componentName2), props.component?.key != null && ` key="${props.component.key}"`), /* @__PURE__ */ React2.createElement(SourceLine, { source: props.component?.source }), props.frozenView && !props.component && /* @__PURE__ */ React2.createElement("div", null, "\u2744 frozen capture (static, no live component data)")), error && /* @__PURE__ */ React2.createElement("div", { className: "communicado-status-banner is-error" }, error), discardArmed && body.trim() && /* @__PURE__ */ React2.createElement("div", { className: "communicado-status-banner", role: "status" }, "Press Esc again to discard this note."), /* @__PURE__ */ React2.createElement("div", { style: { padding: "8px 12px" } }, /* @__PURE__ */ React2.createElement(
     "textarea",
     {
       className: "communicado-textarea",
@@ -3141,6 +3123,35 @@ function CommunicadoLayer({ storyId, title, name, hotkeys, frozenView = true, do
   const activeRoot = useCallback5(() => mountRef.current?.storyClone ?? liveRoot(), [liveRoot]);
   const gate = useMemo2(() => new GreyedGate(), []);
   useEffect5(injectOverlayCss, []);
+  const [theme, setTheme] = useState6(currentTheme);
+  useEffect5(() => onThemeChange(() => setTheme(currentTheme())), []);
+  const authorWaits = useRef5(/* @__PURE__ */ new Map());
+  useEffect5(() => {
+    const ch = channel();
+    const onSet = (p) => {
+      const id = p?.requestId;
+      const done = id ? authorWaits.current.get(id) : void 0;
+      if (!id || !done) return;
+      authorWaits.current.delete(id);
+      done(!!p.name);
+    };
+    ch.on(AUTHOR_SET, onSet);
+    const waits = authorWaits.current;
+    return () => {
+      ch.removeListener(AUTHOR_SET, onSet);
+      waits.forEach((done) => done(false));
+      waits.clear();
+    };
+  }, []);
+  const ensureAuthor = useCallback5(() => {
+    if (storedAuthor()) return Promise.resolve(true);
+    const requestId = uid("ask");
+    return new Promise((resolve) => {
+      authorWaits.current.set(requestId, resolve);
+      emit(REQUEST_AUTHOR, { requestId });
+    });
+  }, []);
+  const gated = (fn, cancelled) => async (...args) => await ensureAuthor() ? fn(...args) : cancelled;
   const pick = usePickMode({
     hitScope: () => mountRef.current?.container ?? liveRoot(),
     // body-portal clones (menus, tooltips) anchor to the frozen container
@@ -3295,6 +3306,13 @@ function CommunicadoLayer({ storyId, title, name, hotkeys, frozenView = true, do
     }
     setComposer(null);
   }, [showHint]);
+  const armGated = useCallback5(
+    (m) => {
+      if (pick.mode === m) return armPick(m);
+      void ensureAuthor().then((ok) => ok && armPick(m));
+    },
+    [pick.mode, armPick, ensureAuthor]
+  );
   const escape = useCallback5(() => {
     if (pick.mode !== "idle") {
       repinning.current = null;
@@ -3344,8 +3362,8 @@ function CommunicadoLayer({ storyId, title, name, hotkeys, frozenView = true, do
       if (e.key === "Escape") return escape();
       if (hotkeys === false) return;
       if (hotkeyMatches(e, keys.help)) setHelpOpen((h) => !h);
-      else if (altMatches(e, keys.pin)) armPick("pin");
-      else if (altMatches(e, keys.region)) armPick("region");
+      else if (altMatches(e, keys.pin)) armGated("pin");
+      else if (altMatches(e, keys.region)) armGated("region");
       else if (altMatches(e, keys.layer)) setVisible((v) => !v);
       else if (altMatches(e, keys.drawer)) !e.repeat && emit(TOGGLE_THREADS_PANEL);
       else if (altMatches(e, keys.freeze)) toggleFreeze();
@@ -3388,7 +3406,7 @@ function CommunicadoLayer({ storyId, title, name, hotkeys, frozenView = true, do
   useEffect5(() => () => liftInert(inerted.current), []);
   const submitThread = useCallback5(
     async (body, attachments) => {
-      if (!composer) return;
+      if (!composer || !await ensureAuthor()) return;
       const m = mountRef.current;
       const frozenPin = !!m && frozenRef.current?.kind === "freeze";
       const el = composer.target.kind === "pin" ? composer.element : null;
@@ -3418,7 +3436,7 @@ function CommunicadoLayer({ storyId, title, name, hotkeys, frozenView = true, do
         data.setError(e instanceof Error ? e.message : String(e));
       }
     },
-    [composer, storyId, title, name, docs, liveRoot, data, showHint, frozenRef]
+    [composer, storyId, title, name, docs, liveRoot, data, showHint, frozenRef, ensureAuthor]
   );
   const hintEl = hint && /* @__PURE__ */ React4.createElement("div", { className: "communicado-capture-hint", role: "status" }, hint);
   if (apiOk === false) return hintEl ? /* @__PURE__ */ React4.createElement("div", { className: "communicado-root" }, hintEl) : null;
@@ -3430,7 +3448,7 @@ function CommunicadoLayer({ storyId, title, name, hotkeys, frozenView = true, do
   const activeT = threads.find((t) => t.id === activeThread) ?? null;
   const activeView = activeT && views.find((v) => v.thread.id === activeT.id);
   const { hoverBox, dragRect } = pick;
-  return /* @__PURE__ */ React4.createElement("div", { "data-communicado-overlay": "1", className: `communicado-root${prefersDark(liveRoot()) ? " is-dark" : ""}` }, visible && /* @__PURE__ */ React4.createElement(PinMarkers, { views, activeId: activeThread, onOpen: openThread }), hintEl, hoverBox && /* @__PURE__ */ React4.createElement("div", { className: "communicado-hover-box", style: { left: hoverBox.x, top: hoverBox.y, width: hoverBox.w, height: hoverBox.h } }), dragRect && /* @__PURE__ */ React4.createElement("div", { className: "communicado-drag-rect", style: { left: dragRect.x, top: dragRect.y, width: dragRect.w, height: dragRect.h } }), data.error && !composer && /* @__PURE__ */ React4.createElement("div", { className: "communicado-toast is-error", role: "alert" }, data.error, /* @__PURE__ */ React4.createElement("button", { className: "communicado-btn is-small", onClick: () => data.setError(null) }, "\u2715")), composer && /* @__PURE__ */ React4.createElement(
+  return /* @__PURE__ */ React4.createElement("div", { "data-communicado-overlay": "1", className: `communicado-root${theme === "dark" ? " is-dark" : ""}` }, visible && /* @__PURE__ */ React4.createElement(PinMarkers, { views, activeId: activeThread, onOpen: openThread }), hintEl, hoverBox && /* @__PURE__ */ React4.createElement("div", { className: "communicado-hover-box", style: { left: hoverBox.x, top: hoverBox.y, width: hoverBox.w, height: hoverBox.h } }), dragRect && /* @__PURE__ */ React4.createElement("div", { className: "communicado-drag-rect", style: { left: dragRect.x, top: dragRect.y, width: dragRect.w, height: dragRect.h } }), data.error && !composer && /* @__PURE__ */ React4.createElement("div", { className: "communicado-toast is-error", role: "alert" }, data.error, /* @__PURE__ */ React4.createElement("button", { className: "communicado-btn is-small", onClick: () => data.setError(null) }, "\u2715")), composer && /* @__PURE__ */ React4.createElement(
     ComposerCard,
     {
       x: composer.x,
@@ -3454,10 +3472,10 @@ function CommunicadoLayer({ storyId, title, name, hotkeys, frozenView = true, do
       near: activeView?.at ?? null,
       busy: data.busy,
       error: data.error,
-      onReply: data.reply,
-      onReject: data.reject,
-      onEdit: data.editBody,
-      onSetStatus: data.setStatus,
+      onReply: gated(data.reply, false),
+      onReject: gated(data.reject, false),
+      onEdit: gated(data.editBody, false),
+      onSetStatus: gated(data.setStatus, void 0),
       onClose: () => setActiveThread(null)
     }
   ), helpOpen && /* @__PURE__ */ React4.createElement(HelpCard, { hotkeys: hk, frozenView, onClose: () => setHelpOpen(false) }), showFirstRun && apiOk && !composer && pick.mode === "idle" && /* @__PURE__ */ React4.createElement(
@@ -3519,6 +3537,7 @@ function mountDocsLayer(docsId) {
   docsRoot.render(React5.createElement(CommunicadoLayer, { storyId: docsId, docs: true, frozenView: false }));
 }
 void addons3.ready().then((ch) => {
+  ch.on(THEME_STATE, (t) => t?.base && setThemeBase(t.base));
   ch.on(DOCS_RENDERED, (docsId) => mountDocsLayer(docsId));
   ch.on(CURRENT_STORY_WAS_SET, (sel) => {
     if (sel?.viewMode !== "docs") unmountDocsLayer();
