@@ -94,7 +94,7 @@ export function Toolbar(): React.ReactElement {
   const picking = mode === 'pin';
 
   const comment = (): void => {
-    if (docs) return openDocsPopover({ composing: true, threadId: null });
+    if (docs) return popover.open ? docsPopover.set({ ...popover, open: false }) : openDocsPopover({ composing: true, threadId: null });
     emit('pin');
     openNotesPanel(api);
   };

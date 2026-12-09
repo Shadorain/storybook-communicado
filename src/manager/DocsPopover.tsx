@@ -53,9 +53,12 @@ export function DocsPopover(props: { anchor: React.RefObject<HTMLElement | null>
     };
     document.addEventListener('mousedown', onDown);
     document.addEventListener('keydown', onKey);
+    // clicks in the preview iframe never reach this document; they blur the window
+    window.addEventListener('blur', close);
     return () => {
       document.removeEventListener('mousedown', onDown);
       document.removeEventListener('keydown', onKey);
+      window.removeEventListener('blur', close);
     };
   }, [state.open, props.anchor]);
 
@@ -117,6 +120,9 @@ function DocsNotes(props: { entryId: string; state: DocsPopoverState }): React.R
         )}
         <button style={headerButton(theme)} onClick={() => openDocsPopover({ composing: !state.composing })} title="A note on this whole page">
           + Note on page
+        </button>
+        <button style={headerButton(theme)} aria-label="Close" title="Close (Esc)" onClick={close}>
+          ×
         </button>
       </div>
       <ConnectionBanner />
