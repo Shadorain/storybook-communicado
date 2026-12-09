@@ -155,8 +155,16 @@ function sqliteStore(db: SqliteDb, storePath: string): Store {
       return write(next, false) > 0 ? next : null;
     },
     deleteThread(id) {
-      db.prepare('DELETE FROM snapshots WHERE thread_id = ?').run(id);
-      return Number(db.prepare('DELETE FROM threads WHERE id = ?').run(id).changes) > 0;
+      db.exec('BEGIN IMMEDIATE');
+      try {
+        db.prepare('DELETE FROM snapshots WHERE thread_id = ?').run(id);
+        const gone = Number(db.prepare('DELETE FROM threads WHERE id = ?').run(id).changes) > 0;
+        db.exec('COMMIT');
+        return gone;
+      } catch (err) {
+        db.exec('ROLLBACK');
+        throw err;
+      }
     },
     countThreads() {
       return Number(db.prepare('SELECT COUNT(*) AS c FROM threads').get()?.c ?? 0);

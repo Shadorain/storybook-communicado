@@ -101,17 +101,26 @@ export function compactArgs(args: Record<string, unknown> | undefined, max = 80)
   return line.length > max ? `${line.slice(0, max - 1)}…` : line;
 }
 
-/** Open-note counts per story id; parents (components) sum their stories. */
-export function openCounts(threads: Array<Pick<Thread, 'storyId' | 'status'>>): Map<string, number> {
-  const m = new Map<string, number>();
+/** Notes waiting on someone: `todo` (open or rejected: agent work) and `check` (fixed: a person verifies). */
+export interface NoteCounts {
+  todo: number;
+  check: number;
+}
+
+/** Counts per story id; parents (components) sum their stories. Resolved notes are not counted. */
+export function noteCounts(threads: Array<Pick<Thread, 'storyId' | 'status'>>): Map<string, NoteCounts> {
+  const m = new Map<string, NoteCounts>();
+  const bump = (id: string, key: keyof NoteCounts): void => {
+    const c = m.get(id) ?? { todo: 0, check: 0 };
+    c[key]++;
+    m.set(id, c);
+  };
   for (const t of threads) {
-    if (t.status !== 'open') continue;
-    m.set(t.storyId, (m.get(t.storyId) ?? 0) + 1);
+    if (t.status === 'resolved') continue;
+    const key = t.status === 'fixed' ? 'check' : 'todo';
+    bump(t.storyId, key);
     const cut = t.storyId.indexOf('--');
-    if (cut > 0) {
-      const parent = t.storyId.slice(0, cut);
-      m.set(parent, (m.get(parent) ?? 0) + 1);
-    }
+    if (cut > 0) bump(t.storyId.slice(0, cut), key);
   }
   return m;
 }

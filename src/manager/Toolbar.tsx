@@ -5,6 +5,7 @@ import { BoxIcon, CommentIcon, EyeCloseIcon, EyeIcon } from '@storybook/icons';
 import { DEFAULT_HOTKEYS, hotkeyLabel, hotkeyMatches, isTypingTarget, parseHotkey } from '../shared/hotkeys';
 import { panelShownNow, toggleThreadsPanel, type PanelLayoutState } from '../shared/panelToggle';
 import { DocsPopover, docsPopover, openDocsPopover } from './DocsPopover';
+import { countsTitle } from './format';
 import { usePreviewUi } from './hooks';
 import { counts, useStore } from './state';
 import { PANEL_ID, openNotesPanel, sendUiCommand, type ManagerTheme } from './ui';
@@ -44,7 +45,9 @@ export function Toolbar(): React.ReactElement {
   const { ui, hk, hotkeysOn, frozenViewEnabled } = usePreviewUi();
   const entryId = sb.storyId as string | undefined;
   const docs = sb.viewMode === 'docs';
-  const openCount = useStore(counts).get(entryId ?? '') ?? 0;
+  const noteCount = useStore(counts).get(entryId ?? '');
+  const todo = noteCount?.todo ?? 0;
+  const check = noteCount?.check ?? 0;
   const popover = useStore(docsPopover);
   const anchor = useRef<HTMLDivElement>(null);
 
@@ -133,9 +136,9 @@ export function Toolbar(): React.ReactElement {
         Comment
       </button>
       <button
-        aria-label={`Notes: ${openCount} open`}
+        aria-label={`Notes: ${countsTitle(noteCount)}`}
         aria-expanded={docs ? popover.open : panelShown}
-        title={`${openCount} open note${openCount === 1 ? '' : 's'} here; show the list${docs ? '' : key(hk.drawer, DEFAULT_HOTKEYS.drawer)}`}
+        title={`${countsTitle(noteCount)} here; show the list${docs ? '' : key(hk.drawer, DEFAULT_HOTKEYS.drawer)}`}
         onClick={showList}
         style={{
           ...pill,
@@ -155,12 +158,13 @@ export function Toolbar(): React.ReactElement {
             borderRadius: 999,
             fontSize: 10,
             textAlign: 'center',
-            background: openCount ? theme.color.warning : theme.appBorderColor,
-            color: openCount ? theme.color.lightest : theme.barTextColor,
+            background: todo ? theme.color.warning : theme.appBorderColor,
+            color: todo ? theme.color.lightest : theme.barTextColor,
           }}
         >
-          {openCount}
+          {todo}
         </span>
+        {check > 0 && <span style={{ fontWeight: 600, color: theme.color.secondary }}>· {check} to check</span>}
       </button>
       {!docs && (
         <>

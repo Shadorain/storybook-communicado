@@ -1,4 +1,4 @@
-/** GET /communicado/ — a read-only HTML inbox of open and fixed notes, grouped by story. */
+/** GET /communicado/ — a read-only HTML inbox of unresolved notes (open, rejected, fixed), grouped by story. */
 
 import { createHash } from 'node:crypto';
 import type { Thread } from '../shared/types';
@@ -6,6 +6,9 @@ import { restoreSearch, unrestorable } from '../shared/restore';
 import { commitMismatch } from './digest';
 import { repoRelPath } from './git';
 import { API_BASE } from '../shared/events';
+
+/** Rework first, then new work, then what waits on a person. */
+const ORDER: Record<Thread['status'], number> = { rejected: 0, open: 1, fixed: 2, resolved: 3 };
 
 const STYLE = `
 :root{color-scheme:light dark;font:14px/1.45 system-ui,sans-serif}
@@ -23,6 +26,7 @@ a.note:hover .body{text-decoration:underline}
 .st{display:inline-block;font-size:11px;font-weight:700;padding:1px 6px;border-radius:4px;margin-right:6px}
 .st.open{background:#2563eb22;color:#2563eb}
 .st.fixed{background:#16a34a22;color:#16a34a}
+.st.rejected{background:#dc262622;color:#dc2626}
 .warn{color:#d97706;font-weight:600}
 .empty{color:#888}
 `;
@@ -73,7 +77,7 @@ function item(t: Thread, currentCommit: string | undefined, now: number): string
     lost.length ? `not restorable: ${esc(lost.join(', '))}` : '',
   ].filter(Boolean);
   return `<li><a class="note" href="${esc(href)}">
-<div><span class="st ${t.status === 'fixed' ? 'fixed' : 'open'}">${t.status === 'fixed' ? 'FIXED' : 'OPEN'}</span>#${t.number} · ${esc(first?.author ?? t.author)} · ${esc(age(t.createdAt, now))}${replies > 0 ? ` · ${replies} repl${replies === 1 ? 'y' : 'ies'}, last by ${esc(last.author)} ${esc(age(last.createdAt, now))}` : ''}</div>
+<div><span class="st ${esc(t.status)}">${esc(t.status.toUpperCase())}</span>#${t.number} · ${esc(first?.author ?? t.author)} · ${esc(age(t.createdAt, now))}${replies > 0 ? ` · ${replies} repl${replies === 1 ? 'y' : 'ies'}, last by ${esc(last.author)} ${esc(age(last.createdAt, now))}` : ''}</div>
 <div class="body">${esc(first?.body ?? '(no text)')}</div>
 <div class="meta">${contextLine(t)}</div>${warn.length ? `\n<div class="meta warn">${warn.join(' · ')}</div>` : ''}
 </a></li>`;
@@ -86,9 +90,10 @@ export function renderInbox(threads: Thread[], opts: { version: string; currentC
     list.push(t);
     byStory.set(t.storyId, list);
   }
-  const open = threads.filter((t) => t.status === 'open').length;
+  const count = (s: Thread['status']): number => threads.filter((t) => t.status === s).length;
+  const open = count('open');
   const sections = [...byStory.entries()].map(([storyId, list]) => {
-    list.sort((a, b) => (a.status === b.status ? a.number - b.number : a.status === 'open' ? -1 : 1));
+    list.sort((a, b) => ORDER[a.status] - ORDER[b.status] || a.number - b.number);
     const s = list.find((t) => t.story?.title)?.story;
     const title = [s?.title ?? storyId, s?.name].filter(Boolean).join(' / ');
     return `<section><h2><a href="${esc('/' + restoreSearch({ storyId }))}">${esc(title)}</a></h2>
@@ -99,7 +104,7 @@ ${list.map((t) => item(t, opts.currentCommit, opts.now)).join('\n')}
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Communicado inbox (${open} open)</title><style>${STYLE}</style></head><body>
 <h1>Communicado inbox</h1>
-<p class="sub">${open} open · ${threads.length - open} fixed, awaiting review · running ${esc(opts.currentCommit?.slice(0, 8) ?? 'unknown commit')} · storybook-communicado ${esc(opts.version)} · <a href="${API_BASE}/export">markdown digest</a></p>
-${sections.length ? sections.join('\n') : '<p class="empty">No open or fixed notes.</p>'}
+<p class="sub">${open} open · ${count('rejected')} rejected, rework · ${count('fixed')} fixed, awaiting review · running ${esc(opts.currentCommit?.slice(0, 8) ?? 'unknown commit')} · storybook-communicado ${esc(opts.version)} · <a href="${API_BASE}/export">markdown digest</a></p>
+${sections.length ? sections.join('\n') : '<p class="empty">No unresolved notes.</p>'}
 </body></html>`;
 }

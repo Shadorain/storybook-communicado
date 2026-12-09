@@ -100,7 +100,7 @@ function client(base) {
 async function resolveRef(call, ref, story) {
   if (!ref) throw new CliError(EXIT.usage, 'a thread reference is required (an id, or #n with --story when ambiguous)');
   const m = /^#?(\d+)$/.exec(ref);
-  if (!m || !ref.startsWith('#')) return call('GET', `/threads/${encodeURIComponent(ref)}`);
+  if (!m) return call('GET', `/threads/${encodeURIComponent(ref)}`);
   const n = Number(m[1]);
   const qs = story ? `?storyId=${encodeURIComponent(story)}` : '';
   const { threads } = await call('GET', `/threads${qs}`);
@@ -122,9 +122,12 @@ function where(t) {
   return `${c.name ?? '?'}${src}`;
 }
 
-/** The note was left on another commit than the one running. */
+/** The note was left on another commit than the one running; abbreviated hashes compare by common prefix. */
 function mismatch(t, commit) {
-  return Boolean(commit && t.context?.commit && t.context.commit !== commit);
+  const left = t.context?.commit;
+  if (!commit || !left) return false;
+  const n = Math.min(left.length, commit.length);
+  return n < 4 || left.slice(0, n) !== commit.slice(0, n);
 }
 
 function contextBits(t, commit) {
@@ -241,7 +244,7 @@ async function main(argv) {
     case 'reject': {
       const t = await resolveRef(call, rest[0], values.story);
       await call('PATCH', `/threads/${encodeURIComponent(t.id)}`, { status: cmd === 'resolve' ? 'resolved' : 'rejected' });
-      console.log(`#${t.number} ${cmd}d`);
+      console.log(`#${t.number} ${cmd === 'resolve' ? 'resolved' : 'rejected'}`);
       return EXIT.ok;
     }
     case 'reopen':

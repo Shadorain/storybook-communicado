@@ -211,7 +211,8 @@ export function useThreads(storyId: string | undefined, author: string): Threads
       queue();
       return Promise.resolve(true);
     }
-    return write(() => apiSend(`${threadPath(t.id)}/comments`, 'POST', { body, author: actingAuthor }), queue);
+    const id = `c_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+    return write(() => apiSend(`${threadPath(t.id)}/comments`, 'POST', { id, body, author: actingAuthor }), queue);
   };
 
   const setStatus = (t: Thread, status: Thread['status']): Promise<boolean> => {

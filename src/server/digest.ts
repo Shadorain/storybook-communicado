@@ -4,6 +4,7 @@
  */
 
 import type { ExportedStory, Thread } from '../shared/types';
+import { sameCommit } from '../shared/context';
 import { elementSummary } from '../shared/describe';
 import { metaLine } from '../shared/metaline';
 import { repoRelPath } from './git';
@@ -22,7 +23,7 @@ export interface DigestOptions {
 
 /** True when the note was left on a different commit than the running one. */
 export function commitMismatch(t: Thread, currentCommit: string | null | undefined): boolean {
-  return Boolean(currentCommit && t.context?.commit && t.context.commit !== currentCommit);
+  return !sameCommit(t.context?.commit, currentCommit);
 }
 
 function fmtDate(iso: string | undefined): string {

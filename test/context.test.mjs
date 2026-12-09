@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { buildContext, diffArgs, filterGlobals, openCounts, sameCommit } from './.build/context.mjs';
+import { buildContext, diffArgs, filterGlobals, noteCounts, sameCommit } from './.build/context.mjs';
 
 describe('diffArgs', () => {
   it('returns changed keys, removed keys as undefined', () => {
@@ -52,16 +52,22 @@ describe('sameCommit', () => {
   });
 });
 
-describe('openCounts', () => {
-  it('counts open notes per entry and per component', () => {
-    const m = openCounts([
+describe('noteCounts', () => {
+  it('counts open and rejected as to do, fixed as to check, per entry and per component', () => {
+    const m = noteCounts([
       { storyId: 'button--primary', status: 'open' },
-      { storyId: 'button--primary', status: 'open' },
+      { storyId: 'button--primary', status: 'rejected' },
       { storyId: 'button--danger', status: 'open' },
       { storyId: 'button--danger', status: 'fixed' },
       { storyId: 'card--basic', status: 'resolved' },
       { storyId: 'card--docs', status: 'open' },
     ]);
-    assert.deepEqual(Object.fromEntries(m), { 'button--primary': 2, button: 3, 'button--danger': 1, 'card--docs': 1, card: 1 });
+    assert.deepEqual(Object.fromEntries(m), {
+      'button--primary': { todo: 2, check: 0 },
+      button: { todo: 3, check: 1 },
+      'button--danger': { todo: 1, check: 1 },
+      'card--docs': { todo: 1, check: 0 },
+      card: { todo: 1, check: 0 },
+    });
   });
 });

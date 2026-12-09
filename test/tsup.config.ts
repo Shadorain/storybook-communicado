@@ -25,7 +25,7 @@ export default [
   }),
   defineConfig({
     ...shared,
-    entry: { server: 'src/server/routes.ts' },
+    entry: { server: 'src/server/routes.ts', digest: 'src/server/digest.ts' },
     format: ['cjs'],
     platform: 'node',
     target: 'node22',

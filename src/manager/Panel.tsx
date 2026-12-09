@@ -53,7 +53,7 @@ function emitUntilAck(event: string, ackEvent: string, id: string, onDone: () =>
     ch.emit(event, id);
     window.setTimeout(tick, 400);
   };
-  window.setTimeout(tick, 400);
+  tick();
 }
 
 const readSort = (): Sort => {
@@ -122,7 +122,7 @@ export function NotesPanel(): React.ReactElement {
 
   const ordered = useMemo(() => (sort === 'recent' && !inbox ? byRecent(all) : byStory(all)), [all, sort, inbox]);
   const shown = useMemo(
-    () => ordered.filter(inbox ? (t) => t.status !== 'resolved' && t.status !== 'rejected' : FILTERS[filter].test),
+    () => ordered.filter(inbox ? (t) => t.status !== 'resolved' : FILTERS[filter].test),
     [ordered, filter, inbox],
   );
   const unpinnedIds = useMemo(() => new Set(inbox ? [] : ui?.unanchoredIds ?? []), [inbox, ui]);
@@ -142,7 +142,7 @@ export function NotesPanel(): React.ReactElement {
   const exportTo = (format: 'md' | 'json', sink: 'copy' | 'download'): void => {
     void fetchExport(format, inbox ? undefined : storyId)
       .then(async (text) => {
-        if (sink === 'download') return download(text, `communicado-review.${format}`);
+        if (sink === 'download') return download(text, `communicado-review${inbox || !storyId ? '' : `-${storyId}`}.${format}`);
         try {
           await navigator.clipboard.writeText(text);
           threads.setNotice(`${format === 'md' ? 'Markdown digest' : 'JSON bundle'} copied to clipboard`, 2500);
@@ -163,7 +163,7 @@ export function NotesPanel(): React.ReactElement {
   const empty = all.length
     ? FILTERS[filter].empty
     : inbox
-      ? 'Inbox empty: no open or ready-to-check notes on any story.'
+      ? 'Inbox empty: no open, rejected or ready-to-check notes on any story.'
       : hotkeysOn
         ? <>No notes on this story. Click <b>Comment</b> in the toolbar (or press <b>{pinKey}</b>) and click an element, press <b>{regionKey}</b> to mark a region, or use <b>Note on story</b> above.</>
         : <>No notes on this story. Click <b>Comment</b> in the toolbar and click an element, or use <b>Note on story</b> above.</>;
@@ -177,7 +177,7 @@ export function NotesPanel(): React.ReactElement {
           onChange={setScope}
           options={[
             { value: 'story', label: 'This story' },
-            { value: 'all', label: 'Inbox', title: 'Open and ready-to-check notes on every story; click one to restore its view' },
+            { value: 'all', label: 'Inbox', title: 'Open, rejected and ready-to-check notes on every story; click one to restore its view' },
           ]}
         />
         <button

@@ -1,3 +1,4 @@
+import type { NoteCounts } from '../shared/context';
 import type { Thread, ThreadStatus } from '../shared/types';
 import { isTempId } from '../shared/outbox';
 import { restoreSearch } from '../shared/restore';
@@ -10,6 +11,12 @@ export const STATUS_LABEL: Record<ThreadStatus, string> = {
 };
 
 export const isOpen = (t: Thread): boolean => t.status === 'open';
+
+/** "2 to do, 1 to check" for badges and tooltips. */
+export function countsTitle(c: NoteCounts | undefined): string {
+  const parts = [c?.todo && `${c.todo} to do`, c?.check && `${c.check} to check`].filter(Boolean);
+  return parts.length ? parts.join(', ') : 'nothing waiting';
+}
 
 export function ago(iso: string): string {
   const t = new Date(iso).getTime();

@@ -10,7 +10,7 @@ import { addons } from 'storybook/manager-api';
 import { CHANNEL_CREATED, CHANNEL_WS_DISCONNECT } from 'storybook/internal/core-events';
 import { apiFetch, apiHealthy } from '../shared/api';
 import { CONTEXT_STATE, THREADS_CHANGED, type ContextState } from '../shared/events';
-import { openCounts } from '../shared/context';
+import { noteCounts, type NoteCounts } from '../shared/context';
 import { applyOutbox, flushOutbox, loadOutbox, onOutboxChange } from '../shared/outbox';
 import type { MetaInfo, Thread, ThreadContext } from '../shared/types';
 
@@ -51,8 +51,8 @@ export interface Connection {
 
 export const connection = createStore<Connection>({ api: null, channel: true });
 export const meta = createStore<MetaInfo | null>(null);
-/** Open notes per story id and per component id (its stories summed). */
-export const counts = createStore<Map<string, number>>(new Map());
+/** Notes to do and to check per story id and per component id (its stories summed). */
+export const counts = createStore<Map<string, NoteCounts>>(new Map());
 /** Latest capture context per story, as the preview reported it. */
 const previewContext = createStore<ContextState | null>(null);
 /** Thread to select once the panel has it (from `?communicado=<id>`). */
@@ -90,7 +90,7 @@ export async function refreshCounts(): Promise<void> {
   try {
     const body = await apiFetch('/threads');
     const list: Thread[] = body && typeof body === 'object' && 'threads' in body && Array.isArray(body.threads) ? body.threads : [];
-    if (seq === countSeq) counts.set(openCounts(applyOutbox(list, loadOutbox()).threads));
+    if (seq === countSeq) counts.set(noteCounts(applyOutbox(list, loadOutbox()).threads));
   } catch {
     /* keep the last counts while offline */
   }

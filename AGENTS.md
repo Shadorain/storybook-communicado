@@ -13,7 +13,7 @@ Storybook addon: review notes pinned to live stories and docs pages, stored by t
 - `src/server`: dev-server middleware, SQLite store, trust rules, digest, inbox page.
 - `src/manager`: toolbar, Notes panel, docs popover, sidebar counts.
 - `src/preview`: canvas layer: pick mode, pins, composer, snapshots.
-- `src/shared`: types, events and pure helpers shared by all three.
+- `src/shared`: types, events and pure helpers shared by all three, plus the browser API client (`api.ts`) used by manager, preview and outbox.
 - `bin/communicado.mjs`: agent CLI. `test/`: `node:test` suites; `examples/nimbus`: demo Storybook.
 
 ## Rules

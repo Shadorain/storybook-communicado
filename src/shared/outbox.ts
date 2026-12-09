@@ -161,7 +161,7 @@ async function send(op: OutboxOp): Promise<string | undefined> {
     op.kind === 'create'
       ? await req('/threads', 'POST', op.input)
       : op.kind === 'comment'
-        ? await req(`${threadPath(op.threadId)}/comments`, 'POST', { body: op.body, author: op.author, createdAt: op.at })
+        ? await req(`${threadPath(op.threadId)}/comments`, 'POST', { id: op.id, body: op.body, author: op.author, createdAt: op.at })
         : await req(threadPath(op.threadId), 'PATCH', { status: op.status, statusAuthor: op.author });
   if (res.status >= 500 || res.status === 0) throw new OfflineError(`HTTP ${res.status}`);
   const body: unknown = await res.json().catch(() => null);

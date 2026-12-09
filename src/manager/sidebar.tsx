@@ -7,6 +7,7 @@
 import React from 'react';
 import { addons } from 'storybook/manager-api';
 import { useTheme } from 'storybook/theming';
+import { countsTitle } from './format';
 import { counts, useStore } from './state';
 
 interface SidebarItem {
@@ -19,12 +20,12 @@ type RenderLabel = (item: SidebarItem, api: unknown) => React.ReactNode;
 const WRAPPED = Symbol.for('communicado.renderLabel');
 
 function CountBadge({ id }: { id: string }): React.ReactElement | null {
-  const n = useStore(counts).get(id) ?? 0;
+  const c = useStore(counts).get(id);
   const theme = useTheme();
-  if (!n) return null;
+  if (!c) return null;
   return (
     <span
-      title={`${n} open note${n === 1 ? '' : 's'}`}
+      title={countsTitle(c)}
       style={{
         marginLeft: 6,
         padding: '0 5px',
@@ -35,12 +36,12 @@ function CountBadge({ id }: { id: string }): React.ReactElement | null {
         fontSize: 9,
         fontWeight: theme.typography.weight.bold,
         textAlign: 'center',
-        background: theme.color.warning,
+        background: c.todo ? theme.color.warning : theme.color.secondary,
         color: theme.color.lightest,
         flexShrink: 0,
       }}
     >
-      {n}
+      {[c.todo || '', c.check ? `${c.check}✓` : ''].filter(Boolean).join(' · ')}
     </span>
   );
 }

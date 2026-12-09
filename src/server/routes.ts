@@ -191,7 +191,7 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL, rt
       if (!thread) throw new HttpError(404, THREAD_404);
       checkBody(body.body);
       const comment = normalizeComment({
-        id: '',
+        id: typeof body.id === 'string' ? body.id : '',
         author: typeof body.author === 'string' ? body.author.trim() : '',
         body: body.body,
         createdAt: typeof body.createdAt === 'string' ? body.createdAt : nowIso(),
@@ -299,7 +299,7 @@ export function createMiddleware(configDir: string): (req: IncomingMessage, res:
       if (url.pathname === ROOT) {
         if (req.method !== 'GET' && req.method !== 'HEAD') throw new HttpError(405, 'the inbox is read-only');
         const { commit } = await gitInfo();
-        const threads = rt.store.listThreads({}).filter((t) => t.status === 'open' || t.status === 'fixed');
+        const threads = rt.store.listThreads({}).filter((t) => t.status !== 'resolved');
         res.writeHead(200, {
           'Content-Type': 'text/html; charset=utf-8',
           'Cache-Control': 'no-store',

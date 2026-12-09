@@ -12,7 +12,7 @@ import { ADDON_ID, PANEL_ID, TOOL_ID, openNotesPanel } from './ui';
 type ManagerApi = PanelToggleApi & { getUrlState: () => { viewMode?: string; storyId?: string } };
 
 function PanelTitle(props: { storyId?: string }): React.ReactElement {
-  const n = useStore(counts).get(props.storyId ?? '') ?? 0;
+  const n = useStore(counts).get(props.storyId ?? '')?.todo ?? 0;
   return <>{n ? `Notes (${n})` : 'Notes'}</>;
 }
 

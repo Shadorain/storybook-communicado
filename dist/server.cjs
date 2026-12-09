@@ -149,8 +149,16 @@ function sqliteStore(db, storePath) {
       return write(next, false) > 0 ? next : null;
     },
     deleteThread(id) {
-      db.prepare("DELETE FROM snapshots WHERE thread_id = ?").run(id);
-      return Number(db.prepare("DELETE FROM threads WHERE id = ?").run(id).changes) > 0;
+      db.exec("BEGIN IMMEDIATE");
+      try {
+        db.prepare("DELETE FROM snapshots WHERE thread_id = ?").run(id);
+        const gone = Number(db.prepare("DELETE FROM threads WHERE id = ?").run(id).changes) > 0;
+        db.exec("COMMIT");
+        return gone;
+      } catch (err) {
+        db.exec("ROLLBACK");
+        throw err;
+      }
     },
     countThreads() {
       return Number(db.prepare("SELECT COUNT(*) AS c FROM threads").get()?.c ?? 0);
@@ -185,6 +193,13 @@ function getStore(configDir) {
 function closeStore() {
   current?.close();
   current = null;
+}
+
+// src/shared/context.ts
+function sameCommit(a, b) {
+  if (!a || !b) return true;
+  const n = Math.min(a.length, b.length);
+  return n >= 4 && a.slice(0, n) === b.slice(0, n);
 }
 
 // src/shared/describe.ts
@@ -320,7 +335,7 @@ function unrestorable(context) {
 // src/server/digest.ts
 var CLIP_CHARS = 200;
 function commitMismatch(t, currentCommit) {
-  return Boolean(currentCommit && t.context?.commit && t.context.commit !== currentCommit);
+  return !sameCommit(t.context?.commit, currentCommit);
 }
 function fmtDate(iso) {
   if (!iso) return "";
@@ -478,6 +493,7 @@ function renderDigest(stories, opts = {}) {
 
 // src/server/inbox.ts
 var import_node_crypto = require("crypto");
+var ORDER = { rejected: 0, open: 1, fixed: 2, resolved: 3 };
 var STYLE = `
 :root{color-scheme:light dark;font:14px/1.45 system-ui,sans-serif}
 body{margin:0 auto;max-width:960px;padding:24px}
@@ -494,6 +510,7 @@ a.note:hover .body{text-decoration:underline}
 .st{display:inline-block;font-size:11px;font-weight:700;padding:1px 6px;border-radius:4px;margin-right:6px}
 .st.open{background:#2563eb22;color:#2563eb}
 .st.fixed{background:#16a34a22;color:#16a34a}
+.st.rejected{background:#dc262622;color:#dc2626}
 .warn{color:#d97706;font-weight:600}
 .empty{color:#888}
 `;
@@ -539,7 +556,7 @@ function item(t, currentCommit, now) {
     lost.length ? `not restorable: ${esc(lost.join(", "))}` : ""
   ].filter(Boolean);
   return `<li><a class="note" href="${esc(href)}">
-<div><span class="st ${t.status === "fixed" ? "fixed" : "open"}">${t.status === "fixed" ? "FIXED" : "OPEN"}</span>#${t.number} \xB7 ${esc(first?.author ?? t.author)} \xB7 ${esc(age(t.createdAt, now))}${replies > 0 ? ` \xB7 ${replies} repl${replies === 1 ? "y" : "ies"}, last by ${esc(last.author)} ${esc(age(last.createdAt, now))}` : ""}</div>
+<div><span class="st ${esc(t.status)}">${esc(t.status.toUpperCase())}</span>#${t.number} \xB7 ${esc(first?.author ?? t.author)} \xB7 ${esc(age(t.createdAt, now))}${replies > 0 ? ` \xB7 ${replies} repl${replies === 1 ? "y" : "ies"}, last by ${esc(last.author)} ${esc(age(last.createdAt, now))}` : ""}</div>
 <div class="body">${esc(first?.body ?? "(no text)")}</div>
 <div class="meta">${contextLine(t)}</div>${warn.length ? `
 <div class="meta warn">${warn.join(" \xB7 ")}</div>` : ""}
@@ -552,9 +569,10 @@ function renderInbox(threads, opts) {
     list.push(t);
     byStory.set(t.storyId, list);
   }
-  const open = threads.filter((t) => t.status === "open").length;
+  const count = (s) => threads.filter((t) => t.status === s).length;
+  const open = count("open");
   const sections = [...byStory.entries()].map(([storyId, list]) => {
-    list.sort((a, b) => a.status === b.status ? a.number - b.number : a.status === "open" ? -1 : 1);
+    list.sort((a, b) => ORDER[a.status] - ORDER[b.status] || a.number - b.number);
     const s = list.find((t) => t.story?.title)?.story;
     const title = [s?.title ?? storyId, s?.name].filter(Boolean).join(" / ");
     return `<section><h2><a href="${esc("/" + restoreSearch({ storyId }))}">${esc(title)}</a></h2>
@@ -565,8 +583,8 @@ ${list.map((t) => item(t, opts.currentCommit, opts.now)).join("\n")}
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Communicado inbox (${open} open)</title><style>${STYLE}</style></head><body>
 <h1>Communicado inbox</h1>
-<p class="sub">${open} open \xB7 ${threads.length - open} fixed, awaiting review \xB7 running ${esc(opts.currentCommit?.slice(0, 8) ?? "unknown commit")} \xB7 storybook-communicado ${esc(opts.version)} \xB7 <a href="${API_BASE}/export">markdown digest</a></p>
-${sections.length ? sections.join("\n") : '<p class="empty">No open or fixed notes.</p>'}
+<p class="sub">${open} open \xB7 ${count("rejected")} rejected, rework \xB7 ${count("fixed")} fixed, awaiting review \xB7 running ${esc(opts.currentCommit?.slice(0, 8) ?? "unknown commit")} \xB7 storybook-communicado ${esc(opts.version)} \xB7 <a href="${API_BASE}/export">markdown digest</a></p>
+${sections.length ? sections.join("\n") : '<p class="empty">No unresolved notes.</p>'}
 </body></html>`;
 }
 
@@ -715,13 +733,11 @@ var MAX_BODY_CHARS = 64e3;
 
 // src/server/threads.ts
 var MAX_CONTEXT_BYTES = 16 * 1024;
-function stableCommentId(author, body, createdAt) {
-  return "c_" + (0, import_node_crypto3.createHash)("sha256").update(`${author}|${body}|${createdAt}`).digest("base64url").slice(0, 12);
-}
+var CLIENT_ID = /^[A-Za-z0-9_-]{1,64}$/;
 function normalizeComment(c) {
   if (typeof c.author !== "string" || !c.author.trim()) c.author = "anonymous";
   if (typeof c.createdAt !== "string" || !c.createdAt) c.createdAt = nowIso();
-  c.id = stableCommentId(c.author, c.body, c.createdAt);
+  if (typeof c.id !== "string" || !CLIENT_ID.test(c.id)) c.id = `c_${(0, import_node_crypto3.randomBytes)(9).toString("base64url")}`;
   return c;
 }
 function checkBody(body) {
@@ -1040,7 +1056,7 @@ async function handleApi(req, res, url, rt, caller, origin) {
       if (!thread) throw new HttpError(404, THREAD_404);
       checkBody(body.body);
       const comment = normalizeComment({
-        id: "",
+        id: typeof body.id === "string" ? body.id : "",
         author: typeof body.author === "string" ? body.author.trim() : "",
         body: body.body,
         createdAt: typeof body.createdAt === "string" ? body.createdAt : nowIso()
@@ -1139,7 +1155,7 @@ function createMiddleware(configDir) {
       if (url.pathname === ROOT) {
         if (req.method !== "GET" && req.method !== "HEAD") throw new HttpError(405, "the inbox is read-only");
         const { commit } = await gitInfo();
-        const threads = rt.store.listThreads({}).filter((t) => t.status === "open" || t.status === "fixed");
+        const threads = rt.store.listThreads({}).filter((t) => t.status !== "resolved");
         res.writeHead(200, {
           "Content-Type": "text/html; charset=utf-8",
           "Cache-Control": "no-store",

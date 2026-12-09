@@ -26,15 +26,15 @@ import {
   isTempId,
   isTypingTarget,
   loadOutbox,
+  noteCounts,
   onOutboxChange,
-  openCounts,
   parseHotkey,
   queueOp,
   sameCommit,
   saveOutbox,
   tempThreadId,
   threadPath
-} from "./chunk-C45O75WL.mjs";
+} from "./chunk-GPWYDYBY.mjs";
 
 // src/manager/index.tsx
 import React10 from "react";
@@ -120,6 +120,10 @@ var STATUS_LABEL = {
   rejected: "rejected"
 };
 var isOpen = (t) => t.status === "open";
+function countsTitle(c) {
+  const parts = [c?.todo && `${c.todo} to do`, c?.check && `${c.check} to check`].filter(Boolean);
+  return parts.length ? parts.join(", ") : "nothing waiting";
+}
 function ago(iso) {
   const t = new Date(iso).getTime();
   if (!Number.isFinite(t)) return "";
@@ -219,7 +223,7 @@ async function refreshCounts() {
   try {
     const body = await apiFetch("/threads");
     const list = body && typeof body === "object" && "threads" in body && Array.isArray(body.threads) ? body.threads : [];
-    if (seq === countSeq) counts.set(openCounts(applyOutbox(list, loadOutbox()).threads));
+    if (seq === countSeq) counts.set(noteCounts(applyOutbox(list, loadOutbox()).threads));
   } catch {
   }
 }
@@ -585,7 +589,8 @@ function useThreads(storyId, author) {
       queue();
       return Promise.resolve(true);
     }
-    return write(() => apiSend(`${threadPath(t.id)}/comments`, "POST", { body, author: actingAuthor }), queue);
+    const id = `c_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+    return write(() => apiSend(`${threadPath(t.id)}/comments`, "POST", { id, body, author: actingAuthor }), queue);
   };
   const setStatus = (t, status) => {
     const queue = () => {
@@ -961,7 +966,7 @@ function emitUntilAck(event, ackEvent, id, onDone) {
     ch.emit(event, id);
     window.setTimeout(tick, 400);
   };
-  window.setTimeout(tick, 400);
+  tick();
 }
 var readSort = () => {
   try {
@@ -1020,7 +1025,7 @@ function NotesPanel() {
   }, [pending, all]);
   const ordered = useMemo2(() => sort === "recent" && !inbox ? byRecent(all) : byStory(all), [all, sort, inbox]);
   const shown = useMemo2(
-    () => ordered.filter(inbox ? (t) => t.status !== "resolved" && t.status !== "rejected" : FILTERS[filter].test),
+    () => ordered.filter(inbox ? (t) => t.status !== "resolved" : FILTERS[filter].test),
     [ordered, filter, inbox]
   );
   const unpinnedIds = useMemo2(() => new Set(inbox ? [] : ui?.unanchoredIds ?? []), [inbox, ui]);
@@ -1034,7 +1039,7 @@ function NotesPanel() {
   ].filter(Boolean).join(" \xB7 ") + ` / ${all.length} notes` : "no notes";
   const exportTo = (format, sink) => {
     void fetchExport(format, inbox ? void 0 : storyId).then(async (text) => {
-      if (sink === "download") return download(text, `communicado-review.${format}`);
+      if (sink === "download") return download(text, `communicado-review${inbox || !storyId ? "" : `-${storyId}`}.${format}`);
       try {
         await navigator.clipboard.writeText(text);
         threads.setNotice(`${format === "md" ? "Markdown digest" : "JSON bundle"} copied to clipboard`, 2500);
@@ -1047,7 +1052,7 @@ function NotesPanel() {
   const contextText = context ? [context.theme && `theme ${context.theme}`, context.viewport && `${context.viewport.width}\xD7${context.viewport.height}`, compactArgs(context.args)].filter(Boolean).join(" \xB7 ") || "default view" : "context not reported yet";
   const pinKey = hotkeyLabel(hk.pin, DEFAULT_HOTKEYS.pin);
   const regionKey = hotkeyLabel(hk.region, DEFAULT_HOTKEYS.region);
-  const empty = all.length ? FILTERS[filter].empty : inbox ? "Inbox empty: no open or ready-to-check notes on any story." : hotkeysOn ? /* @__PURE__ */ React7.createElement(React7.Fragment, null, "No notes on this story. Click ", /* @__PURE__ */ React7.createElement("b", null, "Comment"), " in the toolbar (or press ", /* @__PURE__ */ React7.createElement("b", null, pinKey), ") and click an element, press ", /* @__PURE__ */ React7.createElement("b", null, regionKey), " to mark a region, or use ", /* @__PURE__ */ React7.createElement("b", null, "Note on story"), " above.") : /* @__PURE__ */ React7.createElement(React7.Fragment, null, "No notes on this story. Click ", /* @__PURE__ */ React7.createElement("b", null, "Comment"), " in the toolbar and click an element, or use ", /* @__PURE__ */ React7.createElement("b", null, "Note on story"), " above.");
+  const empty = all.length ? FILTERS[filter].empty : inbox ? "Inbox empty: no open, rejected or ready-to-check notes on any story." : hotkeysOn ? /* @__PURE__ */ React7.createElement(React7.Fragment, null, "No notes on this story. Click ", /* @__PURE__ */ React7.createElement("b", null, "Comment"), " in the toolbar (or press ", /* @__PURE__ */ React7.createElement("b", null, pinKey), ") and click an element, press ", /* @__PURE__ */ React7.createElement("b", null, regionKey), " to mark a region, or use ", /* @__PURE__ */ React7.createElement("b", null, "Note on story"), " above.") : /* @__PURE__ */ React7.createElement(React7.Fragment, null, "No notes on this story. Click ", /* @__PURE__ */ React7.createElement("b", null, "Comment"), " in the toolbar and click an element, or use ", /* @__PURE__ */ React7.createElement("b", null, "Note on story"), " above.");
   return /* @__PURE__ */ React7.createElement("div", { style: { fontFamily: theme.typography.fonts.base, fontSize: 13, padding: "8px 10px", height: "100%", overflow: "auto", color: theme.textColor } }, /* @__PURE__ */ React7.createElement("div", { style: { display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap", paddingBottom: 6, borderBottom: `1px solid ${theme.appBorderColor}` } }, /* @__PURE__ */ React7.createElement(
     Segmented,
     {
@@ -1056,7 +1061,7 @@ function NotesPanel() {
       onChange: setScope,
       options: [
         { value: "story", label: "This story" },
-        { value: "all", label: "Inbox", title: "Open and ready-to-check notes on every story; click one to restore its view" }
+        { value: "all", label: "Inbox", title: "Open, rejected and ready-to-check notes on every story; click one to restore its view" }
       ]
     }
   ), /* @__PURE__ */ React7.createElement(
@@ -1153,13 +1158,13 @@ import { addons as addons5 } from "storybook/manager-api";
 import { useTheme as useTheme7 } from "storybook/theming";
 var WRAPPED = /* @__PURE__ */ Symbol.for("communicado.renderLabel");
 function CountBadge({ id }) {
-  const n = useStore(counts).get(id) ?? 0;
+  const c = useStore(counts).get(id);
   const theme = useTheme7();
-  if (!n) return null;
+  if (!c) return null;
   return /* @__PURE__ */ React8.createElement(
     "span",
     {
-      title: `${n} open note${n === 1 ? "" : "s"}`,
+      title: countsTitle(c),
       style: {
         marginLeft: 6,
         padding: "0 5px",
@@ -1170,12 +1175,12 @@ function CountBadge({ id }) {
         fontSize: 9,
         fontWeight: theme.typography.weight.bold,
         textAlign: "center",
-        background: theme.color.warning,
+        background: c.todo ? theme.color.warning : theme.color.secondary,
         color: theme.color.lightest,
         flexShrink: 0
       }
     },
-    n
+    [c.todo || "", c.check ? `${c.check}\u2713` : ""].filter(Boolean).join(" \xB7 ")
   );
 }
 function installSidebarBadges() {
@@ -1225,7 +1230,9 @@ function Toolbar() {
   const { ui, hk, hotkeysOn, frozenViewEnabled } = usePreviewUi();
   const entryId = sb.storyId;
   const docs = sb.viewMode === "docs";
-  const openCount = useStore(counts).get(entryId ?? "") ?? 0;
+  const noteCount = useStore(counts).get(entryId ?? "");
+  const todo = noteCount?.todo ?? 0;
+  const check = noteCount?.check ?? 0;
   const popover = useStore(docsPopover);
   const anchor = useRef3(null);
   const keys = useMemo3(
@@ -1298,9 +1305,9 @@ function Toolbar() {
   ), /* @__PURE__ */ React9.createElement(
     "button",
     {
-      "aria-label": `Notes: ${openCount} open`,
+      "aria-label": `Notes: ${countsTitle(noteCount)}`,
       "aria-expanded": docs ? popover.open : panelShown,
-      title: `${openCount} open note${openCount === 1 ? "" : "s"} here; show the list${docs ? "" : key(hk.drawer, DEFAULT_HOTKEYS.drawer)}`,
+      title: `${countsTitle(noteCount)} here; show the list${docs ? "" : key(hk.drawer, DEFAULT_HOTKEYS.drawer)}`,
       onClick: showList,
       style: {
         ...pill,
@@ -1322,12 +1329,13 @@ function Toolbar() {
           borderRadius: 999,
           fontSize: 10,
           textAlign: "center",
-          background: openCount ? theme.color.warning : theme.appBorderColor,
-          color: openCount ? theme.color.lightest : theme.barTextColor
+          background: todo ? theme.color.warning : theme.appBorderColor,
+          color: todo ? theme.color.lightest : theme.barTextColor
         }
       },
-      openCount
-    )
+      todo
+    ),
+    check > 0 && /* @__PURE__ */ React9.createElement("span", { style: { fontWeight: 600, color: theme.color.secondary } }, "\xB7 ", check, " to check")
   ), !docs && /* @__PURE__ */ React9.createElement(React9.Fragment, null, /* @__PURE__ */ React9.createElement(IconButton, { theme, label: `Mark a region${key(hk.region, DEFAULT_HOTKEYS.region)}`, on: mode === "region", disabled: apiDown, onClick: () => sendUiCommand("region") }, /* @__PURE__ */ React9.createElement(BoxIcon, { width: 14, height: 14 })), frozenViewEnabled && /* @__PURE__ */ React9.createElement(
     IconButton,
     {
@@ -1352,7 +1360,7 @@ function Toolbar() {
 
 // src/manager/index.tsx
 function PanelTitle(props) {
-  const n = useStore(counts).get(props.storyId ?? "") ?? 0;
+  const n = useStore(counts).get(props.storyId ?? "")?.todo ?? 0;
   return /* @__PURE__ */ React10.createElement(React10.Fragment, null, n ? `Notes (${n})` : "Notes");
 }
 addons6.register(ADDON_ID, (api) => {

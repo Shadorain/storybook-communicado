@@ -277,3 +277,44 @@ it('concurrent writes from two clients lose nothing', async () => {
   assert.ok(final.comments.some((c) => c.body === 'during flip'));
   assert.equal(final.comments.length, 2 * N + 2);
 });
+
+it('comments dedupe on a client id only', async () => {
+  assert.equal((await call('POST', '/threads', { body: input('dup1') })).status, 201);
+  const same = { author: 'agent', body: 'done', createdAt: '2026-01-01T00:00:00.000Z' };
+  assert.equal((await call('POST', '/threads/dup1/comments', { body: same })).status, 201);
+  assert.equal((await call('POST', '/threads/dup1/comments', { body: same })).status, 201, 'identical replies without an id are both kept');
+  const first = await call('POST', '/threads/dup1/comments', { body: { ...same, id: 'op-retry1' } });
+  assert.equal(first.status, 201);
+  const retry = await call('POST', '/threads/dup1/comments', { body: { ...same, id: 'op-retry1' } });
+  assert.equal(retry.status, 200);
+  assert.equal(retry.json.replayed, true);
+  assert.equal((await call('GET', '/threads/dup1')).json.comments.length, 4);
+});
+
+it('commit mismatch tolerates abbreviated hashes', () => {
+  const { commitMismatch } = require('./.build/digest.cjs');
+  const t = { context: { commit: HEAD } };
+  assert.equal(commitMismatch(t, HEAD.slice(0, 7)), false);
+  assert.equal(commitMismatch(t, 'ffffff0'), true);
+  assert.equal(commitMismatch({ context: {} }, HEAD), false);
+});
+
+it('inbox lists rejected notes as rework', async () => {
+  assert.equal((await call('POST', '/threads', { body: input('rej1', { comments: [{ author: 'ana', body: 'rework me' }] }) })).status, 201);
+  assert.equal((await call('PATCH', '/threads/rej1', { body: { status: 'fixed' } })).status, 200);
+  assert.equal((await call('PATCH', '/threads/rej1', { body: { status: 'rejected' }, headers: browser() })).status, 200);
+  const html = await (await fetch(`http://${HOST}/communicado/`)).text();
+  assert.match(html, /<span class="st rejected">REJECTED<\/span>#\d+ · ana[^]*rework me/);
+  assert.match(html, /\d+ rejected, rework/);
+});
+
+it('CLI resolves a bare number like #n', async () => {
+  const { execFile } = await import('node:child_process');
+  const bin = path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'bin', 'communicado.mjs');
+  const run = (args) =>
+    new Promise((resolve) => execFile(process.execPath, [bin, '--port', String(port), ...args], (err, stdout) => resolve({ code: err?.code ?? 0, stdout })));
+  const bare = await run(['show', '1', '--story', 'demo--story', '--json']);
+  const hashed = await run(['show', '#1', '--story', 'demo--story', '--json']);
+  assert.equal(bare.code, 0);
+  assert.equal(JSON.parse(bare.stdout).id, JSON.parse(hashed.stdout).id);
+});

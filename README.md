@@ -95,7 +95,7 @@ On a Docs page, **Comment** opens a popover listing the page's notes, with **Pin
 
 ![A Docs page with the notes popover open, showing a whole-page note and a note pinned to a KPI card](docs/docs-page.png)
 
-Every open and ready-to-check note is also listed, grouped by story, at `http://127.0.0.1:<port>/communicado/`. Each entry links back into Storybook in the state the note was left in.
+Every unresolved note (open, rejected or ready to check) is also listed, grouped by story, at `http://127.0.0.1:<port>/communicado/`. Each entry links back into Storybook in the state the note was left in.
 
 ![The /communicado/ inbox listing open and fixed notes by story, with authors, context and commit-mismatch warnings](docs/inbox.webp)
 
@@ -112,7 +112,7 @@ Every open and ready-to-check note is also listed, grouped by story, at `http://
 |**rejected**|A person declined the fix. The note goes back to the agent for more work; the default `communicado list` includes it.|
 |**Context**|What the note was written against: theme, globals, viewport, changed args, and the branch and commit the server ran on. A note left on another commit than the one running is flagged.|
 |**Restore view**|Reopens the story with the note's globals and args in the URL and selects the note. Args that cannot be carried in a URL (objects, functions, unsafe strings) are named instead.|
-|**Inbox**|The panel's **Inbox** scope (open and ready-to-check notes across all stories) and the static `/communicado/` page.|
+|**Inbox**|The panel's **Inbox** scope (unresolved notes across all stories) and the static `/communicado/` page. The toolbar and sidebar count notes to do (open or rejected) and to check.|
 |**Outbox**|Notes, replies and status changes made while the API is unreachable are queued in `localStorage` and replayed in order when it is back. A banner shows how many are waiting.|
 
 ## Agent CLI
@@ -140,7 +140,7 @@ communicado fixed <id> "Fixed in a1b2c3"  # reply, then mark ready to check
 |`--author <name>`|Reply author. Default `agent`.|
 |`COMMUNICADO_API_KEY`|Sent as `Authorization: Bearer …` when set.|
 
-`#n` numbers are per story; pass `--story` when one is ambiguous. `resolve`, `reject` and `reopen` exit 4, because only people make those calls. Exit codes: 0 ok, 1 server or network error, 2 usage, 3 not found or ambiguous, 4 forbidden, 5 bad API key.
+`#n` numbers are per story (a bare `3` works too); pass `--story` when one is ambiguous. `resolve`, `reject` and `reopen` exit 4, because only people make those calls. Exit codes: 0 ok, 1 server or network error, 2 usage, 3 not found or ambiguous, 4 forbidden, 5 bad API key.
 
 ## HTTP API
 
@@ -164,7 +164,7 @@ The agent loop:
 2. Check the context: the note's `theme`, `globals`, `viewport`, changed `args` and the `branch`/`commit` it was left on. When that commit differs from `GET /meta`, the note may describe code that has since changed. `pinned: false` means the note is about the whole story.
 3. Fix the code, then `POST /threads/<id>/comments` with `{"author":"<agent>","body":"…"}` and `PATCH /threads/<id>` with `{"status":"fixed"}`.
 
-Retries are safe. A `POST /threads` that reuses an `id`, or a comment identical to an existing one (same author, body and `createdAt`), returns 200 with `replayed: true` and creates no duplicate.
+Retries are safe. A `POST /threads` that reuses an `id`, or a comment POST that reuses its client-chosen `id`, returns 200 with `replayed: true` and creates no duplicate. A comment sent without an `id` is always new.
 
 ## Configuration
 

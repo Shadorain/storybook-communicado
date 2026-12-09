@@ -2,6 +2,7 @@
 
 import { apiFetch, apiSend, threadPath } from '../shared/api';
 import type { DomSnapshot, Thread, ThreadInput } from '../shared/types';
+import { uid } from './dom';
 
 function asThread(body: unknown, what: string): Thread {
   if (body && typeof body === 'object' && 'id' in body && typeof body.id === 'string') return body as Thread;
@@ -24,8 +25,7 @@ export async function patchThread(thread: Thread, statusAuthor: string): Promise
 }
 
 export async function addComment(threadId: string, body: string, author: string): Promise<Thread> {
-  // createdAt is the idempotency key: an identical retry replays server-side
-  return asThread(await apiSend(`${threadPath(threadId)}/comments`, 'POST', { body, author, createdAt: new Date().toISOString() }), 'addComment');
+  return asThread(await apiSend(`${threadPath(threadId)}/comments`, 'POST', { id: uid('c'), body, author }), 'addComment');
 }
 
 /** Evidence upload; idempotent per thread. */

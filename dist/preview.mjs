@@ -29,7 +29,7 @@ import {
   queueOp,
   tempThreadId,
   threadPath
-} from "./chunk-C45O75WL.mjs";
+} from "./chunk-GPWYDYBY.mjs";
 
 // src/preview/index.ts
 import React4 from "react";
@@ -1356,7 +1356,7 @@ async function patchThread(thread, statusAuthor) {
   return asThread(await apiSend(threadPath(thread.id), "PATCH", { ...thread, statusAuthor }), "patchThread");
 }
 async function addComment(threadId, body, author) {
-  return asThread(await apiSend(`${threadPath(threadId)}/comments`, "POST", { body, author, createdAt: (/* @__PURE__ */ new Date()).toISOString() }), "addComment");
+  return asThread(await apiSend(`${threadPath(threadId)}/comments`, "POST", { id: uid("c"), body, author }), "addComment");
 }
 async function postSnapshot(threadId, snapshot) {
   await apiSend(`${threadPath(threadId)}/snapshot`, "PUT", snapshot);

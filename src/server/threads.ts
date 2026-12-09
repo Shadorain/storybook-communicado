@@ -1,6 +1,6 @@
 /** Validation of client-supplied threads, comments and context, and the PATCH status rules. */
 
-import { createHash } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import { nowIso } from './store';
 import { gitInfo } from './git';
 import { HttpError, plainObject } from './http';
@@ -11,15 +11,13 @@ import type { Comment, Thread, ThreadContext, ThreadInput, ThreadStatus } from '
 
 const MAX_CONTEXT_BYTES = 16 * 1024;
 
-/** Deterministic comment ids: an identical replayed POST is idempotent. */
-function stableCommentId(author: string, body: string, createdAt: string): string {
-  return 'c_' + createHash('sha256').update(`${author}|${body}|${createdAt}`).digest('base64url').slice(0, 12);
-}
+const CLIENT_ID = /^[A-Za-z0-9_-]{1,64}$/;
 
+/** A client-chosen id makes a retried POST idempotent; without one every comment is new. */
 export function normalizeComment(c: Comment): Comment {
   if (typeof c.author !== 'string' || !c.author.trim()) c.author = 'anonymous';
   if (typeof c.createdAt !== 'string' || !c.createdAt) c.createdAt = nowIso();
-  c.id = stableCommentId(c.author, c.body, c.createdAt);
+  if (typeof c.id !== 'string' || !CLIENT_ID.test(c.id)) c.id = `c_${randomBytes(9).toString('base64url')}`;
   return c;
 }
 
@@ -123,7 +121,7 @@ export function patchThread(prev: Thread, body: Record<string, unknown>, caller:
   if (next.component != null && !plainObject(next.component)) throw new HttpError(400, 'component must be an object or null');
   if ('target' in body) validateTarget(next.target);
 
-  // comments: union by id; new or edited ones are validated and re-hashed
+  // comments: union by id; new or edited ones are validated
   const prevById = new Map(prev.comments.map((c) => [c.id, c]));
   for (const c of next.comments) {
     if (!plainObject(c)) throw new HttpError(400, 'comments entries must be objects');
