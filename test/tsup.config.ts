@@ -16,6 +16,7 @@ export default [
       restore: 'src/shared/restore.ts',
       markdown: 'src/shared/markdown.ts',
       author: 'src/shared/author.ts',
+      mentions: 'src/shared/mentions.ts',
       hittest: 'src/preview/hittest.ts',
       snapshot: 'src/preview/snapshot.ts',
       anchor: 'src/preview/anchor.ts',

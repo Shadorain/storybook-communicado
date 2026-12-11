@@ -8,7 +8,7 @@ import { parseArgs } from 'node:util';
 const USAGE = `usage: communicado <command> [options]
 
 commands:
-  list [--status todo|open|fixed|rejected|all] [--story <id>] [--json]   open + rejected by default
+  list [--status todo|open|fixed|rejected|all] [--story <id>] [--mention <name>] [--json]   open + rejected by default
   show <id|#n>                                             one thread in full, with attachment URLs
   reply <id|#n> <text|-> [--attach <png>]...               add a reply (- reads stdin)
   fixed <id|#n> [message] [--attach <png>]...              mark fixed, optionally with a reply
@@ -20,6 +20,7 @@ options:
   --url <base>      Storybook URL (default $COMMUNICADO_URL or http://127.0.0.1:6006)
   --port <n>        shortcut for --url http://127.0.0.1:<n>
   --story <id>      disambiguate #n references, or filter list
+  --mention <name>  list: only notes that mention <name> (@name)
   --author <name>   reply author (default "agent")
   --attach <file>   png/jpeg/webp/gif screenshot (≤ 4 MB), repeatable
   --once            watch: exit after the first matching change
@@ -52,6 +53,7 @@ function parse(argv) {
         port: { type: 'string' },
         status: { type: 'string' },
         story: { type: 'string' },
+        mention: { type: 'string' },
         author: { type: 'string' },
         json: { type: 'boolean' },
         once: { type: 'boolean' },
@@ -206,6 +208,13 @@ function statusFilter(status) {
   return (t) => status === 'all' || (status === 'todo' ? t.status === 'open' || t.status === 'rejected' : t.status === status);
 }
 
+/** `--mention <name>`: threads where any comment mentions that name (case-insensitive). */
+function mentionFilter(name) {
+  const want = name?.trim().replace(/^@/, '').replace(/^\[(.*)\]$/, '$1').toLowerCase();
+  if (!want) return () => true;
+  return (t) => t.comments.some((c) => (c.mentions ?? []).some((m) => m.toLowerCase() === want));
+}
+
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function watch(call, values) {
@@ -255,7 +264,7 @@ async function main(argv) {
       if (status !== 'all' && status !== 'todo') qs.set('status', status);
       if (values.story) qs.set('storyId', values.story);
       const [res, commit] = await Promise.all([call('GET', `/threads?${qs}`), meta()]);
-      const threads = res.threads.filter(matches);
+      const threads = res.threads.filter((t) => matches(t) && mentionFilter(values.mention)(t));
       if (values.json) {
         const out = threads.map((t) => ({
           id: t.id,

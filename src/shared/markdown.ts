@@ -10,6 +10,7 @@ export type MdInline =
   | { type: 'strong'; children: MdInline[] }
   | { type: 'em'; children: MdInline[] }
   | { type: 'link'; href: string; children: MdInline[] }
+  | { type: 'mention'; name: string }
   | { type: 'br' };
 
 export type MdBlock =
@@ -24,6 +25,9 @@ export function safeHref(raw: string): string | null {
   if (/^[/?#]/.test(href) && !href.startsWith('//') && !/\s/.test(href)) return href;
   return null;
 }
+
+/** `@Name` or `@[Name with spaces]`; see shared/mentions.ts. */
+const MENTION = /@(?:\[([^\]\n]{1,80})\]|([\p{L}\p{N}._-]{1,80}))/uy;
 
 const BARE_URL = /https?:\/\/[^\s<>()]+[^\s<>().,;:!?'"\]]/y;
 
@@ -85,6 +89,17 @@ function parseInline(src: string): MdInline[] {
         if (href) out.push({ type: 'link', href, children: parseInline(m[1]) });
         else out.push({ type: 'text', text: m[0] });
         i += m[0].length;
+        continue;
+      }
+    }
+    if (ch === '@' && !/[\p{L}\p{N}._@-]/u.test(src[i - 1] ?? '')) {
+      MENTION.lastIndex = i;
+      const m = MENTION.exec(src);
+      const name = (m?.[1] ?? m?.[2])?.trim().replace(/[.\-_]+$/, '');
+      if (m && name) {
+        flush();
+        out.push({ type: 'mention', name });
+        i += m[1] !== undefined ? m[0].length : name.length + 1;
         continue;
       }
     }
@@ -170,6 +185,8 @@ function inlineHtml(nodes: MdInline[]): string {
           return `<em>${inlineHtml(n.children)}</em>`;
         case 'link':
           return `<a href="${esc(n.href)}" rel="noopener noreferrer">${inlineHtml(n.children)}</a>`;
+        case 'mention':
+          return `<span class="mention">@${esc(n.name)}</span>`;
         case 'br':
           return '<br>';
       }
@@ -191,7 +208,7 @@ export function markdownToHtml(text: string): string {
 
 /** Plain text of a body, for one-line previews and search. */
 export function markdownToText(text: string): string {
-  const flat = (nodes: MdInline[]): string => nodes.map((n) => ('children' in n ? flat(n.children) : n.type === 'br' ? ' ' : n.text)).join('');
+  const flat = (nodes: MdInline[]): string => nodes.map((n) => ('children' in n ? flat(n.children) : n.type === 'br' ? ' ' : n.type === 'mention' ? `@${n.name}` : n.text)).join('');
   return parseMarkdown(text)
     .map((b) => (b.type === 'paragraph' ? flat(b.children) : b.type === 'code' ? b.text : b.items.map(flat).join(' ')))
     .join(' ')

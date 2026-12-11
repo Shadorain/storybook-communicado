@@ -137,6 +137,8 @@ export interface Comment {
   /** Set when the author edited the body. */
   editedAt?: string;
   attachments?: AttachmentRef[];
+  /** Names mentioned in the body (`@Ana`, `@[Ana Lima]`), set by the server. */
+  mentions?: string[];
 }
 
 /** A comment as clients send it: attachments are ids from POST /attachments. */

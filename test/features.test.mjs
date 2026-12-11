@@ -191,6 +191,7 @@ describe('webhook', () => {
       event: 'created',
       thread: { id: 'w1', number: created.thread.number, storyId: 'demo--story', status: 'open', restoreUrl: `http://${HOST}/?path=/story/demo--story&communicado=w1` },
       by: 'ana',
+      mentions: [],
     });
     next = nextHook();
     await call('POST', '/threads/w1/comments', { body: { author: 'agent', body: 'looking' } });

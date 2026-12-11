@@ -40,13 +40,14 @@ const WEBHOOK_TIMEOUT_MS = 5000;
 type NotifyEvent = 'created' | 'replied' | 'status';
 
 /** Fire-and-forget; a slow or failing webhook never affects the request. */
-function notify(rt: Runtime, origin: string, event: NotifyEvent, t: Thread, by: string): void {
+function notify(rt: Runtime, origin: string, event: NotifyEvent, t: Thread, by: string, mentions: string[] = []): void {
   const hook = rt.config.notifyWebhook;
   if (!hook) return;
   const payload = {
     event,
     thread: { id: t.id, number: t.number, storyId: t.storyId, status: t.status, restoreUrl: `${origin}/${restoreSearch(t, { threadId: t.id })}` },
     by,
+    mentions,
   };
   fetch(hook, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload), signal: AbortSignal.timeout(WEBHOOK_TIMEOUT_MS) })
     .then((res) => res.body?.cancel())
@@ -162,7 +163,7 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL, rt
         return true;
       }
       broadcast({ storyId: thread.storyId, threadId: thread.id, reason: 'created' });
-      notify(rt, origin, 'created', thread, thread.author);
+      notify(rt, origin, 'created', thread, thread.author, thread.comments[0]?.mentions);
       sendJson(res, 201, thread);
       return true;
     }
@@ -300,7 +301,7 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL, rt
       const updated = store.updateThread(thread);
       if (!updated) throw new HttpError(404, THREAD_404);
       broadcast({ storyId: updated.storyId, threadId: updated.id, reason: 'commented' });
-      notify(rt, origin, 'replied', updated, comment.author);
+      notify(rt, origin, 'replied', updated, comment.author, comment.mentions);
       sendJson(res, 201, updated);
       return true;
     }
@@ -329,7 +330,8 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL, rt
       broadcast({ storyId: updated.storyId, threadId: updated.id, reason: transitionReason(prev.status, updated.status) });
       if (updated.status !== prev.status) {
         const by = updated.comments.length > prev.comments.length ? updated.comments[updated.comments.length - 1].author : typeof body.statusAuthor === 'string' ? body.statusAuthor : caller;
-        notify(rt, origin, 'status', updated, by);
+        const reason = updated.comments.length > prev.comments.length ? updated.comments[updated.comments.length - 1] : undefined;
+        notify(rt, origin, 'status', updated, by, reason?.mentions);
       }
       sendJson(res, 200, updated);
       return true;

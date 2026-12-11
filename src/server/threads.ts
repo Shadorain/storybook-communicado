@@ -1,5 +1,6 @@
 /** Validation of client-supplied threads, comments and context, and the PATCH status rules. */
 
+import { parseMentions } from '../shared/mentions';
 import { randomBytes } from 'node:crypto';
 import { nowIso } from './store';
 import { gitInfo } from './git';
@@ -21,6 +22,14 @@ export function normalizeComment(c: Comment): Comment {
   if (typeof c.author !== 'string' || !c.author.trim()) c.author = 'anonymous';
   if (typeof c.createdAt !== 'string' || !c.createdAt) c.createdAt = nowIso();
   if (typeof c.id !== 'string' || !CLIENT_ID.test(c.id)) c.id = `c_${randomBytes(9).toString('base64url')}`;
+  return withMentions(c);
+}
+
+/** Mentions are always derived from the body, never taken from the client. */
+export function withMentions(c: Comment): Comment {
+  const mentions = typeof c.body === 'string' ? parseMentions(c.body) : [];
+  if (mentions.length) c.mentions = mentions;
+  else delete c.mentions;
   return c;
 }
 
@@ -149,6 +158,7 @@ export function patchThread(prev: Thread, body: Record<string, unknown>, caller:
       c.body = old.body;
       c.attachments = old.attachments;
       c.editedAt = old.editedAt;
+      c.mentions = old.mentions;
     }
   }
   const ids = new Set(next.comments.map((c) => c.id));
@@ -195,5 +205,5 @@ export function editComment(thread: Thread, commentId: string, body: Record<stri
   const text = body.body;
   checkBody(text);
   if (text === c.body) return thread;
-  return { ...thread, comments: thread.comments.map((x) => (x === c ? { ...x, body: text, editedAt: nowIso() } : x)) };
+  return { ...thread, comments: thread.comments.map((x) => (x === c ? withMentions({ ...x, body: text, editedAt: nowIso() }) : x)) };
 }

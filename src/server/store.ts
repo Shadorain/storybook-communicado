@@ -4,6 +4,7 @@
  * own table so listings stay small.
  */
 
+import { withMentions } from './threads';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { AttachmentMime, Comment, DomSnapshot, Thread, ThreadInput } from '../shared/types';
@@ -115,7 +116,12 @@ function sqliteStore(db: SqliteDb, storePath: string): Store {
   db.exec(`PRAGMA user_version = ${SCHEMA_VERSION};`);
   let seq = Number(db.prepare('SELECT MAX(seq) AS s FROM threads').get()?.s ?? 0);
 
-  const parse = (row: Record<string, unknown>): Thread => JSON.parse(row.payload as string) as Thread;
+  const parse = (row: Record<string, unknown>): Thread => {
+    const t = JSON.parse(row.payload as string) as Thread;
+    // notes stored before mentions existed get them derived on read
+    for (const c of t.comments ?? []) withMentions(c);
+    return t;
+  };
 
   const write = (t: Thread, insert: boolean): number => {
     const args = [t.number, t.storyId, t.status, t.pinned ? 1 : 0, t.context?.branch ?? null, t.context?.commit ?? null, t.updatedAt, JSON.stringify(t), seq + 1, t.id];
