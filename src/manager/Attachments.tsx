@@ -63,11 +63,12 @@ export function imageFiles(data: DataTransfer | null): File[] {
   return data ? [...data.files].filter((f) => f.type.startsWith('image/')) : [];
 }
 
-/** Thumbnails; a click opens the image full size. */
-export function AttachmentStrip(props: { items: AttachmentRef[]; theme: ManagerTheme; onRemove?: (id: string) => void }): React.ReactElement | null {
+/** Thumbnails, plus a placeholder per upload in flight; a click opens the image full size. */
+export function AttachmentStrip(props: { items: AttachmentRef[]; pending?: number; theme: ManagerTheme; onRemove?: (id: string) => void }): React.ReactElement | null {
   const { theme } = props;
   const [open, setOpen] = useState<AttachmentRef | null>(null);
-  if (!props.items.length) return null;
+  const pending = props.pending ?? 0;
+  if (!props.items.length && !pending) return null;
   return (
     <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', margin: '4px 0' }} onClick={(e) => e.stopPropagation()}>
       {props.items.map((a) => (
@@ -91,6 +92,15 @@ export function AttachmentStrip(props: { items: AttachmentRef[]; theme: ManagerT
               ×
             </button>
           )}
+        </span>
+      ))}
+      {Array.from({ length: pending }, (_, i) => (
+        <span
+          key={`pending-${i}`}
+          role="status"
+          style={{ width: 72, height: 48, boxSizing: 'border-box', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', border: `1px dashed ${theme.appBorderColor}`, borderRadius: 4, fontSize: 10, color: theme.textMutedColor }}
+        >
+          Uploading…
         </span>
       ))}
       {open && <Lightbox item={open} onClose={() => setOpen(null)} />}

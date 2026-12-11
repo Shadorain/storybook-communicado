@@ -55,12 +55,19 @@ export function DocsPopover(props: { anchor: React.RefObject<HTMLElement | null>
     };
     document.addEventListener('mousedown', onDown);
     document.addEventListener('keydown', onKey);
-    // clicks in the preview iframe never reach this document; they blur the window
-    window.addEventListener('blur', close);
+    // Clicks in the preview iframe never reach this document; they blur the
+    // window and focus the iframe. A file picker or another app also blurs
+    // it, and must not drop a draft with screenshots in flight.
+    const onBlur = (): void => {
+      setTimeout(() => {
+        if (document.activeElement instanceof HTMLIFrameElement) close();
+      });
+    };
+    window.addEventListener('blur', onBlur);
     return () => {
       document.removeEventListener('mousedown', onDown);
       document.removeEventListener('keydown', onKey);
-      window.removeEventListener('blur', close);
+      window.removeEventListener('blur', onBlur);
     };
   }, [state.open, props.anchor]);
 

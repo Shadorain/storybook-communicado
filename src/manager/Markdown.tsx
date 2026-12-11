@@ -1,5 +1,7 @@
 import React, { useMemo } from 'react';
 import { parseMarkdown, type MdInline } from '../shared/markdown';
+import { mentionsName } from '../shared/mentions';
+import { useAuthorName } from './NameGate';
 import type { ManagerTheme } from './ui';
 
 function Inline(props: { nodes: MdInline[]; theme: ManagerTheme }): React.ReactElement {
@@ -30,6 +32,8 @@ function Inline(props: { nodes: MdInline[]; theme: ManagerTheme }): React.ReactE
                 <Inline nodes={n.children} theme={theme} />
               </em>
             );
+          case 'mention':
+            return <Mention key={i} name={n.name} theme={theme} />;
           case 'link':
             return (
               <a key={i} href={n.href} target="_blank" rel="noreferrer noopener" onClick={(e) => e.stopPropagation()} style={{ color: theme.color.secondary }}>
@@ -39,6 +43,25 @@ function Inline(props: { nodes: MdInline[]; theme: ManagerTheme }): React.ReactE
         }
       })}
     </>
+  );
+}
+
+function Mention(props: { name: string; theme: ManagerTheme }): React.ReactElement {
+  const { theme } = props;
+  const me = mentionsName([props.name], useAuthorName() ?? '');
+  return (
+    <span
+      title={me ? 'Mentions you' : undefined}
+      style={{
+        padding: '0 4px',
+        borderRadius: 3,
+        fontWeight: theme.typography.weight.bold,
+        background: me ? theme.color.secondary : `${theme.color.secondary}22`,
+        color: me ? theme.color.lightest : theme.color.secondary,
+      }}
+    >
+      @{props.name}
+    </span>
   );
 }
 

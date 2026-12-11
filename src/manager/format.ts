@@ -1,6 +1,7 @@
 import type { NoteCounts } from '../shared/context';
 import type { Thread } from '../shared/types';
 import { isTempId } from '../shared/outbox';
+import { mentionsName, parseMentions } from '../shared/mentions';
 import { restoreSearch } from '../shared/restore';
 
 
@@ -62,3 +63,6 @@ export function restoreView(t: Thread): void {
 
 /** A shareable URL that reopens the note's story and view with the note selected. */
 export const noteLink = (t: Thread): string => `${window.location.origin}${window.location.pathname}${restoreSearch(t, { threadId: t.id })}`;
+
+/** Whether any comment on `t` mentions `name`; queued comments have no server-parsed list yet. */
+export const mentions = (t: Thread, name: string): boolean => t.comments.some((c) => mentionsName(c.mentions ?? parseMentions(c.body), name));

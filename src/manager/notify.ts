@@ -1,10 +1,12 @@
 /**
  * Opt-in desktop notifications: a note you wrote is ready to check or got a
- * reply from someone else, or a new note arrives while this tab is hidden.
+ * reply from someone else, someone mentions you, or a new note arrives while
+ * this tab is hidden.
  */
 
 import { authorStore } from './NameGate';
 import { markdownToText } from '../shared/markdown';
+import { mentionsName } from '../shared/mentions';
 import type { Thread } from '../shared/types';
 import { noteLink } from './format';
 import { createStore } from './state';
@@ -62,6 +64,11 @@ export function observeThreads(list: Thread[]): void {
   for (const t of list) {
     const before = prev.get(t.id);
     const label = `#${t.number} ${[t.story?.title, t.story?.name].filter(Boolean).join(' › ')}`;
+    const mention = t.comments.slice(before?.comments ?? 0).find((c) => c.author !== name && mentionsName(c.mentions, name));
+    if (mention) {
+      show(t, `${mention.author} mentioned you on ${label}`, mention.body);
+      continue;
+    }
     if (!before) {
       const author = t.comments[0]?.author;
       if (document.hidden && author !== name) show(t, `New note ${label}`, `${author}: ${t.comments[0]?.body ?? ''}`);

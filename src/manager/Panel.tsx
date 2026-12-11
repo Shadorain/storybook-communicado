@@ -9,11 +9,11 @@ import type { Thread } from '../shared/types';
 import { fetchExport } from './api';
 import { Composer } from './Composer';
 import { ConnectionBanner } from './ConnectionBanner';
-import { authorsOf, byRecent, byStory, isWholeEntry, matchesSearch, restoreView } from './format';
+import { authorsOf, byRecent, byStory, isWholeEntry, matchesSearch, mentions, restoreView } from './format';
 import { usePreviewUi, useThreads } from './hooks';
 import { changeAuthor, useAuthorName, withAuthor } from './NameGate';
 import { notifyEnabled, notifySupported, setNotify } from './notify';
-import { contextFor, meta, pendingSelect, useStore } from './state';
+import { contextFor, meta, panelRequest, pendingSelect, useStore } from './state';
 import { SearchBar, ThreadList, type SearchState } from './ThreadList';
 import { ThreadCard } from './ThreadView';
 import { Button, META, Segmented, banner, sendUiCommand } from './ui';
@@ -93,6 +93,15 @@ export function NotesPanel(): React.ReactElement {
   const [activeId, setActiveId] = useState<string | null>(null);
   const [composing, setComposing] = useState(false);
   const [recallsPending, setRecallsPending] = useState(0);
+  const [mentionsMe, setMentionsMe] = useState(false);
+
+  const request = useStore(panelRequest);
+  useEffect(() => {
+    if (!request) return;
+    panelRequest.set(null);
+    setScope(request.inbox ? 'all' : 'story');
+    if (request.compose) setComposing(true);
+  }, [request]);
 
   const threads = useThreads(inbox ? undefined : storyId);
   const all = threads.view.threads;
@@ -133,8 +142,11 @@ export function NotesPanel(): React.ReactElement {
   const ordered = useMemo(() => (sort === 'recent' && !inbox ? byRecent(all) : byStory(all)), [all, sort, inbox]);
   const authors = useMemo(() => authorsOf(all), [all]);
   const shown = useMemo(
-    () => ordered.filter((t) => (inbox ? t.status !== 'resolved' : FILTERS[filter].test(t)) && matchesSearch(t, search.query, search.author)),
-    [ordered, filter, inbox, search],
+    () =>
+      ordered.filter(
+        (t) => (inbox ? t.status !== 'resolved' : FILTERS[filter].test(t)) && matchesSearch(t, search.query, search.author) && (!mentionsMe || mentions(t, author)),
+      ),
+    [ordered, filter, inbox, search, mentionsMe, author],
   );
   const unpinnedIds = useMemo(() => new Set(inbox ? [] : ui?.unanchoredIds ?? []), [inbox, ui]);
   const count = (s: Thread['status']): number => all.filter((t) => t.status === s).length;
@@ -161,7 +173,7 @@ export function NotesPanel(): React.ReactElement {
     ? [context.theme && `theme ${context.theme}`, context.viewport && `${context.viewport.width}×${context.viewport.height}`, compactArgs(context.args)].filter(Boolean).join(' · ') || 'default view'
     : 'context not reported yet';
 
-  const searching = !!search.query.trim() || !!search.author;
+  const searching = !!search.query.trim() || !!search.author || mentionsMe;
   const pinKey = hotkeyLabel(hk.pin, DEFAULT_HOTKEYS.pin);
   const empty = searching
     ? 'No notes match the search.'
@@ -213,7 +225,7 @@ export function NotesPanel(): React.ReactElement {
               variant="ghost"
               tone={notifying ? 'accent' : 'neutral'}
               aria-pressed={notifying}
-              title={notifying ? 'Desktop notifications on: click to turn off' : 'Notify me when my notes are ready to check or get a reply, and of new notes while this tab is hidden'}
+              title={notifying ? 'Desktop notifications on: click to turn off' : 'Notify me when my notes are ready to check or get a reply, when someone @mentions you, and of new notes while this tab is hidden'}
               onClick={() => void setNotify(!notifying).then((ok) => !ok && !notifying && threads.setError('Notifications are blocked for this site in the browser settings'))}
             >
               <BellIcon width={12} height={12} /> {notifying ? 'Notifying' : 'Notify me'}
@@ -236,6 +248,17 @@ export function NotesPanel(): React.ReactElement {
         </div>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
           <SearchBar theme={theme} value={search} onChange={setSearch} authors={authors} style={{ flex: '1 1 260px', maxWidth: 480 }} />
+          <Button
+            theme={theme}
+            variant="ghost"
+            tone={mentionsMe ? 'accent' : 'neutral'}
+            aria-pressed={mentionsMe}
+            disabled={!author}
+            title={author ? `Only notes that mention @${author}` : 'Set your name to find notes that mention you'}
+            onClick={() => setMentionsMe(!mentionsMe)}
+          >
+            @ Mentions me
+          </Button>
           <span style={{ fontSize: META, color: theme.textMutedColor, whiteSpace: 'nowrap' }}>{summary}</span>
           <span style={{ flex: 1 }} />
           <Button

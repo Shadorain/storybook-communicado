@@ -1,8 +1,10 @@
-import React, { useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { useTheme } from 'storybook/theming';
+import { activeMention, insertMention, knownAuthors, mentionCandidates, type ActiveMention } from '../shared/mentions';
 import { MAX_BODY_CHARS } from '../shared/types';
 import { AttachmentStrip, imageFiles, useAttachmentDraft } from './Attachments';
-import { connection, useStore } from './state';
+import { useAuthorName } from './NameGate';
+import { allThreads, connection, useStore } from './state';
 import { Button, META, inputStyle } from './ui';
 
 export interface NoteSubmit {
@@ -31,6 +33,8 @@ export function NoteInput(props: {
   const theme = useTheme();
   const conn = useStore(connection);
   const [body, setBody] = useState(props.initial ?? '');
+  const box = useRef<HTMLTextAreaElement>(null);
+  const mention = useMentionAutocomplete(body, box);
   const draft = useAttachmentDraft();
   const picker = useRef<HTMLInputElement>(null);
   const withImages = props.attachments !== false;
@@ -67,9 +71,17 @@ export function NoteInput(props: {
         aria-label={props.placeholder}
         style={{ ...inputStyle(theme), height: 'auto', padding: 8, resize: 'vertical', lineHeight: 1.4 }}
         placeholder={`${props.placeholder}${withImages ? ' Paste or drop a screenshot.' : ''}`}
+        ref={box}
         value={body}
         maxLength={MAX_BODY_CHARS}
-        onChange={(e) => setBody(e.target.value)}
+        aria-autocomplete="list"
+        aria-expanded={mention.open}
+        onChange={(e) => {
+          setBody(e.target.value);
+          mention.track(e.target);
+        }}
+        onSelect={(e) => mention.track(e.currentTarget)}
+        onBlur={mention.dismiss}
         onPaste={
           withImages
             ? (e) => {
@@ -81,11 +93,42 @@ export function NoteInput(props: {
             : undefined
         }
         onKeyDown={(e) => {
+          if (mention.onKeyDown(e, setBody)) return;
           if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) submit();
           if (e.key === 'Escape') props.onCancel?.();
         }}
       />
-      <AttachmentStrip items={draft.items} theme={theme} onRemove={draft.remove} />
+      {mention.open && (
+        <div role="listbox" aria-label="Mention someone" style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: -4 }}>
+          {mention.candidates.map((name, i) => (
+            <button
+              key={name}
+              type="button"
+              role="option"
+              aria-selected={i === mention.index}
+              // mousedown, not click: the textarea must keep focus and caret
+              onMouseDown={(e) => {
+                e.preventDefault();
+                mention.pick(name, setBody);
+              }}
+              style={{
+                padding: '2px 8px',
+                borderRadius: 10,
+                border: `1px solid ${theme.color.secondary}`,
+                background: i === mention.index ? theme.color.secondary : 'transparent',
+                color: i === mention.index ? theme.color.lightest : theme.color.secondary,
+                font: 'inherit',
+                fontSize: META,
+                fontWeight: theme.typography.weight.bold,
+                cursor: 'pointer',
+              }}
+            >
+              @{name}
+            </button>
+          ))}
+        </div>
+      )}
+      <AttachmentStrip items={draft.items} pending={draft.uploading} theme={theme} onRemove={draft.remove} />
       {(draft.error || offlineImages) && (
         <div role="alert" style={{ fontSize: META, color: theme.color.negative }}>
           {offlineImages ? 'Screenshots cannot be kept offline. Remove them, or wait until the notes API is back.' : draft.error}
@@ -110,7 +153,7 @@ export function NoteInput(props: {
             </Button>
           </>
         )}
-        <span style={{ flex: 1, fontSize: 10, color: theme.textMutedColor }}>**bold**, *italic*, `code`, lists</span>
+        <span style={{ flex: 1, fontSize: 10, color: theme.textMutedColor }}>**bold**, *italic*, `code`, lists, @name</span>
         {props.onCancel && (
           <Button theme={theme} variant="ghost" onClick={props.onCancel}>
             Cancel
@@ -132,4 +175,43 @@ export function Composer(props: Omit<React.ComponentProps<typeof NoteInput>, 'su
       <NoteInput {...props} submitLabel="Comment" autoFocus />
     </div>
   );
+}
+
+/** `@` autocomplete over everyone who has written a note, plus you. */
+function useMentionAutocomplete(body: string, box: React.RefObject<HTMLTextAreaElement | null>) {
+  const me = useAuthorName();
+  const threads = useStore(allThreads);
+  const authors = useMemo(() => knownAuthors(threads, me), [threads, me]);
+  const [active, setActive] = useState<ActiveMention | null>(null);
+  const [index, setIndex] = useState(0);
+  const candidates = useMemo(() => (active ? mentionCandidates(authors, active.query) : []), [active, authors]);
+  const open = candidates.length > 0;
+
+  const track = (el: HTMLTextAreaElement): void => {
+    const next = el.selectionStart === el.selectionEnd ? activeMention(el.value, el.selectionStart) : null;
+    if (next?.start !== active?.start || next?.query !== active?.query) setIndex(0);
+    setActive(next);
+  };
+  const pick = (name: string, setBody: (v: string) => void): void => {
+    const el = box.current;
+    if (!active || !el) return;
+    const next = insertMention(body, el.selectionStart, active, name);
+    setBody(next.text);
+    setActive(null);
+    requestAnimationFrame(() => el.setSelectionRange(next.caret, next.caret));
+  };
+  const onKeyDown = (e: React.KeyboardEvent, setBody: (v: string) => void): boolean => {
+    if (!open) return false;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      setIndex((i) => (i + (e.key === 'ArrowDown' ? 1 : candidates.length - 1)) % candidates.length);
+    } else if ((e.key === 'Enter' && !e.metaKey && !e.ctrlKey) || e.key === 'Tab') {
+      pick(candidates[index] ?? candidates[0], setBody);
+    } else if (e.key === 'Escape') {
+      setActive(null);
+    } else return false;
+    e.preventDefault();
+    e.stopPropagation();
+    return true;
+  };
+  return { open, candidates, index, track, pick, onKeyDown, dismiss: () => setActive(null) };
 }
