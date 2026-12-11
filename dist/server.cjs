@@ -360,6 +360,11 @@ CREATE TABLE IF NOT EXISTS snapshots (
   thread_id TEXT PRIMARY KEY,
   payload TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS authors (
+  name TEXT PRIMARY KEY COLLATE NOCASE,
+  first_seen TEXT NOT NULL,
+  last_seen TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS attachments (
   id TEXT PRIMARY KEY,
   mime TEXT NOT NULL,
@@ -394,11 +399,22 @@ function sqliteStore(db, storePath) {
     for (const c of t.comments ?? []) withMentions(c);
     return t;
   };
+  const addAuthors = (names) => {
+    const ts = nowIso();
+    const upsert = db.prepare("INSERT INTO authors (name, first_seen, last_seen) VALUES (?, ?, ?) ON CONFLICT(name) DO UPDATE SET last_seen = excluded.last_seen");
+    for (const raw of names) {
+      const name = authorName(raw);
+      if (name) upsert.run(name, ts, ts);
+    }
+  };
   const write = (t, insert) => {
     const args = [t.number, t.storyId, t.status, t.pinned ? 1 : 0, t.context?.branch ?? null, t.context?.commit ?? null, t.updatedAt, JSON.stringify(t), seq + 1, t.id];
     const sql = insert ? "INSERT INTO threads (number, story_id, status, pinned, branch, commit_sha, updated_at, payload, seq, id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)" : "UPDATE threads SET number = ?, story_id = ?, status = ?, pinned = ?, branch = ?, commit_sha = ?, updated_at = ?, payload = ?, seq = ? WHERE id = ?";
     const changed = Number(db.prepare(sql).run(...args).changes);
-    if (changed) seq++;
+    if (changed) {
+      seq++;
+      addAuthors(t.comments.map((c) => c.author));
+    }
     return changed;
   };
   const nextNumber = (storyId) => {
@@ -502,6 +518,16 @@ function sqliteStore(db, storePath) {
         data: Buffer.from(row.data)
       };
     },
+    addAuthors,
+    listAuthors() {
+      const fromNotes = db.prepare("SELECT DISTINCT json_extract(c.value, '$.author') AS name FROM threads, json_each(threads.payload, '$.comments') AS c").all();
+      const byKey = /* @__PURE__ */ new Map();
+      for (const r of [...db.prepare("SELECT name FROM authors").all(), ...fromNotes]) {
+        const name = authorName(r.name);
+        if (name && !byKey.has(name.toLowerCase())) byKey.set(name.toLowerCase(), name);
+      }
+      return [...byKey.values()].sort((a, b) => a.localeCompare(b));
+    },
     cursor() {
       return seq;
     },
@@ -515,6 +541,11 @@ function sqliteStore(db, storePath) {
       }
     }
   };
+}
+function authorName(raw) {
+  if (typeof raw !== "string") return null;
+  const name = raw.trim();
+  return name && name.length <= 80 && !/[\n\r]/.test(name) && name !== "anonymous" ? name : null;
 }
 var current = null;
 function getStore(configDir) {
@@ -1098,7 +1129,8 @@ function readConfig(configDir, warnings) {
       warnings.push(`notify.webhook ${JSON.stringify(hook)} is not an http(s) URL; notifications are off`);
     }
   }
-  return { allowedOrigins, ...notifyWebhook ? { notifyWebhook } : {} };
+  const people = Array.isArray(raw.people) ? raw.people.filter((p) => typeof p === "string") : [];
+  return { allowedOrigins, people, ...notifyWebhook ? { notifyWebhook } : {} };
 }
 var WRITE_METHODS = /* @__PURE__ */ new Set(["POST", "PUT", "PATCH", "DELETE"]);
 var BODY_METHODS = /* @__PURE__ */ new Set(["POST", "PUT", "PATCH"]);
@@ -1325,6 +1357,7 @@ function bootstrap(configDir) {
   const config = readConfig(configDir, warnings);
   setGitRoot(configDir);
   const store = getStore(configDir);
+  store.addAuthors(config.people);
   process.once("exit", closeStore);
   for (const w of warnings) console.warn(`${LOG} ${w}`);
   runtime = { store, config, warnings };
@@ -1402,6 +1435,18 @@ async function handleApi(req, res, url, rt, caller, origin) {
       return true;
     }
     return false;
+  }
+  if (p === `${API_BASE}/authors`) {
+    if (read) {
+      sendJson(res, 200, { authors: store.listAuthors() });
+      return true;
+    }
+    if (method !== "POST") return false;
+    const name = authorName((await readBody(req)).name);
+    if (!name) throw new HttpError(400, "name must be a non-empty single line of at most 80 characters");
+    store.addAuthors([name]);
+    sendJson(res, 200, { authors: store.listAuthors() });
+    return true;
   }
   if (p === `${API_BASE}/attachments` && method === "POST") {
     const stored = decodeAttachment(await readBody(req, MAX_ATTACHMENT_REQUEST_BYTES));

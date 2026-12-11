@@ -85,9 +85,9 @@ Notes are stored in `.storybook/communicado/notes.db`. Add that directory to `.g
 
 ## Quick start
 
-1. Start `storybook dev`. A **Notes** tab appears next to Controls, and the toolbar gains **Comment**, a notes counter, region, freeze and pin-visibility buttons.
-2. Type your name in the Notes panel. It is stored in the browser and used as the author of your notes.
-3. Click **Comment**, click an element and write the note. <kbd>⌘</kbd>/<kbd>Ctrl</kbd>+<kbd>Enter</kbd> saves it. A numbered pin marks the element.
+1. Start `storybook dev`. A **Notes** tab appears next to Controls, and the toolbar gains one **Comment** button with a badge for open notes. Its menu has leave a note, mark a region, note on the story or page, the notes list, the inbox and pin visibility.
+2. The first time you write anything, a dialog asks for your name. It is stored in the browser, used as the author of your notes and added to the server's people list for `@` mentions.
+3. Choose **Leave a note** (<kbd>⌥C</kbd>). A bar across the canvas confirms pick mode; click an element and write the note. <kbd>⌘</kbd>/<kbd>Ctrl</kbd>+<kbd>Enter</kbd> saves it. A numbered pin marks the element.
 4. Point an agent at the [Agent CLI](#agent-cli) and [HTTP API](#http-api) sections, or run `communicado list` yourself.
 5. When a note is ready to check, open it, use **restore view**, and **confirm** or **reject** it. Rejecting asks for a reason, which is posted as a reply.
 
@@ -117,6 +117,7 @@ Every unresolved note (open, rejected or ready to check) is also listed, grouped
 |**Inbox**|The panel's **Inbox** scope (unresolved notes across all stories) and the static `/communicado/` page. The toolbar and sidebar count notes to do (open or rejected) and to check.|
 |**Formatting**|Comment bodies support a small markdown subset: **bold**, *italic*, `code`, `-`/`1.` lists, fenced code blocks and links (http/https and same-origin paths only). Bare URLs become links. Raw HTML is shown as text.|
 |**Attachments**|Screenshots (png, jpeg, webp, gif; up to 4 MB each) stored with the notes and shown under the comment. People and agents can attach them.|
+|**Mentions**|`@Ana` or `@[Ana Lima]` in a comment tags a person; composers suggest names from the server's people list (everyone who has set a name or written a note, plus `people` in `communicado.config.json`). Mentions are stored on the comment, included in webhook payloads, filtered with **Mentions me** or `communicado list --mention <name>`, and raise a desktop notification for the person tagged when **Notify me** is on.|
 |**Outbox**|Notes, replies and status changes made while the API is unreachable are queued in `localStorage` and replayed in order when it is back. A banner shows how many are waiting. Attachments need the server and are not queued.|
 
 ## Agent CLI

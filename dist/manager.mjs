@@ -29,6 +29,7 @@ import {
   compactArgs,
   discard,
   editComment,
+  fetchAuthors,
   flushOutbox,
   hotkeyLabel,
   hotkeyMatches,
@@ -47,13 +48,14 @@ import {
   parseMarkdown,
   parseMentions,
   queueOp,
+  registerAuthor,
   rejectThread,
   sameCommit,
   saveOutbox,
   tempThreadId,
   threadPath,
   uploadAttachment
-} from "./chunk-MMJVJ5OO.mjs";
+} from "./chunk-FTXDN7XC.mjs";
 
 // src/manager/index.tsx
 import React13 from "react";
@@ -382,7 +384,7 @@ var previewContext = createStore(null);
 var pendingSelect = createStore(readUrlThread());
 var dataVersion = createStore(0);
 var rejectedOps = createStore([]);
-var allThreads = createStore([]);
+var people = createStore([]);
 var panelRequest = createStore(null);
 var pinsMode = createStore("active");
 function readUrlThread() {
@@ -411,8 +413,14 @@ async function refreshCounts() {
     const list = body && typeof body === "object" && "threads" in body && Array.isArray(body.threads) ? body.threads : [];
     if (seq !== countSeq) return;
     counts.set(noteCounts(applyOutbox(list, loadOutbox()).threads));
-    allThreads.set(list);
     observeThreads(list);
+  } catch {
+  }
+  await refreshPeople();
+}
+async function refreshPeople() {
+  try {
+    people.set(await fetchAuthors());
   } catch {
   }
 }
@@ -625,6 +633,8 @@ function writeAuthor(name) {
   } catch {
   }
   authorStore.set(name);
+  if (name) void registerAuthor(name).then(refreshPeople, () => {
+  });
 }
 var dialog = createStore(null);
 var pending = null;
@@ -861,8 +871,8 @@ function Composer(props) {
 }
 function useMentionAutocomplete(body, box) {
   const me = useAuthorName();
-  const threads = useStore(allThreads);
-  const authors = useMemo(() => knownAuthors(threads, me), [threads, me]);
+  const roster = useStore(people);
+  const authors = useMemo(() => knownAuthors(roster, me), [roster, me]);
   const [active, setActive] = useState3(null);
   const [index, setIndex] = useState3(0);
   const candidates = useMemo(() => active ? mentionCandidates(authors, active.query) : [], [active, authors]);

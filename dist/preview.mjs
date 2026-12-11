@@ -28,6 +28,7 @@ import {
   authorInitials,
   buildContext,
   editComment,
+  fetchAuthors,
   hotkeyLabel,
   hotkeyMatches,
   insertMention,
@@ -46,7 +47,7 @@ import {
   tempThreadId,
   threadPath,
   uploadAttachment
-} from "./chunk-MMJVJ5OO.mjs";
+} from "./chunk-FTXDN7XC.mjs";
 
 // src/preview/index.ts
 import React5 from "react";
@@ -2323,16 +2324,16 @@ function usePickMode(opts) {
   optsRef.current = opts;
   const enter = useCallback3((m) => {
     setMode(m);
-    document.body.classList.toggle(CURSOR_CLASS, m === "pin");
+    document.documentElement.classList.toggle(CURSOR_CLASS, m !== "idle");
   }, []);
   const exit = useCallback3(() => {
     setMode("idle");
     setHoverBox(null);
     setDragRect(null);
     dragStart.current = null;
-    document.body.classList.remove(CURSOR_CLASS);
+    document.documentElement.classList.remove(CURSOR_CLASS);
   }, []);
-  useEffect3(() => () => document.body.classList.remove(CURSOR_CLASS), []);
+  useEffect3(() => () => document.documentElement.classList.remove(CURSOR_CLASS), []);
   useEffect3(() => {
     if (mode === "idle") return void 0;
     const o = () => optsRef.current;
@@ -2378,7 +2379,7 @@ function usePickMode(opts) {
       exit();
     };
     const onClick = (e) => {
-      if (mode !== "pin") return;
+      if (mode !== "pin" || e.target instanceof Element && inOverlay(e.target)) return;
       e.preventDefault();
       e.stopPropagation();
       const la = lastAct.current;
@@ -2836,7 +2837,29 @@ var OVERLAY_CSS = `
   border-radius: 4px;
   pointer-events: none;
 }
-body.communicado-cursor * { cursor: crosshair !important; }
+html.communicado-cursor, html.communicado-cursor * { cursor: crosshair !important; }
+.communicado-pick-bar {
+  position: fixed;
+  z-index: 30;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 4px 4px 4px 16px;
+  border-radius: 20px;
+  background: var(--c-bg);
+  color: var(--c-fg);
+  border: 1px solid var(--c-border);
+  box-shadow: var(--c-shadow), 0 0 0 2px var(--c-accent);
+  font-size: 13px;
+  font-weight: 700;
+  pointer-events: auto;
+  white-space: nowrap;
+}
+.communicado-pick-bar, .communicado-pick-bar * { cursor: default !important; }
+.communicado-pick-bar button { cursor: pointer !important; }
 
 /* ---------- card parts ---------- */
 .communicado-card-header {
@@ -3200,7 +3223,15 @@ function CommunicadoLayer({ storyId, title, name, hotkeys, frozenView = true, do
   const data = useThreads(storyId);
   const { apiOk, threads: allThreads } = data;
   const threads = useMemo2(() => allThreads.filter(hasPin), [allThreads]);
-  const authors = useMemo2(() => knownAuthors(allThreads, storedAuthor()), [allThreads]);
+  const [people, setPeople] = useState7([]);
+  useEffect5(() => {
+    let live2 = true;
+    fetchAuthors().then((names) => live2 && setPeople(names), () => void 0);
+    return () => {
+      live2 = false;
+    };
+  }, [allThreads]);
+  const authors = useMemo2(() => knownAuthors(people, storedAuthor()), [people]);
   const [visible, setVisible] = useState7(true);
   const [composer, setComposer] = useState7(null);
   const [composerMeta, setComposerMeta] = useState7(null);
@@ -3213,6 +3244,7 @@ function CommunicadoLayer({ storyId, title, name, hotkeys, frozenView = true, do
   }, []);
   useEffect5(() => emit(PINS_STATE, { mode: pinsMode }), [pinsMode]);
   const repinning = useRef6(null);
+  const [repinNumber, setRepinNumber] = useState7(null);
   const [showFirstRun, setShowFirstRun] = useState7(() => !firstRunHintSeen());
   const [anchors, setAnchors] = useState7(/* @__PURE__ */ new Map());
   const [, setTick] = useState7(0);
@@ -3414,9 +3446,10 @@ function CommunicadoLayer({ storyId, title, name, hotkeys, frozenView = true, do
       if (composer) return showHint(FINISH_COMPOSER);
       setActiveThread(null);
       repinning.current = repinId ?? null;
+      if (!repinId) setRepinNumber(null);
       if (repinId) {
         const n = allThreads.find((t) => t.id === repinId)?.number;
-        showHint(`Click the element note #${n ?? "?"} belongs to \xB7 Esc cancels`);
+        setRepinNumber(n ?? null);
         pick.enter("pin");
       } else if (pick.mode === m) pick.exit();
       else pick.enter(m);
@@ -3579,7 +3612,7 @@ function CommunicadoLayer({ storyId, title, name, hotkeys, frozenView = true, do
   const activeT = threads.find((t) => t.id === activeThread) ?? null;
   const activeView = activeT && views.find((v) => v.thread.id === activeT.id);
   const { hoverBox, dragRect } = pick;
-  return /* @__PURE__ */ React4.createElement(AuthorsContext.Provider, { value: authors }, /* @__PURE__ */ React4.createElement("div", { "data-communicado-overlay": "1", className: `communicado-root${theme === "dark" ? " is-dark" : ""}` }, visible && /* @__PURE__ */ React4.createElement(PinMarkers, { views, activeId: activeThread, onOpen: openThread }), hintEl, hoverBox && /* @__PURE__ */ React4.createElement("div", { className: "communicado-hover-box", style: { left: hoverBox.x, top: hoverBox.y, width: hoverBox.w, height: hoverBox.h } }), dragRect && /* @__PURE__ */ React4.createElement("div", { className: "communicado-drag-rect", style: { left: dragRect.x, top: dragRect.y, width: dragRect.w, height: dragRect.h } }), data.error && !composer && /* @__PURE__ */ React4.createElement("div", { className: "communicado-toast is-error", role: "alert" }, data.error, /* @__PURE__ */ React4.createElement("button", { className: "communicado-btn is-small", onClick: () => data.setError(null) }, "\u2715")), composer && /* @__PURE__ */ React4.createElement(
+  return /* @__PURE__ */ React4.createElement(AuthorsContext.Provider, { value: authors }, /* @__PURE__ */ React4.createElement("div", { "data-communicado-overlay": "1", className: `communicado-root${theme === "dark" ? " is-dark" : ""}` }, visible && /* @__PURE__ */ React4.createElement(PinMarkers, { views, activeId: activeThread, onOpen: openThread }), hintEl, pick.mode !== "idle" && /* @__PURE__ */ React4.createElement("div", { className: "communicado-pick-bar", role: "status" }, /* @__PURE__ */ React4.createElement("span", null, repinning.current ? `Click the element to re-attach #${repinNumber ?? "?"}` : pick.mode === "region" ? "Drag a box around the area for your note" : "Click an element to pin your note", " ", "\xB7 Esc to cancel"), /* @__PURE__ */ React4.createElement("button", { className: "communicado-btn is-small", onClick: escape }, "Cancel")), hoverBox && /* @__PURE__ */ React4.createElement("div", { className: "communicado-hover-box", style: { left: hoverBox.x, top: hoverBox.y, width: hoverBox.w, height: hoverBox.h } }), dragRect && /* @__PURE__ */ React4.createElement("div", { className: "communicado-drag-rect", style: { left: dragRect.x, top: dragRect.y, width: dragRect.w, height: dragRect.h } }), data.error && !composer && /* @__PURE__ */ React4.createElement("div", { className: "communicado-toast is-error", role: "alert" }, data.error, /* @__PURE__ */ React4.createElement("button", { className: "communicado-btn is-small", onClick: () => data.setError(null) }, "\u2715")), composer && /* @__PURE__ */ React4.createElement(
     ComposerCard,
     {
       x: composer.x,

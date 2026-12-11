@@ -56,6 +56,13 @@ async function rejectThread(threadId, comment) {
 async function repinThread(threadId, target) {
   return await apiSend(threadPath(threadId), "PATCH", { target, pinned: true });
 }
+async function fetchAuthors() {
+  const body = await apiFetch("/authors");
+  return body && typeof body === "object" && "authors" in body && Array.isArray(body.authors) ? body.authors.filter((a) => typeof a === "string") : [];
+}
+async function registerAuthor(name) {
+  await apiSend("/authors", "POST", { name });
+}
 
 // src/shared/outbox.ts
 var OUTBOX_KEY = "communicado:outbox";
@@ -233,15 +240,15 @@ function parseMentions(text) {
   return [...seen.values()];
 }
 var mentionsName = (mentions, name) => !!name.trim() && !!mentions?.some((m) => m.toLowerCase() === name.trim().toLowerCase());
-function knownAuthors(threads, me = "") {
+function knownAuthors(people, me = "") {
+  const self = me.trim().toLowerCase();
   const byKey = /* @__PURE__ */ new Map();
-  const add = (n) => {
-    const name = n?.trim();
-    if (name && !byKey.has(name.toLowerCase())) byKey.set(name.toLowerCase(), name);
-  };
-  add(me);
-  for (const t of threads) for (const c of t.comments ?? []) add(c.author);
-  return [...byKey.values()].sort((a, b) => a.localeCompare(b));
+  for (const n of people) {
+    const name = n.trim();
+    if (name && name.toLowerCase() !== self && !byKey.has(name.toLowerCase())) byKey.set(name.toLowerCase(), name);
+  }
+  const others = [...byKey.values()].sort((a, b) => a.localeCompare(b));
+  return self ? [...others, me.trim()] : others;
 }
 function activeMention(text, caret) {
   const before = text.slice(0, caret);
@@ -615,6 +622,8 @@ export {
   editComment,
   rejectThread,
   repinThread,
+  fetchAuthors,
+  registerAuthor,
   isTempId,
   discard,
   applyOutbox,
