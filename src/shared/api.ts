@@ -57,3 +57,14 @@ export async function rejectThread(threadId: string, comment: { author: string; 
 export async function repinThread(threadId: string, target: ThreadTarget): Promise<Thread> {
   return (await apiSend(threadPath(threadId), 'PATCH', { target, pinned: true })) as Thread;
 }
+
+/** Everyone to offer for @mentions: the server roster plus every note author. */
+export async function fetchAuthors(): Promise<string[]> {
+  const body = await apiFetch('/authors');
+  return body && typeof body === 'object' && 'authors' in body && Array.isArray(body.authors) ? body.authors.filter((a): a is string => typeof a === 'string') : [];
+}
+
+/** Add a name to the roster, so others can @mention it before it has written a note. */
+export async function registerAuthor(name: string): Promise<void> {
+  await apiSend('/authors', 'POST', { name });
+}

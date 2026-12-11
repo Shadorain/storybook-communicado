@@ -39,9 +39,8 @@ describe('mention autocomplete', () => {
     assert.deepEqual(insertMention(text, text.length, a, 'Joe Park'), { text: 'thanks @[Joe Park] ', caret: 19 });
     assert.equal(activeMention('mail ana@ex', 11), null);
   });
-  it('lists known authors with the current name, prefix matches first', () => {
-    const threads = [{ comments: [{ author: 'Ana Lima' }, { author: 'agent' }] }, { comments: [{ author: 'ana lima' }] }];
-    assert.deepEqual(knownAuthors(threads, 'Joe'), ['agent', 'Ana Lima', 'Joe']);
+  it('lists known people deduplicated, you last, prefix matches first', () => {
+    assert.deepEqual(knownAuthors(['Joe', 'Ana Lima', 'agent', 'ana lima', 'joe'], 'Joe'), ['agent', 'Ana Lima', 'Joe']);
     assert.deepEqual(mentionCandidates(['Diana', 'Ana Lima', 'Joe'], 'an'), ['Ana Lima', 'Diana']);
   });
   it('renders mentions as their own markdown node', () => {
@@ -67,7 +66,7 @@ describe('mentions on the server and CLI', async () => {
     });
   });
   await new Promise((r) => hookServer.listen(0, '127.0.0.1', r));
-  fs.writeFileSync(path.join(configDir, 'communicado.config.json'), JSON.stringify({ notify: { webhook: `http://127.0.0.1:${hookServer.address().port}/hook` } }));
+  fs.writeFileSync(path.join(configDir, 'communicado.config.json'), JSON.stringify({ people: ['Wolffe'], notify: { webhook: `http://127.0.0.1:${hookServer.address().port}/hook` } }));
   const { createMiddleware } = require('./.build/server.cjs');
   const mw = createMiddleware(configDir);
   const server = http.createServer((req, res) => mw(req, res, () => res.end('next')));
@@ -100,6 +99,15 @@ describe('mentions on the server and CLI', async () => {
     for (let i = 0; i < 40 && hooks.length < 2; i++) await new Promise((r) => setTimeout(r, 50));
     assert.deepEqual(hooks.find((h) => h.event === 'created')?.mentions, ['Joe Park']);
     assert.deepEqual(hooks.find((h) => h.event === 'replied')?.mentions, ['ana']);
+  });
+
+  it('keeps a roster: config people, registered names and note authors', async () => {
+    const reg = await send('POST', '/authors', { name: '  Dana  ' });
+    assert.deepEqual(reg.authors, ['ana', 'Dana', 'joe', 'Wolffe']);
+    const res = await fetch(`${origin}/communicado/api/authors`);
+    assert.deepEqual((await res.json()).authors, ['ana', 'Dana', 'joe', 'Wolffe']);
+    const bad = await fetch(`${origin}/communicado/api/authors`, { method: 'POST', headers: { 'content-type': 'application/json', origin }, body: JSON.stringify({ name: 'a\nb' }) });
+    assert.equal(bad.status, 400);
   });
 
   it('filters `list --mention`', async () => {

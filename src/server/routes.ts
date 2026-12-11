@@ -2,7 +2,7 @@
 
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { version as VERSION } from '../../package.json';
-import { closeStore, getStore, nowIso, type Store } from './store';
+import { authorName, closeStore, getStore, nowIso, type Store } from './store';
 import { commitMismatch, renderDigest } from './digest';
 import { renderInbox, INBOX_CSP } from './inbox';
 import { gitInfo, setGitRoot } from './git';
@@ -82,6 +82,7 @@ function bootstrap(configDir: string): Runtime {
   const config = readConfig(configDir, warnings);
   setGitRoot(configDir);
   const store = getStore(configDir);
+  store.addAuthors(config.people);
   // Storybook exposes no shutdown hook to presets; close the DB without
   // pre-empting Storybook's own signal handling.
   process.once('exit', closeStore);
@@ -168,6 +169,19 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL, rt
       return true;
     }
     return false;
+  }
+
+  if (p === `${API_BASE}/authors`) {
+    if (read) {
+      sendJson(res, 200, { authors: store.listAuthors() });
+      return true;
+    }
+    if (method !== 'POST') return false;
+    const name = authorName((await readBody(req)).name);
+    if (!name) throw new HttpError(400, 'name must be a non-empty single line of at most 80 characters');
+    store.addAuthors([name]);
+    sendJson(res, 200, { authors: store.listAuthors() });
+    return true;
   }
 
   if (p === `${API_BASE}/attachments` && method === 'POST') {

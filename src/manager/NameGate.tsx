@@ -8,7 +8,8 @@ import { createPortal } from 'react-dom';
 import { addons } from 'storybook/manager-api';
 import { useTheme } from 'storybook/theming';
 import { AUTHOR_KEY, AUTHOR_SET, type AuthorSet } from '../shared/events';
-import { createStore, useStore } from './state';
+import { refreshPeople, createStore, useStore } from './state';
+import { registerAuthor } from '../shared/api';
 import { Button, META, inputStyle } from './ui';
 
 function readAuthor(): string {
@@ -35,6 +36,7 @@ function writeAuthor(name: string): void {
     /* blocked storage: the name lasts this session */
   }
   authorStore.set(name);
+  if (name) void registerAuthor(name).then(refreshPeople, () => {});
 }
 
 interface Dialog {

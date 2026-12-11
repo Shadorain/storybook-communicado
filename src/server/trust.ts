@@ -13,6 +13,8 @@ export interface CommunicadoConfig {
   allowedOrigins: string[];
   /** Opt-in: POSTed best-effort on note events. */
   notifyWebhook?: string;
+  /** Names offered for @mentions before they have written anything. */
+  people: string[];
 }
 
 export function readConfig(configDir: string, warnings: string[]): CommunicadoConfig {
@@ -49,7 +51,8 @@ export function readConfig(configDir: string, warnings: string[]): CommunicadoCo
       warnings.push(`notify.webhook ${JSON.stringify(hook)} is not an http(s) URL; notifications are off`);
     }
   }
-  return { allowedOrigins, ...(notifyWebhook ? { notifyWebhook } : {}) };
+  const people = Array.isArray(raw.people) ? raw.people.filter((p): p is string => typeof p === 'string') : [];
+  return { allowedOrigins, people, ...(notifyWebhook ? { notifyWebhook } : {}) };
 }
 
 export type Caller = 'browser' | 'agent';

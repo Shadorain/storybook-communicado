@@ -4,7 +4,7 @@ import { activeMention, insertMention, knownAuthors, mentionCandidates, type Act
 import { MAX_BODY_CHARS } from '../shared/types';
 import { AttachmentStrip, imageFiles, useAttachmentDraft } from './Attachments';
 import { useAuthorName } from './NameGate';
-import { allThreads, connection, useStore } from './state';
+import { connection, people, useStore } from './state';
 import { Button, META, inputStyle } from './ui';
 
 export interface NoteSubmit {
@@ -177,11 +177,11 @@ export function Composer(props: Omit<React.ComponentProps<typeof NoteInput>, 'su
   );
 }
 
-/** `@` autocomplete over everyone who has written a note, plus you. */
+/** `@` autocomplete over the server's roster, you last. */
 function useMentionAutocomplete(body: string, box: React.RefObject<HTMLTextAreaElement | null>) {
   const me = useAuthorName();
-  const threads = useStore(allThreads);
-  const authors = useMemo(() => knownAuthors(threads, me), [threads, me]);
+  const roster = useStore(people);
+  const authors = useMemo(() => knownAuthors(roster, me), [roster, me]);
   const [active, setActive] = useState<ActiveMention | null>(null);
   const [index, setIndex] = useState(0);
   const candidates = useMemo(() => (active ? mentionCandidates(authors, active.query) : []), [active, authors]);

@@ -8,7 +8,7 @@
 import { useSyncExternalStore } from 'react';
 import { addons } from 'storybook/manager-api';
 import { CHANNEL_CREATED, CHANNEL_WS_DISCONNECT } from 'storybook/internal/core-events';
-import { apiFetch, apiHealthy } from '../shared/api';
+import { apiFetch, apiHealthy, fetchAuthors } from '../shared/api';
 import { CONTEXT_STATE, PINS_STATE, THREADS_CHANGED, type ContextState, type PinsMode } from '../shared/events';
 import { noteCounts, type NoteCounts } from '../shared/context';
 import { applyOutbox, flushOutbox, loadOutbox, onOutboxChange } from '../shared/outbox';
@@ -62,8 +62,8 @@ export const pendingSelect = createStore<string | null>(readUrlThread());
 export const dataVersion = createStore(0);
 /** Outbox ops the server refused (dropped from the queue), for the panel. */
 export const rejectedOps = createStore<string[]>([]);
-/** Every thread as of the last count refresh: mention autocomplete draws authors from it. */
-export const allThreads = createStore<Thread[]>([]);
+/** Server roster of people to offer for @mentions. */
+export const people = createStore<string[]>([]);
 /** What the toolbar asked the panel to show once it renders: inbox scope, or the whole-story composer. */
 export const panelRequest = createStore<{ inbox?: boolean; compose?: boolean } | null>(null);
 /** Which pins the canvas shows, as the preview reports it. */
@@ -99,10 +99,18 @@ export async function refreshCounts(): Promise<void> {
     const list: Thread[] = body && typeof body === 'object' && 'threads' in body && Array.isArray(body.threads) ? body.threads : [];
     if (seq !== countSeq) return;
     counts.set(noteCounts(applyOutbox(list, loadOutbox()).threads));
-    allThreads.set(list);
     observeThreads(list);
   } catch {
     /* keep the last counts while offline */
+  }
+  await refreshPeople();
+}
+
+export async function refreshPeople(): Promise<void> {
+  try {
+    people.set(await fetchAuthors());
+  } catch {
+    /* keep the last roster while offline */
   }
 }
 

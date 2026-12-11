@@ -3,8 +3,6 @@
  * name with spaces is bracketed, `@[Ana Lima]`.
  */
 
-import type { Thread } from './types';
-
 const WORD = /^[\p{L}\p{N}._-]+$/u;
 // the mention must start a word: not part of an email address
 const MENTION = /(^|[^\p{L}\p{N}._@-])@(?:\[([^\]\n]{1,80})\]|([\p{L}\p{N}._-]{1,80}))/gu;
@@ -45,16 +43,16 @@ export function parseMentions(text: string): string[] {
 export const mentionsName = (mentions: readonly string[] | undefined, name: string): boolean =>
   !!name.trim() && !!mentions?.some((m) => m.toLowerCase() === name.trim().toLowerCase());
 
-/** Authors of every note and reply, plus `me`, deduplicated, sorted. */
-export function knownAuthors(threads: readonly Thread[], me = ''): string[] {
+/** People to suggest: `people` deduplicated case-insensitively and sorted, with `me` last (you rarely tag yourself, but may). */
+export function knownAuthors(people: readonly string[], me = ''): string[] {
+  const self = me.trim().toLowerCase();
   const byKey = new Map<string, string>();
-  const add = (n: string | undefined): void => {
-    const name = n?.trim();
-    if (name && !byKey.has(name.toLowerCase())) byKey.set(name.toLowerCase(), name);
-  };
-  add(me);
-  for (const t of threads) for (const c of t.comments ?? []) add(c.author);
-  return [...byKey.values()].sort((a, b) => a.localeCompare(b));
+  for (const n of people) {
+    const name = n.trim();
+    if (name && name.toLowerCase() !== self && !byKey.has(name.toLowerCase())) byKey.set(name.toLowerCase(), name);
+  }
+  const others = [...byKey.values()].sort((a, b) => a.localeCompare(b));
+  return self ? [...others, me.trim()] : others;
 }
 
 export interface ActiveMention {
