@@ -1,6 +1,7 @@
 /** Rendering for note content: markdown, author byline, status dot, attachments. */
 
-import React from 'react';
+import React, { createContext, useContext, useRef, useState } from 'react';
+import { activeMention, insertMention, mentionCandidates, type ActiveMention } from '../shared/mentions';
 import { authorColor, authorInitials } from '../shared/author';
 import { parseMarkdown, type MdBlock, type MdInline } from '../shared/markdown';
 import type { AttachmentRef, Thread } from '../shared/types';
@@ -34,6 +35,12 @@ function Inline({ nodes }: { nodes: MdInline[] }): React.ReactElement {
             );
           case 'br':
             return <br key={i} />;
+          case 'mention':
+            return (
+              <span key={i} className="communicado-mention">
+                @{n.name}
+              </span>
+            );
         }
       })}
     </>
@@ -129,6 +136,99 @@ export function Attachments(props: { items: AttachmentRef[] | undefined }): Reac
           <img src={a.url} alt="Attached screenshot" width={a.width} height={a.height} loading="lazy" />
         </a>
       ))}
+    </div>
+  );
+}
+
+/** Names offered by @mention autocomplete: everyone who has written on the loaded notes, plus the reviewer. */
+export const AuthorsContext = createContext<readonly string[]>([]);
+
+type TextareaProps = Omit<React.TextareaHTMLAttributes<HTMLTextAreaElement>, 'value' | 'onChange'> & {
+  value: string;
+  onValueChange: (text: string) => void;
+  textareaRef?: React.RefObject<HTMLTextAreaElement | null>;
+};
+
+/** A textarea with @mention autocomplete; keys go to the suggestion list while it is open. */
+export function MentionTextarea({ value, onValueChange, textareaRef, onKeyDown, ...rest }: TextareaProps): React.ReactElement {
+  const authors = useContext(AuthorsContext);
+  const own = useRef<HTMLTextAreaElement>(null);
+  const ref = textareaRef ?? own;
+  const [active, setActive] = useState<ActiveMention | null>(null);
+  const [index, setIndex] = useState(0);
+  const options = active ? mentionCandidates(authors, active.query) : [];
+  const open = options.length > 0;
+
+  const track = (el: HTMLTextAreaElement): void => {
+    setActive(activeMention(el.value, el.selectionStart));
+    setIndex(0);
+  };
+  const choose = (name: string): void => {
+    const el = ref.current;
+    if (!el || !active) return;
+    const next = insertMention(el.value, el.selectionStart, active, name);
+    onValueChange(next.text);
+    setActive(null);
+    requestAnimationFrame(() => {
+      el.focus();
+      el.setSelectionRange(next.caret, next.caret);
+    });
+  };
+
+  return (
+    <div className="communicado-mention-wrap">
+      <textarea
+        {...rest}
+        ref={ref}
+        value={value}
+        aria-autocomplete="list"
+        aria-expanded={open}
+        onChange={(e) => {
+          onValueChange(e.target.value);
+          track(e.target);
+        }}
+        onClick={(e) => track(e.currentTarget)}
+        onBlur={() => setActive(null)}
+        onKeyDown={(e) => {
+          if (open) {
+            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+              e.preventDefault();
+              setIndex((i) => (i + (e.key === 'ArrowDown' ? 1 : options.length - 1)) % options.length);
+              return;
+            }
+            if ((e.key === 'Enter' && !e.metaKey && !e.ctrlKey) || e.key === 'Tab') {
+              e.preventDefault();
+              choose(options[index]);
+              return;
+            }
+            if (e.key === 'Escape') {
+              e.stopPropagation();
+              setActive(null);
+              return;
+            }
+          }
+          onKeyDown?.(e);
+        }}
+      />
+      {open && (
+        <ul className="communicado-mention-list" role="listbox" aria-label="Mention someone">
+          {options.map((name, i) => (
+            <li
+              key={name}
+              role="option"
+              aria-selected={i === index}
+              className={i === index ? 'is-active' : undefined}
+              onMouseDown={(e) => {
+                e.preventDefault();
+                choose(name);
+              }}
+            >
+              <Avatar name={name} />
+              {name}
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

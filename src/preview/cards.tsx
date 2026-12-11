@@ -6,7 +6,7 @@ import { DEFAULT_HOTKEYS, hotkeyLabel, type Hotkeys } from '../shared/hotkeys';
 import { uploadAttachment } from '../shared/api';
 import { isNetworkError } from '../shared/outbox';
 import { ATTACHMENT_MIMES, MAX_ATTACHMENT_BYTES, MAX_BODY_CHARS, type AttachmentInfo, type Comment, type ComponentRef, type TargetContext, type Thread } from '../shared/types';
-import { Attachments, Byline, Markdown, StatusDot } from './content';
+import { Attachments, Byline, Markdown, MentionTextarea, StatusDot } from './content';
 import { clamp, newestFirstPref, saveNewestFirst, storedAuthor } from './dom';
 import type { PinThread } from './pins';
 
@@ -50,13 +50,17 @@ function SourceLine({ source }: { source: ComponentRef['source'] }): React.React
 }
 
 /** Screenshots pasted into a note: uploaded at once so submit only sends ids. */
+/** Screenshots added by paste, drop or the "+ Screenshot" button: uploaded at once so submit only sends ids. */
 function useAttachments(onError: (msg: string) => void) {
   const [items, setItems] = useState<AttachmentInfo[]>([]);
   const [uploading, setUploading] = useState(0);
-  const onPaste = (e: React.ClipboardEvent): void => {
-    const files = Array.from(e.clipboardData.files).filter((f) => (ATTACHMENT_MIMES as readonly string[]).includes(f.type));
-    if (!files.length) return;
-    e.preventDefault();
+  const [dragging, setDragging] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+
+  const add = (list: FileList | File[]): boolean => {
+    const all = Array.from(list);
+    const files = all.filter((f) => (ATTACHMENT_MIMES as readonly string[]).includes(f.type));
+    if (all.length && !files.length) onError('Only PNG, JPEG, WebP or GIF screenshots can be attached');
     for (const file of files) {
       if (file.size > MAX_ATTACHMENT_BYTES) {
         onError(`Screenshot too large (max ${MAX_ATTACHMENT_BYTES / 1024 / 1024} MB)`);
@@ -64,6 +68,10 @@ function useAttachments(onError: (msg: string) => void) {
       }
       setUploading((n) => n + 1);
       const reader = new FileReader();
+      reader.onerror = () => {
+        onError('Could not read that file');
+        setUploading((n) => n - 1);
+      };
       reader.onload = () =>
         void uploadAttachment(file.name || 'screenshot.png', String(reader.result))
           .then((a) => setItems((prev) => [...prev, a]))
@@ -73,30 +81,73 @@ function useAttachments(onError: (msg: string) => void) {
           .finally(() => setUploading((n) => n - 1));
       reader.readAsDataURL(file);
     }
+    return files.length > 0;
   };
+
+  const hasFiles = (e: React.DragEvent): boolean => Array.from(e.dataTransfer.types).includes('Files');
   return {
     items,
     ids: items.map((a) => a.id),
     uploading: uploading > 0,
-    onPaste,
+    dragging,
+    input,
+    pick: (): void => input.current?.click(),
+    onInput: (e: React.ChangeEvent<HTMLInputElement>): void => {
+      if (e.target.files) add(e.target.files);
+      e.target.value = '';
+    },
+    onPaste: (e: React.ClipboardEvent): void => {
+      if (e.clipboardData.files.length && add(e.clipboardData.files)) e.preventDefault();
+    },
+    dropProps: {
+      onDragOver: (e: React.DragEvent): void => {
+        if (!hasFiles(e)) return;
+        e.preventDefault();
+        setDragging(true);
+      },
+      onDragLeave: (): void => setDragging(false),
+      onDrop: (e: React.DragEvent): void => {
+        if (!hasFiles(e)) return;
+        e.preventDefault();
+        setDragging(false);
+        add(e.dataTransfer.files);
+      },
+    },
     remove: (id: string): void => setItems((prev) => prev.filter((a) => a.id !== id)),
     clear: (): void => setItems([]),
   };
 }
 
-function PendingAttachments(props: { items: AttachmentInfo[]; uploading: boolean; onRemove: (id: string) => void }): React.ReactElement | null {
-  if (!props.items.length && !props.uploading) return null;
+type Files = ReturnType<typeof useAttachments>;
+
+function ScreenshotButton({ files }: { files: Files }): React.ReactElement {
   return (
-    <div className="communicado-attachments">
-      {props.items.map((a) => (
+    <>
+      <button type="button" className="communicado-btn is-small is-ghost" onClick={files.pick} disabled={files.uploading} title="Attach a screenshot (or paste / drop one)">
+        {files.uploading ? 'Uploading…' : '+ Screenshot'}
+      </button>
+      <input ref={files.input} type="file" accept={ATTACHMENT_MIMES.join(',')} multiple hidden onChange={files.onInput} />
+    </>
+  );
+}
+
+function PendingAttachments({ files }: { files: Files }): React.ReactElement | null {
+  if (!files.items.length && !files.uploading) return null;
+  return (
+    <div className="communicado-attachments" aria-live="polite">
+      {files.items.map((a) => (
         <span key={a.id} className="communicado-thumb">
-          <img src={a.url} alt="Pasted screenshot" />
-          <button className="communicado-btn is-small" onClick={() => props.onRemove(a.id)} aria-label="Remove screenshot">
+          <img src={a.url} alt="Attached screenshot" />
+          <button className="communicado-btn is-small" onClick={() => files.remove(a.id)} aria-label="Remove screenshot">
             ✕
           </button>
         </span>
       ))}
-      {props.uploading && <span className="communicado-chip">Uploading…</span>}
+      {files.uploading && (
+        <span className="communicado-thumb is-uploading" role="status">
+          Uploading…
+        </span>
+      )}
     </div>
   );
 }
@@ -126,7 +177,7 @@ export function ComposerCard(props: {
   const error = localError ?? props.error;
 
   return (
-    <div ref={ref} className="communicado-card communicado-composer" style={style} role="dialog" aria-label="New note">
+    <div ref={ref} className={`communicado-card communicado-composer${files.dragging ? ' is-dropping' : ''}`} style={style} role="dialog" aria-label="New note" {...files.dropProps}>
       <div className="communicado-card-header">
         <span className="communicado-grow">New note</span>
         <span className="communicado-chip">&lt;{props.context.tag}&gt;</span>
@@ -151,19 +202,19 @@ export function ComposerCard(props: {
         </div>
       )}
       <div style={{ padding: '8px 12px' }}>
-        <textarea
+        <MentionTextarea
           className="communicado-textarea"
           autoFocus
           aria-label="Note"
-          placeholder="What's wrong here? Markdown and pasted screenshots work."
+          placeholder="What's wrong here? @mention people; Markdown and screenshots work."
           value={body}
           maxLength={MAX_BODY_CHARS}
           onPaste={files.onPaste}
-          onChange={(e) => {
+          onValueChange={(text) => {
             setDiscardArmed(false);
             setLocalError(null);
-            setBody(e.target.value);
-            props.onDraftChange(e.target.value);
+            setBody(text);
+            props.onDraftChange(text);
           }}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && canSubmit) {
@@ -180,7 +231,7 @@ export function ComposerCard(props: {
             }
           }}
         />
-        <PendingAttachments items={files.items} uploading={files.uploading} onRemove={files.remove} />
+        <PendingAttachments files={files} />
         {body.length > MAX_BODY_CHARS - 2000 && (
           <div className="communicado-status-banner" style={{ margin: '4px 0 0' }}>
             {MAX_BODY_CHARS - body.length} characters left
@@ -188,6 +239,7 @@ export function ComposerCard(props: {
         )}
       </div>
       <div className="communicado-reply-row">
+        <ScreenshotButton files={files} />
         <span className="communicado-grow communicado-byline">⌘/Ctrl+↵</span>
         <button className="communicado-btn is-ghost" onClick={props.onCancel}>
           Cancel
@@ -231,13 +283,13 @@ function CommentView(props: { comment: Comment; mine: boolean; busy: boolean; on
         <Markdown text={c.body} />
       ) : (
         <div style={{ marginTop: 4 }}>
-          <textarea
+          <MentionTextarea
             className="communicado-textarea"
             autoFocus
             aria-label="Edit comment"
             value={draft}
             maxLength={MAX_BODY_CHARS}
-            onChange={(e) => setDraft(e.target.value)}
+            onValueChange={setDraft}
             onKeyDown={(e) => {
               if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) save();
               if (e.key === 'Escape') {
@@ -271,6 +323,10 @@ export function ThreadCard(props: {
   onReject: (t: Thread, body: string, attachments: string[]) => Promise<boolean>;
   onEdit: (t: Thread, commentId: string, body: string) => Promise<boolean>;
   onSetStatus: (t: Thread, status: Thread['status']) => void;
+  /** Pick a new element for this note. */
+  onRepin: (t: Thread) => void;
+  /** The pinned element is missing from the page. */
+  unanchored: boolean;
   onClose: () => void;
 }): React.ReactElement {
   const t = props.thread;
@@ -313,7 +369,7 @@ export function ThreadCard(props: {
   const error = localError ?? props.error;
 
   return (
-    <div ref={ref} className="communicado-card" style={style} role="dialog" aria-label={`Note #${t.number}`}>
+    <div ref={ref} className={`communicado-card${files.dragging ? ' is-dropping' : ''}`} style={style} role="dialog" aria-label={`Note #${t.number}`} {...files.dropProps}>
       <div className="communicado-card-header">
         <span className="communicado-grow">#{t.number}</span>
         <StatusDot status={t.status} />
@@ -343,13 +399,21 @@ export function ThreadCard(props: {
         <SourceLine source={comp?.source} />
         {t.target.selector.cssSelector && <div>{t.target.selector.cssSelector}</div>}
       </div>
+      {props.unanchored && (
+        <div className="communicado-status-banner" role="status" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <span className="communicado-grow">The pinned element isn't on this page anymore.</span>
+          <button className="communicado-btn is-small" onClick={() => props.onRepin(t)}>
+            Re-attach
+          </button>
+        </div>
+      )}
       {(newestFirst ? [...t.comments].reverse() : t.comments).map((c) => (
         <CommentView key={c.id} comment={c} mine={!!me && c.author === me} busy={props.busy} onEdit={(body) => props.onEdit(t, c.id, body)} />
       ))}
       {error && <div className="communicado-status-banner is-error">{error}</div>}
       <div className="communicado-reply-row" style={{ flexDirection: 'column' }}>
-        <textarea
-          ref={replyRef}
+        <MentionTextarea
+          textareaRef={replyRef}
           className="communicado-textarea"
           style={{ minHeight: 40 }}
           aria-label={rejecting ? 'Reason for rejecting' : 'Reply'}
@@ -357,9 +421,9 @@ export function ThreadCard(props: {
           value={replyBody}
           maxLength={MAX_BODY_CHARS}
           onPaste={files.onPaste}
-          onChange={(e) => {
+          onValueChange={(text) => {
             setLocalError(null);
-            setReplyBody(e.target.value);
+            setReplyBody(text);
           }}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
@@ -372,8 +436,10 @@ export function ThreadCard(props: {
             }
           }}
         />
-        <PendingAttachments items={files.items} uploading={files.uploading} onRemove={files.remove} />
+        <PendingAttachments files={files} />
         <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+          <ScreenshotButton files={files} />
+          <span className="communicado-grow" />
           {rejecting ? (
             <>
               <button className="communicado-btn is-ghost" onClick={() => setRejecting(false)}>

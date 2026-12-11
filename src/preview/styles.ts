@@ -117,6 +117,7 @@ const OVERLAY_CSS = `
   width: 344px;
   max-height: 60vh;
   overflow: auto;
+  overflow-anchor: none;
 }
 .communicado-pin-preview {
   position: fixed;
@@ -264,10 +265,17 @@ body.communicado-cursor * { cursor: crosshair !important; }
 .communicado-md pre { font-family: ui-monospace, Menlo, monospace; font-size: 12px; background: var(--c-bg-subtle); border: 1px solid var(--c-border); border-radius: 4px; padding: 8px; overflow: auto; white-space: pre; }
 .communicado-md pre code { border: none; padding: 0; background: none; }
 .communicado-md a { color: var(--c-accent); }
+.communicado-mention { display: inline-block; padding: 0 6px; border-radius: 10px; background: color-mix(in srgb, var(--c-accent) 16%, transparent); color: var(--c-accent); font-weight: 700; line-height: 18px; }
+.communicado-mention-wrap { position: relative; width: 100%; }
+.communicado-mention-list { margin: 4px 0 0; padding: 4px; list-style: none; background: var(--c-bg); border: 1px solid var(--c-border); border-radius: 8px; box-shadow: var(--c-shadow); max-height: 192px; overflow: auto; }
+.communicado-mention-list li { display: flex; align-items: center; gap: 8px; padding: 4px 8px; border-radius: 4px; cursor: pointer; }
+.communicado-mention-list li.is-active, .communicado-mention-list li:hover { background: var(--c-bg-subtle); }
 
 .communicado-attachments { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .communicado-attachments a, .communicado-attachments .communicado-thumb { position: relative; display: block; }
 .communicado-attachments img { display: block; max-width: 136px; max-height: 96px; border-radius: 4px; border: 1px solid var(--c-border); object-fit: cover; }
+.communicado-thumb.is-uploading { display: flex; align-items: center; justify-content: center; width: 96px; height: 64px; border: 1px dashed var(--c-border); border-radius: 4px; font-size: 11px; color: var(--c-muted); }
+.communicado-card.is-dropping { box-shadow: var(--c-shadow), 0 0 0 2px var(--c-accent); }
 .communicado-thumb button { position: absolute; top: -8px; right: -8px; width: 20px; height: 20px; padding: 0; border-radius: 50%; }
 
 .communicado-reply-row {

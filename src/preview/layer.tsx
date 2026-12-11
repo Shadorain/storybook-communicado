@@ -25,6 +25,8 @@ import {
 import { altMatches, DEFAULT_HOTKEYS, hotkeyLabel, hotkeyMatches, isTypingTarget, parseHotkey, type Hotkeys } from '../shared/hotkeys';
 import type { ComponentRef, DomSnapshot, ThreadInput } from '../shared/types';
 import { resolveAnchor } from './anchor';
+import { knownAuthors } from '../shared/mentions';
+import { AuthorsContext } from './content';
 import { ComposerCard, FirstRunHint, HelpCard, ThreadCard } from './cards';
 import { currentContext } from './context';
 import { channel, dismissFirstRunHint, embeddedStoryId, emit, currentTheme, firstRunHintSeen, getAuthor, onThemeChange, storedAuthor, savePinsMode, storedPinsMode, inertOutside, liftInert, reviewRoot, uid } from './dom';
@@ -75,6 +77,7 @@ export function CommunicadoLayer({ storyId, title, name, hotkeys, frozenView = t
   const data = useThreads(storyId);
   const { apiOk, threads: allThreads } = data;
   const threads = useMemo(() => allThreads.filter(hasPin), [allThreads]);
+  const authors = useMemo(() => knownAuthors(allThreads, storedAuthor()), [allThreads]);
 
   const [visible, setVisible] = useState(true);
   const [composer, setComposer] = useState<Picked | null>(null);
@@ -526,6 +529,7 @@ export function CommunicadoLayer({ storyId, title, name, hotkeys, frozenView = t
   const { hoverBox, dragRect } = pick;
 
   return (
+    <AuthorsContext.Provider value={authors}>
     <div data-communicado-overlay="1" className={`communicado-root${theme === 'dark' ? ' is-dark' : ''}`}>
       {visible && <PinMarkers views={views} activeId={activeThread} onOpen={openThread} />}
       {hintEl}
@@ -565,6 +569,8 @@ export function CommunicadoLayer({ storyId, title, name, hotkeys, frozenView = t
           onReply={gated(data.reply, false)}
           onReject={gated(data.reject, false)}
           onEdit={gated(data.editBody, false)}
+          onRepin={(t) => void ensureAuthor().then((ok) => ok && armPick('pin', t.id))}
+          unanchored={activeView?.status === 'unanchored'}
           onSetStatus={gated(data.setStatus, undefined)}
           onClose={() => setActiveThread(null)}
         />
@@ -580,5 +586,6 @@ export function CommunicadoLayer({ storyId, title, name, hotkeys, frozenView = t
         />
       )}
     </div>
+    </AuthorsContext.Provider>
   );
 }
