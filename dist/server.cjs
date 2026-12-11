@@ -40,9 +40,298 @@ module.exports = __toCommonJS(routes_exports);
 // package.json
 var version = "0.1.0";
 
+// src/shared/mentions.ts
+var MENTION = /(^|[^\p{L}\p{N}._@-])@(?:\[([^\]\n]{1,80})\]|([\p{L}\p{N}._-]{1,80}))/gu;
+function findMentions(text) {
+  const masked = text.replace(/```[\s\S]*?```|`[^`\n]*`/g, (m) => " ".repeat(m.length));
+  const out = [];
+  for (const m of masked.matchAll(MENTION)) {
+    const name = (m[2] ?? m[3] ?? "").trim().replace(/[.\-_]+$/, "");
+    if (!name) continue;
+    const index = (m.index ?? 0) + m[1].length;
+    const length = m[2] !== void 0 ? m[2].length + 3 : name.length + 1;
+    out.push({ index, length, name });
+  }
+  return out;
+}
+function parseMentions(text) {
+  const seen = /* @__PURE__ */ new Map();
+  for (const m of findMentions(text)) if (!seen.has(m.name.toLowerCase())) seen.set(m.name.toLowerCase(), m.name);
+  return [...seen.values()];
+}
+
+// src/server/threads.ts
+var import_node_crypto = require("crypto");
+
+// src/server/git.ts
+var import_node_child_process = require("child_process");
+var import_node_util = require("util");
+var import_node_path = __toESM(require("path"));
+var TTL_MS = 3e4;
+var cached = null;
+var root = process.cwd();
+function setGitRoot(dir) {
+  root = import_node_path.default.resolve(dir);
+  cached = null;
+  toplevel = void 0;
+}
+async function git(args) {
+  try {
+    const { stdout } = await (0, import_node_util.promisify)(import_node_child_process.execFile)("git", ["--no-optional-locks", "-C", root, ...args], { timeout: 4e3 });
+    return stdout.trim() || void 0;
+  } catch {
+    return void 0;
+  }
+}
+function gitInfo() {
+  const now = Date.now();
+  if (!cached || now - cached.at > TTL_MS) {
+    const info = Promise.all([git(["rev-parse", "--abbrev-ref", "HEAD"]), git(["rev-parse", "HEAD"])]).then(([branch, commit]) => ({
+      branch: branch === "HEAD" ? void 0 : branch,
+      commit
+    }));
+    cached = { at: now, info };
+  }
+  return cached.info;
+}
+var toplevel;
+function repoRelPath(p) {
+  if (!p) return p;
+  if (toplevel === void 0) {
+    try {
+      toplevel = (0, import_node_child_process.execFileSync)("git", ["--no-optional-locks", "-C", root, "rev-parse", "--show-toplevel"], { encoding: "utf8", timeout: 4e3, stdio: ["ignore", "pipe", "ignore"] }).trim() || null;
+    } catch {
+      toplevel = null;
+    }
+  }
+  if (!toplevel) return p;
+  const abs = import_node_path.default.resolve(process.cwd(), p);
+  if (abs !== toplevel && !abs.startsWith(toplevel + import_node_path.default.sep)) return p;
+  return import_node_path.default.relative(toplevel, abs).replace(/\\/g, "/");
+}
+
+// src/server/http.ts
+var ROOT = "/communicado";
+var MAX_REQUEST_BYTES = 2e6;
+var MAX_SNAPSHOT_BYTES = 96 * 1024;
+var HttpError = class extends Error {
+  constructor(status, message, extra) {
+    super(message);
+    this.status = status;
+    this.extra = extra;
+  }
+  status;
+  extra;
+};
+function header(req, name) {
+  const v = req.headers[name];
+  return Array.isArray(v) ? v[0] : v;
+}
+function sendJson(res, status, body) {
+  res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+  res.end(JSON.stringify(body));
+}
+async function readBody(req, max = MAX_REQUEST_BYTES) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > max) throw new HttpError(413, `request body too large (max ${max} bytes)`);
+    chunks.push(chunk);
+  }
+  if (!chunks.length) return {};
+  let parsed;
+  try {
+    parsed = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+  } catch (err) {
+    throw new HttpError(400, `invalid JSON body (${err instanceof Error ? err.message : String(err)})`);
+  }
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) throw new HttpError(400, "body must be a JSON object");
+  return parsed;
+}
+function plainObject(v) {
+  return v && typeof v === "object" && !Array.isArray(v) ? v : void 0;
+}
+
+// src/shared/events.ts
+var THREADS_CHANGED = "communicado/threads-changed";
+var API_BASE = "/communicado/api";
+
+// src/shared/types.ts
+var MAX_BODY_CHARS = 64e3;
+var ATTACHMENT_MIMES = ["image/png", "image/jpeg", "image/webp", "image/gif"];
+var MAX_ATTACHMENT_BYTES = 4 * 1024 * 1024;
+
+// src/server/threads.ts
+var MAX_CONTEXT_BYTES = 16 * 1024;
+var CLIENT_ID = /^[A-Za-z0-9_-]{1,64}$/;
+function normalizeComment(c) {
+  if (typeof c.author !== "string" || !c.author.trim()) c.author = "anonymous";
+  if (typeof c.createdAt !== "string" || !c.createdAt) c.createdAt = nowIso();
+  if (typeof c.id !== "string" || !CLIENT_ID.test(c.id)) c.id = `c_${(0, import_node_crypto.randomBytes)(9).toString("base64url")}`;
+  return withMentions(c);
+}
+function withMentions(c) {
+  const mentions = typeof c.body === "string" ? parseMentions(c.body) : [];
+  if (mentions.length) c.mentions = mentions;
+  else delete c.mentions;
+  return c;
+}
+function commentFromInput(raw, attachments) {
+  const c = plainObject(raw);
+  if (!c) throw new HttpError(400, "each comment must be an object (author, body, createdAt?, attachments?)");
+  checkBody(c.body);
+  if (c.author != null && typeof c.author !== "string") throw new HttpError(400, "comment author must be a string");
+  const refs = attachments(c.attachments);
+  return normalizeComment({
+    id: typeof c.id === "string" ? c.id : "",
+    author: typeof c.author === "string" ? c.author.trim() : "",
+    body: c.body,
+    createdAt: typeof c.createdAt === "string" ? c.createdAt : "",
+    ...refs ? { attachments: refs } : {}
+  });
+}
+function checkBody(body) {
+  if (typeof body !== "string" || !body.trim()) throw new HttpError(400, "comment body is required (a non-empty string)");
+  if (body.length > MAX_BODY_CHARS) throw new HttpError(413, `comment body too large (max ${MAX_BODY_CHARS} chars)`);
+}
+var TARGET_HINT = `target must be {kind: "pin"|"region", selector: {cssSelector?, textQuote?, fragment?}, context: {tag, ...}, bbox: {x,y,w,h}, captureViewportWidth} \u2014 see GET ${API_BASE}/schema`;
+function validateTarget(target) {
+  if (!target || typeof target !== "object" || Array.isArray(target)) throw new HttpError(400, `target is required \u2014 ${TARGET_HINT}`);
+  const t = target;
+  if (t.kind !== "pin" && t.kind !== "region") throw new HttpError(400, `target.kind must be "pin" or "region" \u2014 ${TARGET_HINT}`);
+  if (!t.selector || typeof t.selector !== "object" || Array.isArray(t.selector)) throw new HttpError(400, `target.selector must be an object \u2014 ${TARGET_HINT}`);
+  const b = t.bbox;
+  if (!b || typeof b !== "object" || !["x", "y", "w", "h"].every((k) => typeof b[k] === "number")) {
+    throw new HttpError(400, `target.bbox must be {x,y,w,h} numbers \u2014 ${TARGET_HINT}`);
+  }
+  if (!t.context || typeof t.context !== "object" || typeof t.context.tag !== "string") throw new HttpError(400, `target.context needs a string tag \u2014 ${TARGET_HINT}`);
+  if (t.captureViewportWidth != null && typeof t.captureViewportWidth !== "number") throw new HttpError(400, "target.captureViewportWidth must be a number");
+}
+async function sanitizeContext(raw) {
+  const ctx = {};
+  const src = plainObject(raw);
+  if (src) {
+    if (typeof src.theme === "string") ctx.theme = src.theme.slice(0, 100);
+    if (typeof src.embeddedStoryId === "string" && src.embeddedStoryId) ctx.embeddedStoryId = src.embeddedStoryId.slice(0, 200);
+    const vp = plainObject(src.viewport);
+    if (vp && Number.isFinite(vp.width) && Number.isFinite(vp.height)) {
+      ctx.viewport = { width: Math.round(Number(vp.width)), height: Math.round(Number(vp.height)) };
+    }
+    const globals = plainObject(src.globals);
+    if (globals) ctx.globals = globals;
+    const args = plainObject(src.args);
+    if (args) ctx.args = args;
+    if (Buffer.byteLength(JSON.stringify(ctx)) > MAX_CONTEXT_BYTES) throw new HttpError(413, `context too large (max ${MAX_CONTEXT_BYTES} bytes)`);
+  }
+  const git2 = await gitInfo();
+  if (git2.branch) ctx.branch = git2.branch;
+  if (git2.commit) ctx.commit = git2.commit;
+  return ctx;
+}
+function validateThreadInput(body, attachments) {
+  if (typeof body.storyId !== "string" || !body.storyId) throw new HttpError(400, "storyId is required");
+  if (body.pinned !== false || body.target !== void 0) validateTarget(body.target);
+  if (body.id !== void 0 && typeof body.id !== "string") throw new HttpError(400, "thread id must be a string");
+  if (body.pinned !== void 0 && typeof body.pinned !== "boolean") throw new HttpError(400, "pinned must be a boolean");
+  const raw = Array.isArray(body.comments) ? body.comments : [];
+  if (!raw.length) throw new HttpError(400, "at least one comment is required");
+  const comments = raw.map((c) => commentFromInput(c, attachments));
+  const input = body;
+  return { input, comments };
+}
+var STATUS_RANK = { open: 0, fixed: 1, rejected: 2, resolved: 3 };
+var PATCH_FIELDS = ["status", "story", "component", "target", "author", "comments", "pinned"];
+function parseStatus(v) {
+  const s = String(v).toLowerCase();
+  if (!Object.hasOwn(STATUS_RANK, s)) throw new HttpError(400, `status must be one of open, fixed, rejected, resolved (got ${JSON.stringify(v)})`);
+  return s;
+}
+function transitionReason(from, to) {
+  if (from === to) return "updated";
+  if (to === "resolved") return "resolved";
+  if (to === "fixed") return "fixed";
+  if (to === "rejected") return "rejected";
+  return from === "resolved" ? "reopened" : "updated";
+}
+function patchThread(prev, body, caller, attachments) {
+  const full = "storyId" in body && "comments" in body && "target" in body;
+  const next = full ? { ...body } : { ...prev };
+  if (!full) {
+    for (const key of PATCH_FIELDS) if (key in body) next[key] = body[key];
+  }
+  next.id = prev.id;
+  next.storyId = prev.storyId;
+  next.number = prev.number;
+  next.createdAt = prev.createdAt;
+  next.context = prev.context;
+  next.reopenedAt = prev.reopenedAt;
+  next.resolvedAt = prev.resolvedAt;
+  next.transient = prev.transient;
+  if (!Array.isArray(next.comments)) throw new HttpError(400, "comments must be an array");
+  if (typeof next.author !== "string") throw new HttpError(400, "author must be a string");
+  if (typeof next.pinned !== "boolean") throw new HttpError(400, "pinned must be a boolean");
+  if (next.story !== null && !plainObject(next.story)) throw new HttpError(400, "story must be an object");
+  if (next.component != null && !plainObject(next.component)) throw new HttpError(400, "component must be an object or null");
+  if ("target" in body) validateTarget(next.target);
+  const prevById = new Map(prev.comments.map((c) => [c.id, c]));
+  for (const c of next.comments) {
+    if (!plainObject(c)) throw new HttpError(400, "comments entries must be objects");
+    const old = prevById.get(c.id);
+    if (!old) {
+      Object.assign(c, commentFromInput(c, attachments));
+    } else if (old.body !== c.body || old.attachments !== c.attachments) {
+      c.body = old.body;
+      c.attachments = old.attachments;
+      c.editedAt = old.editedAt;
+      c.mentions = old.mentions;
+    }
+  }
+  const ids = new Set(next.comments.map((c) => c.id));
+  for (const c of prev.comments) if (!ids.has(c.id)) next.comments.push(c);
+  next.status = next.status === void 0 ? prev.status : parseStatus(next.status);
+  if (next.status !== prev.status) {
+    if (caller === "agent" && (next.status === "resolved" || next.status === "rejected" || prev.status === "resolved")) {
+      throw new HttpError(403, 'agents may set status "open" or "fixed" only; people resolve, reject and reopen notes');
+    }
+    if (prev.status === "resolved" && (next.status === "fixed" || next.status === "rejected")) {
+      throw new HttpError(400, 'thread is resolved \u2014 reopen it to "open" first');
+    }
+    if (next.status === "rejected" && prev.status !== "fixed") throw new HttpError(400, 'only a "fixed" thread can be rejected');
+    if (next.status === "rejected" && !plainObject(body.comment)) {
+      throw new HttpError(400, 'rejecting needs a reason: send {"status":"rejected","comment":{"author","body"}}');
+    }
+  }
+  if (next.status === "resolved") {
+    next.resolvedAt ??= nowIso();
+    delete next.reopenedAt;
+  } else {
+    delete next.resolvedAt;
+    if (STATUS_RANK[prev.status] > STATUS_RANK[next.status]) next.reopenedAt = nowIso();
+  }
+  const verdictAuthor = typeof body.statusAuthor === "string" && body.statusAuthor.trim() ? body.statusAuthor.trim() : "reviewer";
+  delete next.statusAuthor;
+  if (body.comment !== void 0) next.comments.push(commentFromInput(body.comment, attachments));
+  else if (prev.status === "rejected" && next.status === "open") {
+    next.comments.push(normalizeComment({ id: "", author: verdictAuthor, body: "verdict cleared \u2014 back to open.", createdAt: nowIso() }));
+  }
+  delete next.comment;
+  return next;
+}
+function editComment(thread, commentId, body, caller) {
+  if (caller !== "browser") throw new HttpError(403, "only people can edit comments (browser requests)");
+  const c = thread.comments.find((x) => x.id === commentId);
+  if (!c) throw new HttpError(404, "comment not found on this thread");
+  if (typeof body.author !== "string" || body.author.trim() !== c.author) throw new HttpError(403, "only the comment author can edit it");
+  const text = body.body;
+  checkBody(text);
+  if (text === c.body) return thread;
+  return { ...thread, comments: thread.comments.map((x) => x === c ? withMentions({ ...x, body: text, editedAt: nowIso() }) : x) };
+}
+
 // src/server/store.ts
 var import_node_fs = __toESM(require("fs"));
-var import_node_path = __toESM(require("path"));
+var import_node_path2 = __toESM(require("path"));
 function newId() {
   return `th_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
 }
@@ -100,7 +389,11 @@ function sqliteStore(db, storePath) {
   if (!columns.includes("seq")) db.exec("ALTER TABLE threads ADD COLUMN seq INTEGER NOT NULL DEFAULT 0; CREATE INDEX IF NOT EXISTS idx_threads_seq ON threads(seq);");
   db.exec(`PRAGMA user_version = ${SCHEMA_VERSION};`);
   let seq = Number(db.prepare("SELECT MAX(seq) AS s FROM threads").get()?.s ?? 0);
-  const parse = (row) => JSON.parse(row.payload);
+  const parse = (row) => {
+    const t = JSON.parse(row.payload);
+    for (const c of t.comments ?? []) withMentions(c);
+    return t;
+  };
   const write = (t, insert) => {
     const args = [t.number, t.storyId, t.status, t.pinned ? 1 : 0, t.context?.branch ?? null, t.context?.commit ?? null, t.updatedAt, JSON.stringify(t), seq + 1, t.id];
     const sql = insert ? "INSERT INTO threads (number, story_id, status, pinned, branch, commit_sha, updated_at, payload, seq, id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)" : "UPDATE threads SET number = ?, story_id = ?, status = ?, pinned = ?, branch = ?, commit_sha = ?, updated_at = ?, payload = ?, seq = ? WHERE id = ?";
@@ -226,9 +519,9 @@ function sqliteStore(db, storePath) {
 var current = null;
 function getStore(configDir) {
   if (current) return current;
-  const dir = import_node_path.default.resolve(configDir, "communicado");
+  const dir = import_node_path2.default.resolve(configDir, "communicado");
   import_node_fs.default.mkdirSync(dir, { recursive: true });
-  const dbPath = import_node_path.default.join(dir, "notes.db");
+  const dbPath = import_node_path2.default.join(dir, "notes.db");
   current = sqliteStore(openDb(dbPath), dbPath);
   return current;
 }
@@ -276,57 +569,6 @@ function metaLine(value, cap = 300) {
   const line = String(value ?? "").replace(/\s+/g, " ").trim().replace(/^(?:(?:#+|[-*]+)\s*)+/, "");
   return line.length > cap ? line.slice(0, cap) + "\u2026" : line;
 }
-
-// src/server/git.ts
-var import_node_child_process = require("child_process");
-var import_node_util = require("util");
-var import_node_path2 = __toESM(require("path"));
-var TTL_MS = 3e4;
-var cached = null;
-var root = process.cwd();
-function setGitRoot(dir) {
-  root = import_node_path2.default.resolve(dir);
-  cached = null;
-  toplevel = void 0;
-}
-async function git(args) {
-  try {
-    const { stdout } = await (0, import_node_util.promisify)(import_node_child_process.execFile)("git", ["--no-optional-locks", "-C", root, ...args], { timeout: 4e3 });
-    return stdout.trim() || void 0;
-  } catch {
-    return void 0;
-  }
-}
-function gitInfo() {
-  const now = Date.now();
-  if (!cached || now - cached.at > TTL_MS) {
-    const info = Promise.all([git(["rev-parse", "--abbrev-ref", "HEAD"]), git(["rev-parse", "HEAD"])]).then(([branch, commit]) => ({
-      branch: branch === "HEAD" ? void 0 : branch,
-      commit
-    }));
-    cached = { at: now, info };
-  }
-  return cached.info;
-}
-var toplevel;
-function repoRelPath(p) {
-  if (!p) return p;
-  if (toplevel === void 0) {
-    try {
-      toplevel = (0, import_node_child_process.execFileSync)("git", ["--no-optional-locks", "-C", root, "rev-parse", "--show-toplevel"], { encoding: "utf8", timeout: 4e3, stdio: ["ignore", "pipe", "ignore"] }).trim() || null;
-    } catch {
-      toplevel = null;
-    }
-  }
-  if (!toplevel) return p;
-  const abs = import_node_path2.default.resolve(process.cwd(), p);
-  if (abs !== toplevel && !abs.startsWith(toplevel + import_node_path2.default.sep)) return p;
-  return import_node_path2.default.relative(toplevel, abs).replace(/\\/g, "/");
-}
-
-// src/shared/events.ts
-var THREADS_CHANGED = "communicado/threads-changed";
-var API_BASE = "/communicado/api";
 
 // src/shared/restore.ts
 var SAFE_STRING = /^[a-zA-Z0-9 _-]*$/;
@@ -538,7 +780,7 @@ function renderDigest(stories, opts = {}) {
 }
 
 // src/server/inbox.ts
-var import_node_crypto = require("crypto");
+var import_node_crypto2 = require("crypto");
 
 // src/shared/markdown.ts
 function safeHref(raw) {
@@ -547,6 +789,7 @@ function safeHref(raw) {
   if (/^[/?#]/.test(href) && !href.startsWith("//") && !/\s/.test(href)) return href;
   return null;
 }
+var MENTION2 = /@(?:\[([^\]\n]{1,80})\]|([\p{L}\p{N}._-]{1,80}))/uy;
 var BARE_URL = /https?:\/\/[^\s<>()]+[^\s<>().,;:!?'"\]]/y;
 function parseInline(src) {
   const out = [];
@@ -605,6 +848,17 @@ function parseInline(src) {
         if (href) out.push({ type: "link", href, children: parseInline(m[1]) });
         else out.push({ type: "text", text: m[0] });
         i += m[0].length;
+        continue;
+      }
+    }
+    if (ch === "@" && !/[\p{L}\p{N}._@-]/u.test(src[i - 1] ?? "")) {
+      MENTION2.lastIndex = i;
+      const m = MENTION2.exec(src);
+      const name = (m?.[1] ?? m?.[2])?.trim().replace(/[.\-_]+$/, "");
+      if (m && name) {
+        flush();
+        out.push({ type: "mention", name });
+        i += m[1] !== void 0 ? m[0].length : name.length + 1;
         continue;
       }
     }
@@ -685,6 +939,8 @@ function inlineHtml(nodes) {
         return `<em>${inlineHtml(n.children)}</em>`;
       case "link":
         return `<a href="${esc(n.href)}" rel="noopener noreferrer">${inlineHtml(n.children)}</a>`;
+      case "mention":
+        return `<span class="mention">@${esc(n.name)}</span>`;
       case "br":
         return "<br>";
     }
@@ -728,7 +984,7 @@ a.note:hover{text-decoration:underline}
 .warn{color:#d97706;font-weight:600}
 .empty{color:#888}
 `;
-var INBOX_CSP = `default-src 'none'; img-src 'self'; style-src 'sha256-${(0, import_node_crypto.createHash)("sha256").update(STYLE).digest("base64")}'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'`;
+var INBOX_CSP = `default-src 'none'; img-src 'self'; style-src 'sha256-${(0, import_node_crypto2.createHash)("sha256").update(STYLE).digest("base64")}'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'`;
 function esc2(s) {
   return String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 }
@@ -803,51 +1059,8 @@ ${sections.length ? sections.join("\n") : '<p class="empty">No unresolved notes.
 </body></html>`;
 }
 
-// src/server/http.ts
-var ROOT = "/communicado";
-var MAX_REQUEST_BYTES = 2e6;
-var MAX_SNAPSHOT_BYTES = 96 * 1024;
-var HttpError = class extends Error {
-  constructor(status, message, extra) {
-    super(message);
-    this.status = status;
-    this.extra = extra;
-  }
-  status;
-  extra;
-};
-function header(req, name) {
-  const v = req.headers[name];
-  return Array.isArray(v) ? v[0] : v;
-}
-function sendJson(res, status, body) {
-  res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
-  res.end(JSON.stringify(body));
-}
-async function readBody(req, max = MAX_REQUEST_BYTES) {
-  const chunks = [];
-  let size = 0;
-  for await (const chunk of req) {
-    size += chunk.length;
-    if (size > max) throw new HttpError(413, `request body too large (max ${max} bytes)`);
-    chunks.push(chunk);
-  }
-  if (!chunks.length) return {};
-  let parsed;
-  try {
-    parsed = JSON.parse(Buffer.concat(chunks).toString("utf8"));
-  } catch (err) {
-    throw new HttpError(400, `invalid JSON body (${err instanceof Error ? err.message : String(err)})`);
-  }
-  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) throw new HttpError(400, "body must be a JSON object");
-  return parsed;
-}
-function plainObject(v) {
-  return v && typeof v === "object" && !Array.isArray(v) ? v : void 0;
-}
-
 // src/server/trust.ts
-var import_node_crypto2 = require("crypto");
+var import_node_crypto3 = require("crypto");
 var import_node_fs2 = __toESM(require("fs"));
 var import_node_path3 = __toESM(require("path"));
 var CONFIG_FILE = "communicado.config.json";
@@ -896,9 +1109,9 @@ function isLoopbackPeer(req) {
 function bearerMatches(req, key) {
   const m = /^Bearer\s+(.+)$/i.exec(header(req, "authorization") ?? "");
   if (!m) return false;
-  const a = (0, import_node_crypto2.createHash)("sha256").update(m[1].trim()).digest();
-  const b = (0, import_node_crypto2.createHash)("sha256").update(key).digest();
-  return (0, import_node_crypto2.timingSafeEqual)(a, b);
+  const a = (0, import_node_crypto3.createHash)("sha256").update(m[1].trim()).digest();
+  const b = (0, import_node_crypto3.createHash)("sha256").update(key).digest();
+  return (0, import_node_crypto3.timingSafeEqual)(a, b);
 }
 function authorize(req, config) {
   const method = req.method ?? "GET";
@@ -950,174 +1163,6 @@ function applyCors(req, res, config) {
   res.setHeader("Access-Control-Allow-Methods", "GET,POST,PUT,PATCH,DELETE,OPTIONS");
   res.setHeader("Access-Control-Allow-Headers", "content-type");
   res.setHeader("Access-Control-Expose-Headers", "X-Communicado-Replayed");
-}
-
-// src/server/threads.ts
-var import_node_crypto3 = require("crypto");
-
-// src/shared/types.ts
-var MAX_BODY_CHARS = 64e3;
-var ATTACHMENT_MIMES = ["image/png", "image/jpeg", "image/webp", "image/gif"];
-var MAX_ATTACHMENT_BYTES = 4 * 1024 * 1024;
-
-// src/server/threads.ts
-var MAX_CONTEXT_BYTES = 16 * 1024;
-var CLIENT_ID = /^[A-Za-z0-9_-]{1,64}$/;
-function normalizeComment(c) {
-  if (typeof c.author !== "string" || !c.author.trim()) c.author = "anonymous";
-  if (typeof c.createdAt !== "string" || !c.createdAt) c.createdAt = nowIso();
-  if (typeof c.id !== "string" || !CLIENT_ID.test(c.id)) c.id = `c_${(0, import_node_crypto3.randomBytes)(9).toString("base64url")}`;
-  return c;
-}
-function commentFromInput(raw, attachments) {
-  const c = plainObject(raw);
-  if (!c) throw new HttpError(400, "each comment must be an object (author, body, createdAt?, attachments?)");
-  checkBody(c.body);
-  if (c.author != null && typeof c.author !== "string") throw new HttpError(400, "comment author must be a string");
-  const refs = attachments(c.attachments);
-  return normalizeComment({
-    id: typeof c.id === "string" ? c.id : "",
-    author: typeof c.author === "string" ? c.author.trim() : "",
-    body: c.body,
-    createdAt: typeof c.createdAt === "string" ? c.createdAt : "",
-    ...refs ? { attachments: refs } : {}
-  });
-}
-function checkBody(body) {
-  if (typeof body !== "string" || !body.trim()) throw new HttpError(400, "comment body is required (a non-empty string)");
-  if (body.length > MAX_BODY_CHARS) throw new HttpError(413, `comment body too large (max ${MAX_BODY_CHARS} chars)`);
-}
-var TARGET_HINT = `target must be {kind: "pin"|"region", selector: {cssSelector?, textQuote?, fragment?}, context: {tag, ...}, bbox: {x,y,w,h}, captureViewportWidth} \u2014 see GET ${API_BASE}/schema`;
-function validateTarget(target) {
-  if (!target || typeof target !== "object" || Array.isArray(target)) throw new HttpError(400, `target is required \u2014 ${TARGET_HINT}`);
-  const t = target;
-  if (t.kind !== "pin" && t.kind !== "region") throw new HttpError(400, `target.kind must be "pin" or "region" \u2014 ${TARGET_HINT}`);
-  if (!t.selector || typeof t.selector !== "object" || Array.isArray(t.selector)) throw new HttpError(400, `target.selector must be an object \u2014 ${TARGET_HINT}`);
-  const b = t.bbox;
-  if (!b || typeof b !== "object" || !["x", "y", "w", "h"].every((k) => typeof b[k] === "number")) {
-    throw new HttpError(400, `target.bbox must be {x,y,w,h} numbers \u2014 ${TARGET_HINT}`);
-  }
-  if (!t.context || typeof t.context !== "object" || typeof t.context.tag !== "string") throw new HttpError(400, `target.context needs a string tag \u2014 ${TARGET_HINT}`);
-  if (t.captureViewportWidth != null && typeof t.captureViewportWidth !== "number") throw new HttpError(400, "target.captureViewportWidth must be a number");
-}
-async function sanitizeContext(raw) {
-  const ctx = {};
-  const src = plainObject(raw);
-  if (src) {
-    if (typeof src.theme === "string") ctx.theme = src.theme.slice(0, 100);
-    if (typeof src.embeddedStoryId === "string" && src.embeddedStoryId) ctx.embeddedStoryId = src.embeddedStoryId.slice(0, 200);
-    const vp = plainObject(src.viewport);
-    if (vp && Number.isFinite(vp.width) && Number.isFinite(vp.height)) {
-      ctx.viewport = { width: Math.round(Number(vp.width)), height: Math.round(Number(vp.height)) };
-    }
-    const globals = plainObject(src.globals);
-    if (globals) ctx.globals = globals;
-    const args = plainObject(src.args);
-    if (args) ctx.args = args;
-    if (Buffer.byteLength(JSON.stringify(ctx)) > MAX_CONTEXT_BYTES) throw new HttpError(413, `context too large (max ${MAX_CONTEXT_BYTES} bytes)`);
-  }
-  const git2 = await gitInfo();
-  if (git2.branch) ctx.branch = git2.branch;
-  if (git2.commit) ctx.commit = git2.commit;
-  return ctx;
-}
-function validateThreadInput(body, attachments) {
-  if (typeof body.storyId !== "string" || !body.storyId) throw new HttpError(400, "storyId is required");
-  if (body.pinned !== false || body.target !== void 0) validateTarget(body.target);
-  if (body.id !== void 0 && typeof body.id !== "string") throw new HttpError(400, "thread id must be a string");
-  if (body.pinned !== void 0 && typeof body.pinned !== "boolean") throw new HttpError(400, "pinned must be a boolean");
-  const raw = Array.isArray(body.comments) ? body.comments : [];
-  if (!raw.length) throw new HttpError(400, "at least one comment is required");
-  const comments = raw.map((c) => commentFromInput(c, attachments));
-  const input = body;
-  return { input, comments };
-}
-var STATUS_RANK = { open: 0, fixed: 1, rejected: 2, resolved: 3 };
-var PATCH_FIELDS = ["status", "story", "component", "target", "author", "comments", "pinned"];
-function parseStatus(v) {
-  const s = String(v).toLowerCase();
-  if (!Object.hasOwn(STATUS_RANK, s)) throw new HttpError(400, `status must be one of open, fixed, rejected, resolved (got ${JSON.stringify(v)})`);
-  return s;
-}
-function transitionReason(from, to) {
-  if (from === to) return "updated";
-  if (to === "resolved") return "resolved";
-  if (to === "fixed") return "fixed";
-  if (to === "rejected") return "rejected";
-  return from === "resolved" ? "reopened" : "updated";
-}
-function patchThread(prev, body, caller, attachments) {
-  const full = "storyId" in body && "comments" in body && "target" in body;
-  const next = full ? { ...body } : { ...prev };
-  if (!full) {
-    for (const key of PATCH_FIELDS) if (key in body) next[key] = body[key];
-  }
-  next.id = prev.id;
-  next.storyId = prev.storyId;
-  next.number = prev.number;
-  next.createdAt = prev.createdAt;
-  next.context = prev.context;
-  next.reopenedAt = prev.reopenedAt;
-  next.resolvedAt = prev.resolvedAt;
-  next.transient = prev.transient;
-  if (!Array.isArray(next.comments)) throw new HttpError(400, "comments must be an array");
-  if (typeof next.author !== "string") throw new HttpError(400, "author must be a string");
-  if (typeof next.pinned !== "boolean") throw new HttpError(400, "pinned must be a boolean");
-  if (next.story !== null && !plainObject(next.story)) throw new HttpError(400, "story must be an object");
-  if (next.component != null && !plainObject(next.component)) throw new HttpError(400, "component must be an object or null");
-  if ("target" in body) validateTarget(next.target);
-  const prevById = new Map(prev.comments.map((c) => [c.id, c]));
-  for (const c of next.comments) {
-    if (!plainObject(c)) throw new HttpError(400, "comments entries must be objects");
-    const old = prevById.get(c.id);
-    if (!old) {
-      Object.assign(c, commentFromInput(c, attachments));
-    } else if (old.body !== c.body || old.attachments !== c.attachments) {
-      c.body = old.body;
-      c.attachments = old.attachments;
-      c.editedAt = old.editedAt;
-    }
-  }
-  const ids = new Set(next.comments.map((c) => c.id));
-  for (const c of prev.comments) if (!ids.has(c.id)) next.comments.push(c);
-  next.status = next.status === void 0 ? prev.status : parseStatus(next.status);
-  if (next.status !== prev.status) {
-    if (caller === "agent" && (next.status === "resolved" || next.status === "rejected" || prev.status === "resolved")) {
-      throw new HttpError(403, 'agents may set status "open" or "fixed" only; people resolve, reject and reopen notes');
-    }
-    if (prev.status === "resolved" && (next.status === "fixed" || next.status === "rejected")) {
-      throw new HttpError(400, 'thread is resolved \u2014 reopen it to "open" first');
-    }
-    if (next.status === "rejected" && prev.status !== "fixed") throw new HttpError(400, 'only a "fixed" thread can be rejected');
-    if (next.status === "rejected" && !plainObject(body.comment)) {
-      throw new HttpError(400, 'rejecting needs a reason: send {"status":"rejected","comment":{"author","body"}}');
-    }
-  }
-  if (next.status === "resolved") {
-    next.resolvedAt ??= nowIso();
-    delete next.reopenedAt;
-  } else {
-    delete next.resolvedAt;
-    if (STATUS_RANK[prev.status] > STATUS_RANK[next.status]) next.reopenedAt = nowIso();
-  }
-  const verdictAuthor = typeof body.statusAuthor === "string" && body.statusAuthor.trim() ? body.statusAuthor.trim() : "reviewer";
-  delete next.statusAuthor;
-  if (body.comment !== void 0) next.comments.push(commentFromInput(body.comment, attachments));
-  else if (prev.status === "rejected" && next.status === "open") {
-    next.comments.push(normalizeComment({ id: "", author: verdictAuthor, body: "verdict cleared \u2014 back to open.", createdAt: nowIso() }));
-  }
-  delete next.comment;
-  return next;
-}
-function editComment(thread, commentId, body, caller) {
-  if (caller !== "browser") throw new HttpError(403, "only people can edit comments (browser requests)");
-  const c = thread.comments.find((x) => x.id === commentId);
-  if (!c) throw new HttpError(404, "comment not found on this thread");
-  if (typeof body.author !== "string" || body.author.trim() !== c.author) throw new HttpError(403, "only the comment author can edit it");
-  const text = body.body;
-  checkBody(text);
-  if (text === c.body) return thread;
-  return { ...thread, comments: thread.comments.map((x) => x === c ? { ...x, body: text, editedAt: nowIso() } : x) };
 }
 
 // src/server/attachments.ts
@@ -1249,13 +1294,14 @@ function broadcast(payload) {
 }
 var MAX_WAIT_S = 60;
 var WEBHOOK_TIMEOUT_MS = 5e3;
-function notify(rt, origin, event, t, by) {
+function notify(rt, origin, event, t, by, mentions = []) {
   const hook = rt.config.notifyWebhook;
   if (!hook) return;
   const payload = {
     event,
     thread: { id: t.id, number: t.number, storyId: t.storyId, status: t.status, restoreUrl: `${origin}/${restoreSearch(t, { threadId: t.id })}` },
-    by
+    by,
+    mentions
   };
   fetch(hook, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload), signal: AbortSignal.timeout(WEBHOOK_TIMEOUT_MS) }).then((res) => res.body?.cancel()).catch((err) => console.warn(`${LOG} notify webhook failed: ${err instanceof Error ? err.message : String(err)}`));
 }
@@ -1351,7 +1397,7 @@ async function handleApi(req, res, url, rt, caller, origin) {
         return true;
       }
       broadcast({ storyId: thread.storyId, threadId: thread.id, reason: "created" });
-      notify(rt, origin, "created", thread, thread.author);
+      notify(rt, origin, "created", thread, thread.author, thread.comments[0]?.mentions);
       sendJson(res, 201, thread);
       return true;
     }
@@ -1482,7 +1528,7 @@ async function handleApi(req, res, url, rt, caller, origin) {
       const updated = store.updateThread(thread);
       if (!updated) throw new HttpError(404, THREAD_404);
       broadcast({ storyId: updated.storyId, threadId: updated.id, reason: "commented" });
-      notify(rt, origin, "replied", updated, comment.author);
+      notify(rt, origin, "replied", updated, comment.author, comment.mentions);
       sendJson(res, 201, updated);
       return true;
     }
@@ -1511,7 +1557,8 @@ async function handleApi(req, res, url, rt, caller, origin) {
       broadcast({ storyId: updated.storyId, threadId: updated.id, reason: transitionReason(prev.status, updated.status) });
       if (updated.status !== prev.status) {
         const by = updated.comments.length > prev.comments.length ? updated.comments[updated.comments.length - 1].author : typeof body.statusAuthor === "string" ? body.statusAuthor : caller;
-        notify(rt, origin, "status", updated, by);
+        const reason = updated.comments.length > prev.comments.length ? updated.comments[updated.comments.length - 1] : void 0;
+        notify(rt, origin, "status", updated, by, reason?.mentions);
       }
       sendJson(res, 200, updated);
       return true;

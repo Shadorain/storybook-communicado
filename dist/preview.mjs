@@ -18,6 +18,7 @@ import {
   TOGGLE_THREADS_PANEL,
   UI_COMMAND,
   UI_STATE,
+  activeMention,
   altMatches,
   apiFetch,
   apiHealthy,
@@ -29,10 +30,13 @@ import {
   editComment,
   hotkeyLabel,
   hotkeyMatches,
+  insertMention,
   isNetworkError,
   isTempId,
   isTypingTarget,
+  knownAuthors,
   loadOutbox,
+  mentionCandidates,
   onOutboxChange,
   parseHotkey,
   parseMarkdown,
@@ -42,7 +46,7 @@ import {
   tempThreadId,
   threadPath,
   uploadAttachment
-} from "./chunk-VVFCH6Y5.mjs";
+} from "./chunk-MMJVJ5OO.mjs";
 
 // src/preview/index.ts
 import React5 from "react";
@@ -50,7 +54,7 @@ import { createRoot } from "react-dom/client";
 import { CURRENT_STORY_WAS_SET, DOCS_RENDERED } from "storybook/internal/core-events";
 
 // src/preview/layer.tsx
-import React4, { useCallback as useCallback5, useEffect as useEffect5, useMemo as useMemo2, useRef as useRef5, useState as useState6 } from "react";
+import React4, { useCallback as useCallback5, useEffect as useEffect5, useMemo as useMemo2, useRef as useRef6, useState as useState7 } from "react";
 
 // node_modules/@medv/finder/finder.js
 var acceptedAttrNames = /* @__PURE__ */ new Set(["role", "name", "aria-label", "rel", "href"]);
@@ -751,38 +755,8 @@ function resolveAnchor(ann, root) {
   return { element: null, status: "unanchored" };
 }
 
-// src/preview/cards.tsx
-import React2, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-
-// src/shared/describe.ts
-function clip2(s, n) {
-  const t = s.trim();
-  return t.length > n ? `${t.slice(0, n)}\u2026` : t;
-}
-function elementSummary(ctx) {
-  if (!ctx || !ctx.tag) return "(unknown element)";
-  const parts = [ctx.tag];
-  if (ctx.id) parts.push(`#${ctx.id}`);
-  if (ctx.classes) {
-    const classes = ctx.classes.split(/\s+/).filter(Boolean).slice(0, 3);
-    if (classes.length) parts.push(classes.map((c) => `.${c}`).join(""));
-  }
-  if (ctx.nth && ctx.nth > 0) parts.push(`:nth(${ctx.nth})`);
-  const attrs = [];
-  if (ctx.testid) attrs.push(`testid=${ctx.testid}`);
-  if (ctx.name) attrs.push(`name=${ctx.name}`);
-  if (ctx.label) attrs.push(`label="${clip2(ctx.label, 30)}"`);
-  if (ctx.placeholder) attrs.push(`placeholder="${clip2(ctx.placeholder, 30)}"`);
-  if (ctx.alt) attrs.push(`alt="${clip2(ctx.alt, 30)}"`);
-  if (ctx.value) attrs.push(`value="${clip2(ctx.value, 30)}"`);
-  if (ctx.ariaLabel && !ctx.text) attrs.push(`aria-label="${clip2(ctx.ariaLabel, 30)}"`);
-  if (attrs.length) parts.push(` [${attrs.join(" ")}]`);
-  if (ctx.text) parts.push(` "${clip2(ctx.text.replace(/\s+/g, " "), 48)}"`);
-  return `<${parts.join("")}>`;
-}
-
 // src/preview/content.tsx
-import React from "react";
+import React, { createContext, useContext, useRef, useState } from "react";
 function Inline({ nodes }) {
   return /* @__PURE__ */ React.createElement(React.Fragment, null, nodes.map((n, i) => {
     switch (n.type) {
@@ -798,6 +772,8 @@ function Inline({ nodes }) {
         return /* @__PURE__ */ React.createElement("a", { key: i, href: n.href, target: "_blank", rel: "noopener noreferrer" }, /* @__PURE__ */ React.createElement(Inline, { nodes: n.children }));
       case "br":
         return /* @__PURE__ */ React.createElement("br", { key: i });
+      case "mention":
+        return /* @__PURE__ */ React.createElement("span", { key: i, className: "communicado-mention" }, "@", n.name);
     }
   }));
 }
@@ -844,6 +820,111 @@ function Byline(props) {
 function Attachments(props) {
   if (!props.items?.length) return null;
   return /* @__PURE__ */ React.createElement("div", { className: "communicado-attachments" }, props.items.map((a) => /* @__PURE__ */ React.createElement("a", { key: a.id, href: a.url, target: "_blank", rel: "noopener noreferrer" }, /* @__PURE__ */ React.createElement("img", { src: a.url, alt: "Attached screenshot", width: a.width, height: a.height, loading: "lazy" }))));
+}
+var AuthorsContext = createContext([]);
+function MentionTextarea({ value, onValueChange, textareaRef, onKeyDown, ...rest }) {
+  const authors = useContext(AuthorsContext);
+  const own = useRef(null);
+  const ref = textareaRef ?? own;
+  const [active, setActive] = useState(null);
+  const [index2, setIndex] = useState(0);
+  const options = active ? mentionCandidates(authors, active.query) : [];
+  const open = options.length > 0;
+  const track = (el) => {
+    setActive(activeMention(el.value, el.selectionStart));
+    setIndex(0);
+  };
+  const choose = (name) => {
+    const el = ref.current;
+    if (!el || !active) return;
+    const next = insertMention(el.value, el.selectionStart, active, name);
+    onValueChange(next.text);
+    setActive(null);
+    requestAnimationFrame(() => {
+      el.focus();
+      el.setSelectionRange(next.caret, next.caret);
+    });
+  };
+  return /* @__PURE__ */ React.createElement("div", { className: "communicado-mention-wrap" }, /* @__PURE__ */ React.createElement(
+    "textarea",
+    {
+      ...rest,
+      ref,
+      value,
+      "aria-autocomplete": "list",
+      "aria-expanded": open,
+      onChange: (e) => {
+        onValueChange(e.target.value);
+        track(e.target);
+      },
+      onClick: (e) => track(e.currentTarget),
+      onBlur: () => setActive(null),
+      onKeyDown: (e) => {
+        if (open) {
+          if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+            e.preventDefault();
+            setIndex((i) => (i + (e.key === "ArrowDown" ? 1 : options.length - 1)) % options.length);
+            return;
+          }
+          if (e.key === "Enter" && !e.metaKey && !e.ctrlKey || e.key === "Tab") {
+            e.preventDefault();
+            choose(options[index2]);
+            return;
+          }
+          if (e.key === "Escape") {
+            e.stopPropagation();
+            setActive(null);
+            return;
+          }
+        }
+        onKeyDown?.(e);
+      }
+    }
+  ), open && /* @__PURE__ */ React.createElement("ul", { className: "communicado-mention-list", role: "listbox", "aria-label": "Mention someone" }, options.map((name, i) => /* @__PURE__ */ React.createElement(
+    "li",
+    {
+      key: name,
+      role: "option",
+      "aria-selected": i === index2,
+      className: i === index2 ? "is-active" : void 0,
+      onMouseDown: (e) => {
+        e.preventDefault();
+        choose(name);
+      }
+    },
+    /* @__PURE__ */ React.createElement(Avatar, { name }),
+    name
+  ))));
+}
+
+// src/preview/cards.tsx
+import React2, { useCallback, useEffect, useLayoutEffect, useRef as useRef2, useState as useState2 } from "react";
+
+// src/shared/describe.ts
+function clip2(s, n) {
+  const t = s.trim();
+  return t.length > n ? `${t.slice(0, n)}\u2026` : t;
+}
+function elementSummary(ctx) {
+  if (!ctx || !ctx.tag) return "(unknown element)";
+  const parts = [ctx.tag];
+  if (ctx.id) parts.push(`#${ctx.id}`);
+  if (ctx.classes) {
+    const classes = ctx.classes.split(/\s+/).filter(Boolean).slice(0, 3);
+    if (classes.length) parts.push(classes.map((c) => `.${c}`).join(""));
+  }
+  if (ctx.nth && ctx.nth > 0) parts.push(`:nth(${ctx.nth})`);
+  const attrs = [];
+  if (ctx.testid) attrs.push(`testid=${ctx.testid}`);
+  if (ctx.name) attrs.push(`name=${ctx.name}`);
+  if (ctx.label) attrs.push(`label="${clip2(ctx.label, 30)}"`);
+  if (ctx.placeholder) attrs.push(`placeholder="${clip2(ctx.placeholder, 30)}"`);
+  if (ctx.alt) attrs.push(`alt="${clip2(ctx.alt, 30)}"`);
+  if (ctx.value) attrs.push(`value="${clip2(ctx.value, 30)}"`);
+  if (ctx.ariaLabel && !ctx.text) attrs.push(`aria-label="${clip2(ctx.ariaLabel, 30)}"`);
+  if (attrs.length) parts.push(` [${attrs.join(" ")}]`);
+  if (ctx.text) parts.push(` "${clip2(ctx.text.replace(/\s+/g, " "), 48)}"`);
+  return `<${parts.join("")}>`;
 }
 
 // src/preview/dom.ts
@@ -935,8 +1016,8 @@ function liftInert(els) {
 
 // src/preview/cards.tsx
 function useClampedPosition(x, y) {
-  const ref = useRef(null);
-  const [pos, setPos] = useState({ left: x, top: y });
+  const ref = useRef2(null);
+  const [pos, setPos] = useState2({ left: x, top: y });
   const apply = useCallback(() => {
     const w = ref.current?.offsetWidth ?? 340;
     const h = ref.current?.offsetHeight ?? 260;
@@ -961,12 +1042,14 @@ function SourceLine({ source }) {
   return /* @__PURE__ */ React2.createElement("div", null, /* @__PURE__ */ React2.createElement("b", null, "jsx:"), " ", source.file, source.line ? `:${source.line}` : "");
 }
 function useAttachments(onError) {
-  const [items, setItems] = useState([]);
-  const [uploading, setUploading] = useState(0);
-  const onPaste = (e) => {
-    const files = Array.from(e.clipboardData.files).filter((f) => ATTACHMENT_MIMES.includes(f.type));
-    if (!files.length) return;
-    e.preventDefault();
+  const [items, setItems] = useState2([]);
+  const [uploading, setUploading] = useState2(0);
+  const [dragging, setDragging] = useState2(false);
+  const input = useRef2(null);
+  const add = (list) => {
+    const all = Array.from(list);
+    const files = all.filter((f) => ATTACHMENT_MIMES.includes(f.type));
+    if (all.length && !files.length) onError("Only PNG, JPEG, WebP or GIF screenshots can be attached");
     for (const file of files) {
       if (file.size > MAX_ATTACHMENT_BYTES) {
         onError(`Screenshot too large (max ${MAX_ATTACHMENT_BYTES / 1024 / 1024} MB)`);
@@ -974,50 +1057,82 @@ function useAttachments(onError) {
       }
       setUploading((n) => n + 1);
       const reader = new FileReader();
+      reader.onerror = () => {
+        onError("Could not read that file");
+        setUploading((n) => n - 1);
+      };
       reader.onload = () => void uploadAttachment(file.name || "screenshot.png", String(reader.result)).then((a) => setItems((prev) => [...prev, a])).catch(
         (err) => onError(isNetworkError(err) ? "Offline \u2014 screenshots can't be attached until the server is back" : `Upload failed: ${err instanceof Error ? err.message : String(err)}`)
       ).finally(() => setUploading((n) => n - 1));
       reader.readAsDataURL(file);
     }
+    return files.length > 0;
   };
+  const hasFiles = (e) => Array.from(e.dataTransfer.types).includes("Files");
   return {
     items,
     ids: items.map((a) => a.id),
     uploading: uploading > 0,
-    onPaste,
+    dragging,
+    input,
+    pick: () => input.current?.click(),
+    onInput: (e) => {
+      if (e.target.files) add(e.target.files);
+      e.target.value = "";
+    },
+    onPaste: (e) => {
+      if (e.clipboardData.files.length && add(e.clipboardData.files)) e.preventDefault();
+    },
+    dropProps: {
+      onDragOver: (e) => {
+        if (!hasFiles(e)) return;
+        e.preventDefault();
+        setDragging(true);
+      },
+      onDragLeave: () => setDragging(false),
+      onDrop: (e) => {
+        if (!hasFiles(e)) return;
+        e.preventDefault();
+        setDragging(false);
+        add(e.dataTransfer.files);
+      }
+    },
     remove: (id) => setItems((prev) => prev.filter((a) => a.id !== id)),
     clear: () => setItems([])
   };
 }
-function PendingAttachments(props) {
-  if (!props.items.length && !props.uploading) return null;
-  return /* @__PURE__ */ React2.createElement("div", { className: "communicado-attachments" }, props.items.map((a) => /* @__PURE__ */ React2.createElement("span", { key: a.id, className: "communicado-thumb" }, /* @__PURE__ */ React2.createElement("img", { src: a.url, alt: "Pasted screenshot" }), /* @__PURE__ */ React2.createElement("button", { className: "communicado-btn is-small", onClick: () => props.onRemove(a.id), "aria-label": "Remove screenshot" }, "\u2715"))), props.uploading && /* @__PURE__ */ React2.createElement("span", { className: "communicado-chip" }, "Uploading\u2026"));
+function ScreenshotButton({ files }) {
+  return /* @__PURE__ */ React2.createElement(React2.Fragment, null, /* @__PURE__ */ React2.createElement("button", { type: "button", className: "communicado-btn is-small is-ghost", onClick: files.pick, disabled: files.uploading, title: "Attach a screenshot (or paste / drop one)" }, files.uploading ? "Uploading\u2026" : "+ Screenshot"), /* @__PURE__ */ React2.createElement("input", { ref: files.input, type: "file", accept: ATTACHMENT_MIMES.join(","), multiple: true, hidden: true, onChange: files.onInput }));
+}
+function PendingAttachments({ files }) {
+  if (!files.items.length && !files.uploading) return null;
+  return /* @__PURE__ */ React2.createElement("div", { className: "communicado-attachments", "aria-live": "polite" }, files.items.map((a) => /* @__PURE__ */ React2.createElement("span", { key: a.id, className: "communicado-thumb" }, /* @__PURE__ */ React2.createElement("img", { src: a.url, alt: "Attached screenshot" }), /* @__PURE__ */ React2.createElement("button", { className: "communicado-btn is-small", onClick: () => files.remove(a.id), "aria-label": "Remove screenshot" }, "\u2715"))), files.uploading && /* @__PURE__ */ React2.createElement("span", { className: "communicado-thumb is-uploading", role: "status" }, "Uploading\u2026"));
 }
 function ComposerCard(props) {
-  const [body, setBody] = useState("");
-  const [discardArmed, setDiscardArmed] = useState(false);
-  const [localError, setLocalError] = useState(null);
+  const [body, setBody] = useState2("");
+  const [discardArmed, setDiscardArmed] = useState2(false);
+  const [localError, setLocalError] = useState2(null);
   const files = useAttachments(setLocalError);
   const { ref, style } = useClampedPosition(props.x, props.y);
   const canSubmit = !!body.trim() && body.length <= MAX_BODY_CHARS && !props.busy && !files.uploading;
   const submit = () => props.onSubmit(body, files.ids);
   const componentName2 = prettyName(props.component?.name);
   const error = localError ?? props.error;
-  return /* @__PURE__ */ React2.createElement("div", { ref, className: "communicado-card communicado-composer", style, role: "dialog", "aria-label": "New note" }, /* @__PURE__ */ React2.createElement("div", { className: "communicado-card-header" }, /* @__PURE__ */ React2.createElement("span", { className: "communicado-grow" }, "New note"), /* @__PURE__ */ React2.createElement("span", { className: "communicado-chip" }, "<", props.context.tag, ">")), /* @__PURE__ */ React2.createElement("div", { className: "communicado-meta-rows" }, /* @__PURE__ */ React2.createElement("div", { className: "communicado-element-summary", title: props.context.outerHTML }, elementSummary(props.context)), componentName2 && /* @__PURE__ */ React2.createElement("div", null, /* @__PURE__ */ React2.createElement("b", null, componentName2), props.component?.key != null && ` key="${props.component.key}"`), /* @__PURE__ */ React2.createElement(SourceLine, { source: props.component?.source }), props.frozenView && !props.component && /* @__PURE__ */ React2.createElement("div", null, "\u2744 frozen capture (static, no live component data)")), error && /* @__PURE__ */ React2.createElement("div", { className: "communicado-status-banner is-error" }, error), discardArmed && body.trim() && /* @__PURE__ */ React2.createElement("div", { className: "communicado-status-banner", role: "status" }, "Press Esc again to discard this note."), /* @__PURE__ */ React2.createElement("div", { style: { padding: "8px 12px" } }, /* @__PURE__ */ React2.createElement(
-    "textarea",
+  return /* @__PURE__ */ React2.createElement("div", { ref, className: `communicado-card communicado-composer${files.dragging ? " is-dropping" : ""}`, style, role: "dialog", "aria-label": "New note", ...files.dropProps }, /* @__PURE__ */ React2.createElement("div", { className: "communicado-card-header" }, /* @__PURE__ */ React2.createElement("span", { className: "communicado-grow" }, "New note"), /* @__PURE__ */ React2.createElement("span", { className: "communicado-chip" }, "<", props.context.tag, ">")), /* @__PURE__ */ React2.createElement("div", { className: "communicado-meta-rows" }, /* @__PURE__ */ React2.createElement("div", { className: "communicado-element-summary", title: props.context.outerHTML }, elementSummary(props.context)), componentName2 && /* @__PURE__ */ React2.createElement("div", null, /* @__PURE__ */ React2.createElement("b", null, componentName2), props.component?.key != null && ` key="${props.component.key}"`), /* @__PURE__ */ React2.createElement(SourceLine, { source: props.component?.source }), props.frozenView && !props.component && /* @__PURE__ */ React2.createElement("div", null, "\u2744 frozen capture (static, no live component data)")), error && /* @__PURE__ */ React2.createElement("div", { className: "communicado-status-banner is-error" }, error), discardArmed && body.trim() && /* @__PURE__ */ React2.createElement("div", { className: "communicado-status-banner", role: "status" }, "Press Esc again to discard this note."), /* @__PURE__ */ React2.createElement("div", { style: { padding: "8px 12px" } }, /* @__PURE__ */ React2.createElement(
+    MentionTextarea,
     {
       className: "communicado-textarea",
       autoFocus: true,
       "aria-label": "Note",
-      placeholder: "What's wrong here? Markdown and pasted screenshots work.",
+      placeholder: "What's wrong here? @mention people; Markdown and screenshots work.",
       value: body,
       maxLength: MAX_BODY_CHARS,
       onPaste: files.onPaste,
-      onChange: (e) => {
+      onValueChange: (text) => {
         setDiscardArmed(false);
         setLocalError(null);
-        setBody(e.target.value);
-        props.onDraftChange(e.target.value);
+        setBody(text);
+        props.onDraftChange(text);
       },
       onKeyDown: (e) => {
         if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && canSubmit) {
@@ -1034,7 +1149,7 @@ function ComposerCard(props) {
         }
       }
     }
-  ), /* @__PURE__ */ React2.createElement(PendingAttachments, { items: files.items, uploading: files.uploading, onRemove: files.remove }), body.length > MAX_BODY_CHARS - 2e3 && /* @__PURE__ */ React2.createElement("div", { className: "communicado-status-banner", style: { margin: "4px 0 0" } }, MAX_BODY_CHARS - body.length, " characters left")), /* @__PURE__ */ React2.createElement("div", { className: "communicado-reply-row" }, /* @__PURE__ */ React2.createElement("span", { className: "communicado-grow communicado-byline" }, "\u2318/Ctrl+\u21B5"), /* @__PURE__ */ React2.createElement("button", { className: "communicado-btn is-ghost", onClick: props.onCancel }, "Cancel"), /* @__PURE__ */ React2.createElement("button", { className: "communicado-btn is-primary", disabled: !canSubmit, onClick: submit }, "Pin note")));
+  ), /* @__PURE__ */ React2.createElement(PendingAttachments, { files }), body.length > MAX_BODY_CHARS - 2e3 && /* @__PURE__ */ React2.createElement("div", { className: "communicado-status-banner", style: { margin: "4px 0 0" } }, MAX_BODY_CHARS - body.length, " characters left")), /* @__PURE__ */ React2.createElement("div", { className: "communicado-reply-row" }, /* @__PURE__ */ React2.createElement(ScreenshotButton, { files }), /* @__PURE__ */ React2.createElement("span", { className: "communicado-grow communicado-byline" }, "\u2318/Ctrl+\u21B5"), /* @__PURE__ */ React2.createElement("button", { className: "communicado-btn is-ghost", onClick: props.onCancel }, "Cancel"), /* @__PURE__ */ React2.createElement("button", { className: "communicado-btn is-primary", disabled: !canSubmit, onClick: submit }, "Pin note")));
 }
 var ACTIONS = {
   open: [["Resolve", "resolved", "is-ok", "Resolve (reviewer-confirmed)"]],
@@ -1047,20 +1162,20 @@ var ACTIONS = {
 };
 function CommentView(props) {
   const c = props.comment;
-  const [draft, setDraft] = useState(null);
+  const [draft, setDraft] = useState2(null);
   const save = () => {
     if (draft === null || !draft.trim()) return;
     void props.onEdit(draft).then((ok) => ok && setDraft(null));
   };
   return /* @__PURE__ */ React2.createElement("div", { className: "communicado-comment" }, /* @__PURE__ */ React2.createElement(Byline, { author: c.author, at: c.createdAt, edited: !!c.editedAt }, props.mine && draft === null && /* @__PURE__ */ React2.createElement("button", { className: "communicado-btn is-small is-ghost communicado-comment-actions", onClick: () => setDraft(c.body) }, "Edit")), draft === null ? /* @__PURE__ */ React2.createElement(Markdown, { text: c.body }) : /* @__PURE__ */ React2.createElement("div", { style: { marginTop: 4 } }, /* @__PURE__ */ React2.createElement(
-    "textarea",
+    MentionTextarea,
     {
       className: "communicado-textarea",
       autoFocus: true,
       "aria-label": "Edit comment",
       value: draft,
       maxLength: MAX_BODY_CHARS,
-      onChange: (e) => setDraft(e.target.value),
+      onValueChange: setDraft,
       onKeyDown: (e) => {
         if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) save();
         if (e.key === "Escape") {
@@ -1073,18 +1188,18 @@ function CommentView(props) {
 }
 function ThreadCard(props) {
   const t = props.thread;
-  const [replyBody, setReplyBody] = useState("");
-  const [rejecting, setRejecting] = useState(false);
-  const [localError, setLocalError] = useState(null);
+  const [replyBody, setReplyBody] = useState2("");
+  const [rejecting, setRejecting] = useState2(false);
+  const [localError, setLocalError] = useState2(null);
   const files = useAttachments(setLocalError);
-  const [newestFirst, setNewestFirst] = useState(newestFirstPref);
-  const replyRef = useRef(null);
+  const [newestFirst, setNewestFirst] = useState2(newestFirstPref);
+  const replyRef = useRef2(null);
   const { near } = props;
   const { ref, style } = useClampedPosition(near ? near.x + (near.x > window.innerWidth / 2 ? -120 : 120) : 40, near ? near.y : 60);
   const comp = t.component;
   const compName = prettyName(comp?.name);
   const me = storedAuthor();
-  const prevCount = useRef(t.comments.length);
+  const prevCount = useRef2(t.comments.length);
   useEffect(() => {
     const grew = t.comments.length > prevCount.current;
     prevCount.current = t.comments.length;
@@ -1105,7 +1220,7 @@ function ThreadCard(props) {
     });
   };
   const error = localError ?? props.error;
-  return /* @__PURE__ */ React2.createElement("div", { ref, className: "communicado-card", style, role: "dialog", "aria-label": `Note #${t.number}` }, /* @__PURE__ */ React2.createElement("div", { className: "communicado-card-header" }, /* @__PURE__ */ React2.createElement("span", { className: "communicado-grow" }, "#", t.number), /* @__PURE__ */ React2.createElement(StatusDot, { status: t.status }), compName && /* @__PURE__ */ React2.createElement("span", { className: "communicado-chip" }, compName), t.transient && /* @__PURE__ */ React2.createElement("span", { className: "communicado-chip", title: "Pinned inside a frozen view; use the panel's view action to recall the exact state" }, "\u2744 frozen"), /* @__PURE__ */ React2.createElement(
+  return /* @__PURE__ */ React2.createElement("div", { ref, className: `communicado-card${files.dragging ? " is-dropping" : ""}`, style, role: "dialog", "aria-label": `Note #${t.number}`, ...files.dropProps }, /* @__PURE__ */ React2.createElement("div", { className: "communicado-card-header" }, /* @__PURE__ */ React2.createElement("span", { className: "communicado-grow" }, "#", t.number), /* @__PURE__ */ React2.createElement(StatusDot, { status: t.status }), compName && /* @__PURE__ */ React2.createElement("span", { className: "communicado-chip" }, compName), t.transient && /* @__PURE__ */ React2.createElement("span", { className: "communicado-chip", title: "Pinned inside a frozen view; use the panel's view action to recall the exact state" }, "\u2744 frozen"), /* @__PURE__ */ React2.createElement(
     "button",
     {
       className: "communicado-btn is-small is-ghost",
@@ -1113,10 +1228,10 @@ function ThreadCard(props) {
       title: newestFirst ? "Newest first; click for oldest first" : "Oldest first; click for newest first"
     },
     newestFirst ? "\u21C5 latest" : "\u21C5 oldest"
-  ), /* @__PURE__ */ React2.createElement("button", { className: "communicado-btn is-small is-ghost", onClick: props.onClose, "aria-label": "Close" }, "\u2715")), /* @__PURE__ */ React2.createElement("div", { className: "communicado-meta-rows" }, t.story.importPath && /* @__PURE__ */ React2.createElement("div", null, t.story.title, "/", t.story.name, " \xB7 ", t.story.importPath), /* @__PURE__ */ React2.createElement(SourceLine, { source: comp?.source }), t.target.selector.cssSelector && /* @__PURE__ */ React2.createElement("div", null, t.target.selector.cssSelector)), (newestFirst ? [...t.comments].reverse() : t.comments).map((c) => /* @__PURE__ */ React2.createElement(CommentView, { key: c.id, comment: c, mine: !!me && c.author === me, busy: props.busy, onEdit: (body) => props.onEdit(t, c.id, body) })), error && /* @__PURE__ */ React2.createElement("div", { className: "communicado-status-banner is-error" }, error), /* @__PURE__ */ React2.createElement("div", { className: "communicado-reply-row", style: { flexDirection: "column" } }, /* @__PURE__ */ React2.createElement(
-    "textarea",
+  ), /* @__PURE__ */ React2.createElement("button", { className: "communicado-btn is-small is-ghost", onClick: props.onClose, "aria-label": "Close" }, "\u2715")), /* @__PURE__ */ React2.createElement("div", { className: "communicado-meta-rows" }, t.story.importPath && /* @__PURE__ */ React2.createElement("div", null, t.story.title, "/", t.story.name, " \xB7 ", t.story.importPath), /* @__PURE__ */ React2.createElement(SourceLine, { source: comp?.source }), t.target.selector.cssSelector && /* @__PURE__ */ React2.createElement("div", null, t.target.selector.cssSelector)), props.unanchored && /* @__PURE__ */ React2.createElement("div", { className: "communicado-status-banner", role: "status", style: { display: "flex", alignItems: "center", gap: 8 } }, /* @__PURE__ */ React2.createElement("span", { className: "communicado-grow" }, "The pinned element isn't on this page anymore."), /* @__PURE__ */ React2.createElement("button", { className: "communicado-btn is-small", onClick: () => props.onRepin(t) }, "Re-attach")), (newestFirst ? [...t.comments].reverse() : t.comments).map((c) => /* @__PURE__ */ React2.createElement(CommentView, { key: c.id, comment: c, mine: !!me && c.author === me, busy: props.busy, onEdit: (body) => props.onEdit(t, c.id, body) })), error && /* @__PURE__ */ React2.createElement("div", { className: "communicado-status-banner is-error" }, error), /* @__PURE__ */ React2.createElement("div", { className: "communicado-reply-row", style: { flexDirection: "column" } }, /* @__PURE__ */ React2.createElement(
+    MentionTextarea,
     {
-      ref: replyRef,
+      textareaRef: replyRef,
       className: "communicado-textarea",
       style: { minHeight: 40 },
       "aria-label": rejecting ? "Reason for rejecting" : "Reply",
@@ -1124,9 +1239,9 @@ function ThreadCard(props) {
       value: replyBody,
       maxLength: MAX_BODY_CHARS,
       onPaste: files.onPaste,
-      onChange: (e) => {
+      onValueChange: (text) => {
         setLocalError(null);
-        setReplyBody(e.target.value);
+        setReplyBody(text);
       },
       onKeyDown: (e) => {
         if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
@@ -1139,7 +1254,7 @@ function ThreadCard(props) {
         }
       }
     }
-  ), /* @__PURE__ */ React2.createElement(PendingAttachments, { items: files.items, uploading: files.uploading, onRemove: files.remove }), /* @__PURE__ */ React2.createElement("div", { style: { display: "flex", gap: 8, justifyContent: "flex-end", flexWrap: "wrap" } }, rejecting ? /* @__PURE__ */ React2.createElement(React2.Fragment, null, /* @__PURE__ */ React2.createElement("button", { className: "communicado-btn is-ghost", onClick: () => setRejecting(false) }, "Cancel"), /* @__PURE__ */ React2.createElement("button", { className: "communicado-btn is-danger", disabled: props.busy || !replyBody.trim(), onClick: send }, "Reject with reason")) : /* @__PURE__ */ React2.createElement(React2.Fragment, null, ACTIONS[t.status].map(([label, next, cls, title]) => /* @__PURE__ */ React2.createElement("button", { key: label, className: `communicado-btn ${cls}`, disabled: props.busy, onClick: () => props.onSetStatus(t, next), title }, label)), t.status === "fixed" && /* @__PURE__ */ React2.createElement(
+  ), /* @__PURE__ */ React2.createElement(PendingAttachments, { files }), /* @__PURE__ */ React2.createElement("div", { style: { display: "flex", gap: 8, justifyContent: "flex-end", flexWrap: "wrap" } }, /* @__PURE__ */ React2.createElement(ScreenshotButton, { files }), /* @__PURE__ */ React2.createElement("span", { className: "communicado-grow" }), rejecting ? /* @__PURE__ */ React2.createElement(React2.Fragment, null, /* @__PURE__ */ React2.createElement("button", { className: "communicado-btn is-ghost", onClick: () => setRejecting(false) }, "Cancel"), /* @__PURE__ */ React2.createElement("button", { className: "communicado-btn is-danger", disabled: props.busy || !replyBody.trim(), onClick: send }, "Reject with reason")) : /* @__PURE__ */ React2.createElement(React2.Fragment, null, ACTIONS[t.status].map(([label, next, cls, title]) => /* @__PURE__ */ React2.createElement("button", { key: label, className: `communicado-btn ${cls}`, disabled: props.busy, onClick: () => props.onSetStatus(t, next), title }, label)), t.status === "fixed" && /* @__PURE__ */ React2.createElement(
     "button",
     {
       className: "communicado-btn is-danger",
@@ -1488,7 +1603,7 @@ function fromDebugSourceObject(fiber) {
 }
 
 // src/preview/frozen.ts
-import { useCallback as useCallback2, useEffect as useEffect2, useRef as useRef2, useState as useState2 } from "react";
+import { useCallback as useCallback2, useEffect as useEffect2, useRef as useRef3, useState as useState3 } from "react";
 
 // src/shared/recall.ts
 function applyRecallScroll(snap, container, liveScroll) {
@@ -2117,13 +2232,13 @@ function mountRecalledView(snap, liveRoot) {
 
 // src/preview/frozen.ts
 function useFrozenView(mountRef, deps) {
-  const [frozen, setFrozen] = useState2(null);
-  const frozenRef = useRef2(frozen);
+  const [frozen, setFrozen] = useState3(null);
+  const frozenRef = useRef3(frozen);
   frozenRef.current = frozen;
-  const veil = useRef2([]);
-  const recallSeq = useRef2(0);
-  const scrollRestored = useRef2(false);
-  const d = useRef2(deps);
+  const veil = useRef3([]);
+  const recallSeq = useRef3(0);
+  const scrollRestored = useRef3(false);
+  const d = useRef3(deps);
   d.current = deps;
   const lift = useCallback2(() => {
     liftInert(veil.current);
@@ -2193,18 +2308,18 @@ function useFrozenView(mountRef, deps) {
 }
 
 // src/preview/pick.ts
-import { useCallback as useCallback3, useEffect as useEffect3, useRef as useRef3, useState as useState3 } from "react";
+import { useCallback as useCallback3, useEffect as useEffect3, useRef as useRef4, useState as useState4 } from "react";
 var CURSOR_CLASS = "communicado-cursor";
 function usePickMode(opts) {
-  const [mode, setMode] = useState3("idle");
-  const [hoverBox, setHoverBox] = useState3(null);
-  const [dragRect, setDragRect] = useState3(null);
-  const modeRef = useRef3(mode);
+  const [mode, setMode] = useState4("idle");
+  const [hoverBox, setHoverBox] = useState4(null);
+  const [dragRect, setDragRect] = useState4(null);
+  const modeRef = useRef4(mode);
   modeRef.current = mode;
-  const dragStart = useRef3(null);
-  const lastAct = useRef3(null);
-  const pointerDown = useRef3(null);
-  const optsRef = useRef3(opts);
+  const dragStart = useRef4(null);
+  const lastAct = useRef4(null);
+  const pointerDown = useRef4(null);
+  const optsRef = useRef4(opts);
   optsRef.current = opts;
   const enter = useCallback3((m) => {
     setMode(m);
@@ -2333,7 +2448,7 @@ function usePickMode(opts) {
 }
 
 // src/preview/pins.tsx
-import React3, { useState as useState4 } from "react";
+import React3, { useState as useState5 } from "react";
 
 // src/shared/cascade.ts
 var PIN_OFFSET_X = 4;
@@ -2431,7 +2546,7 @@ function Preview({ view }) {
   return /* @__PURE__ */ React3.createElement("div", { className: "communicado-pin-preview", style: { left, top }, role: "tooltip" }, first && /* @__PURE__ */ React3.createElement(Byline, { author: first.author, at: first.createdAt, edited: !!first.editedAt }, t.status !== "open" && /* @__PURE__ */ React3.createElement(StatusDot, { status: t.status })), /* @__PURE__ */ React3.createElement(Markdown, { text: first?.body ?? "" }), /* @__PURE__ */ React3.createElement("div", { className: "communicado-pin-preview-foot" }, "#", t.number, replies > 0 && ` \xB7 ${replies === 1 ? "1 reply" : `${replies} replies`}`, " \xB7 click to open"));
 }
 function PinMarkers(props) {
-  const [hoverId, setHoverId] = useState4(null);
+  const [hoverId, setHoverId] = useState5(null);
   const hovered = hoverId && hoverId !== props.activeId ? props.views.find((v) => v.thread.id === hoverId) : void 0;
   return /* @__PURE__ */ React3.createElement(React3.Fragment, null, props.views.map((view) => {
     const { thread: t, box, at, status } = view;
@@ -2627,6 +2742,7 @@ var OVERLAY_CSS = `
   width: 344px;
   max-height: 60vh;
   overflow: auto;
+  overflow-anchor: none;
 }
 .communicado-pin-preview {
   position: fixed;
@@ -2774,10 +2890,17 @@ body.communicado-cursor * { cursor: crosshair !important; }
 .communicado-md pre { font-family: ui-monospace, Menlo, monospace; font-size: 12px; background: var(--c-bg-subtle); border: 1px solid var(--c-border); border-radius: 4px; padding: 8px; overflow: auto; white-space: pre; }
 .communicado-md pre code { border: none; padding: 0; background: none; }
 .communicado-md a { color: var(--c-accent); }
+.communicado-mention { display: inline-block; padding: 0 6px; border-radius: 10px; background: color-mix(in srgb, var(--c-accent) 16%, transparent); color: var(--c-accent); font-weight: 700; line-height: 18px; }
+.communicado-mention-wrap { position: relative; width: 100%; }
+.communicado-mention-list { margin: 4px 0 0; padding: 4px; list-style: none; background: var(--c-bg); border: 1px solid var(--c-border); border-radius: 8px; box-shadow: var(--c-shadow); max-height: 192px; overflow: auto; }
+.communicado-mention-list li { display: flex; align-items: center; gap: 8px; padding: 4px 8px; border-radius: 4px; cursor: pointer; }
+.communicado-mention-list li.is-active, .communicado-mention-list li:hover { background: var(--c-bg-subtle); }
 
 .communicado-attachments { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .communicado-attachments a, .communicado-attachments .communicado-thumb { position: relative; display: block; }
 .communicado-attachments img { display: block; max-width: 136px; max-height: 96px; border-radius: 4px; border: 1px solid var(--c-border); object-fit: cover; }
+.communicado-thumb.is-uploading { display: flex; align-items: center; justify-content: center; width: 96px; height: 64px; border: 1px dashed var(--c-border); border-radius: 4px; font-size: 11px; color: var(--c-muted); }
+.communicado-card.is-dropping { box-shadow: var(--c-shadow), 0 0 0 2px var(--c-accent); }
 .communicado-thumb button { position: absolute; top: -8px; right: -8px; width: 20px; height: 20px; padding: 0; border-radius: 50%; }
 
 .communicado-reply-row {
@@ -2894,22 +3017,22 @@ function injectOverlayCss() {
 }
 
 // src/preview/sync.ts
-import { useCallback as useCallback4, useEffect as useEffect4, useMemo, useRef as useRef4, useState as useState5 } from "react";
+import { useCallback as useCallback4, useEffect as useEffect4, useMemo, useRef as useRef5, useState as useState6 } from "react";
 var OFFLINE_ATTACHMENTS = "Offline \u2014 notes with screenshots can't be saved as Unsent; remove the screenshot or retry when the server is back";
 var errorText = (e) => e instanceof Error ? e.message : String(e);
 function useThreads(storyId) {
-  const [apiOk, setApiOk] = useState5(null);
-  const [serverThreads, setThreads] = useState5([]);
-  const [outbox, setOutbox] = useState5(loadOutbox);
-  const [error, setError] = useState5(null);
-  const [busy, setBusy] = useState5(false);
+  const [apiOk, setApiOk] = useState6(null);
+  const [serverThreads, setThreads] = useState6([]);
+  const [outbox, setOutbox] = useState6(loadOutbox);
+  const [error, setError] = useState6(null);
+  const [busy, setBusy] = useState6(false);
   const threads = useMemo(() => applyOutbox(serverThreads, outbox, storyId).threads, [serverThreads, outbox, storyId]);
-  const storyIdRef = useRef4(storyId);
+  const storyIdRef = useRef5(storyId);
   storyIdRef.current = storyId;
-  const mounted = useRef4(true);
-  const retryTimer = useRef4(void 0);
-  const retryCount = useRef4(0);
-  const fetchSeq = useRef4(0);
+  const mounted = useRef5(true);
+  const retryTimer = useRef5(void 0);
+  const retryCount = useRef5(0);
+  const fetchSeq = useRef5(0);
   useEffect4(() => {
     mounted.current = true;
     return () => {
@@ -3077,24 +3200,25 @@ function CommunicadoLayer({ storyId, title, name, hotkeys, frozenView = true, do
   const data = useThreads(storyId);
   const { apiOk, threads: allThreads } = data;
   const threads = useMemo2(() => allThreads.filter(hasPin), [allThreads]);
-  const [visible, setVisible] = useState6(true);
-  const [composer, setComposer] = useState6(null);
-  const [composerMeta, setComposerMeta] = useState6(null);
-  const [activeThread, setActiveThread] = useState6(null);
-  const [helpOpen, setHelpOpen] = useState6(false);
-  const [pinsMode, setPinsModeState] = useState6(storedPinsMode);
+  const authors = useMemo2(() => knownAuthors(allThreads, storedAuthor()), [allThreads]);
+  const [visible, setVisible] = useState7(true);
+  const [composer, setComposer] = useState7(null);
+  const [composerMeta, setComposerMeta] = useState7(null);
+  const [activeThread, setActiveThread] = useState7(null);
+  const [helpOpen, setHelpOpen] = useState7(false);
+  const [pinsMode, setPinsModeState] = useState7(storedPinsMode);
   const setPinsMode = useCallback5((m) => {
     savePinsMode(m);
     setPinsModeState(m);
   }, []);
   useEffect5(() => emit(PINS_STATE, { mode: pinsMode }), [pinsMode]);
-  const repinning = useRef5(null);
-  const [showFirstRun, setShowFirstRun] = useState6(() => !firstRunHintSeen());
-  const [anchors, setAnchors] = useState6(/* @__PURE__ */ new Map());
-  const [, setTick] = useState6(0);
+  const repinning = useRef6(null);
+  const [showFirstRun, setShowFirstRun] = useState7(() => !firstRunHintSeen());
+  const [anchors, setAnchors] = useState7(/* @__PURE__ */ new Map());
+  const [, setTick] = useState7(0);
   const rerender = useCallback5(() => setTick((n) => n + 1), []);
-  const [hint, setHint] = useState6(null);
-  const hintTimer = useRef5(void 0);
+  const [hint, setHint] = useState7(null);
+  const hintTimer = useRef6(void 0);
   const showHint = useCallback5((text) => {
     setHint(text);
     window.clearTimeout(hintTimer.current);
@@ -3105,13 +3229,13 @@ function CommunicadoLayer({ storyId, title, name, hotkeys, frozenView = true, do
     setHint(null);
   }, []);
   useEffect5(() => () => window.clearTimeout(hintTimer.current), []);
-  const composerRef = useRef5(composer);
+  const composerRef = useRef6(composer);
   composerRef.current = composer;
-  const activeThreadRef = useRef5(activeThread);
+  const activeThreadRef = useRef6(activeThread);
   activeThreadRef.current = activeThread;
-  const draftBody = useRef5("");
-  const discardArmed = useRef5(false);
-  const draftId = useRef5(null);
+  const draftBody = useRef6("");
+  const discardArmed = useRef6(false);
+  const draftId = useRef6(null);
   const hk = useMemo2(() => ({ ...DEFAULT_HOTKEYS, ...hotkeys || {} }), [hotkeys]);
   const keys = useMemo2(
     () => ({
@@ -3125,14 +3249,14 @@ function CommunicadoLayer({ storyId, title, name, hotkeys, frozenView = true, do
     [hk]
   );
   const pinKey = hotkeys === false ? null : hotkeyLabel(hk.pin, DEFAULT_HOTKEYS.pin);
-  const mountRef = useRef5(null);
+  const mountRef = useRef6(null);
   const liveRoot = useCallback5(() => reviewRoot(docs), [docs]);
   const activeRoot = useCallback5(() => mountRef.current?.storyClone ?? liveRoot(), [liveRoot]);
   const gate = useMemo2(() => new GreyedGate(), []);
   useEffect5(injectOverlayCss, []);
-  const [theme, setTheme] = useState6(currentTheme);
+  const [theme, setTheme] = useState7(currentTheme);
   useEffect5(() => onThemeChange(() => setTheme(currentTheme())), []);
-  const authorWaits = useRef5(/* @__PURE__ */ new Map());
+  const authorWaits = useRef6(/* @__PURE__ */ new Map());
   useEffect5(() => {
     const ch = channel();
     const onSet = (p) => {
@@ -3396,7 +3520,7 @@ function CommunicadoLayer({ storyId, title, name, hotkeys, frozenView = true, do
     };
     emit(UI_STATE, state);
   }, [storyId, apiOk, visible, pick.mode, unanchoredIds, frozen, hk, hotkeys, frozenView]);
-  const inerted = useRef5([]);
+  const inerted = useRef6([]);
   useEffect5(() => {
     const open = !!composer || !!activeThread;
     if (open && inerted.current.length === 0) {
@@ -3455,7 +3579,7 @@ function CommunicadoLayer({ storyId, title, name, hotkeys, frozenView = true, do
   const activeT = threads.find((t) => t.id === activeThread) ?? null;
   const activeView = activeT && views.find((v) => v.thread.id === activeT.id);
   const { hoverBox, dragRect } = pick;
-  return /* @__PURE__ */ React4.createElement("div", { "data-communicado-overlay": "1", className: `communicado-root${theme === "dark" ? " is-dark" : ""}` }, visible && /* @__PURE__ */ React4.createElement(PinMarkers, { views, activeId: activeThread, onOpen: openThread }), hintEl, hoverBox && /* @__PURE__ */ React4.createElement("div", { className: "communicado-hover-box", style: { left: hoverBox.x, top: hoverBox.y, width: hoverBox.w, height: hoverBox.h } }), dragRect && /* @__PURE__ */ React4.createElement("div", { className: "communicado-drag-rect", style: { left: dragRect.x, top: dragRect.y, width: dragRect.w, height: dragRect.h } }), data.error && !composer && /* @__PURE__ */ React4.createElement("div", { className: "communicado-toast is-error", role: "alert" }, data.error, /* @__PURE__ */ React4.createElement("button", { className: "communicado-btn is-small", onClick: () => data.setError(null) }, "\u2715")), composer && /* @__PURE__ */ React4.createElement(
+  return /* @__PURE__ */ React4.createElement(AuthorsContext.Provider, { value: authors }, /* @__PURE__ */ React4.createElement("div", { "data-communicado-overlay": "1", className: `communicado-root${theme === "dark" ? " is-dark" : ""}` }, visible && /* @__PURE__ */ React4.createElement(PinMarkers, { views, activeId: activeThread, onOpen: openThread }), hintEl, hoverBox && /* @__PURE__ */ React4.createElement("div", { className: "communicado-hover-box", style: { left: hoverBox.x, top: hoverBox.y, width: hoverBox.w, height: hoverBox.h } }), dragRect && /* @__PURE__ */ React4.createElement("div", { className: "communicado-drag-rect", style: { left: dragRect.x, top: dragRect.y, width: dragRect.w, height: dragRect.h } }), data.error && !composer && /* @__PURE__ */ React4.createElement("div", { className: "communicado-toast is-error", role: "alert" }, data.error, /* @__PURE__ */ React4.createElement("button", { className: "communicado-btn is-small", onClick: () => data.setError(null) }, "\u2715")), composer && /* @__PURE__ */ React4.createElement(
     ComposerCard,
     {
       x: composer.x,
@@ -3482,6 +3606,8 @@ function CommunicadoLayer({ storyId, title, name, hotkeys, frozenView = true, do
       onReply: gated(data.reply, false),
       onReject: gated(data.reject, false),
       onEdit: gated(data.editBody, false),
+      onRepin: (t) => void ensureAuthor().then((ok) => ok && armPick("pin", t.id)),
+      unanchored: activeView?.status === "unanchored",
       onSetStatus: gated(data.setStatus, void 0),
       onClose: () => setActiveThread(null)
     }
@@ -3494,7 +3620,7 @@ function CommunicadoLayer({ storyId, title, name, hotkeys, frozenView = true, do
         dismissFirstRunHint();
       }
     }
-  ));
+  )));
 }
 
 // src/preview/index.ts

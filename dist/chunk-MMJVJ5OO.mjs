@@ -209,6 +209,59 @@ async function flushOutbox(onRejected) {
   return sent;
 }
 
+// src/shared/mentions.ts
+var WORD = /^[\p{L}\p{N}._-]+$/u;
+var MENTION = /(^|[^\p{L}\p{N}._@-])@(?:\[([^\]\n]{1,80})\]|([\p{L}\p{N}._-]{1,80}))/gu;
+function mentionToken(name) {
+  return WORD.test(name) ? `@${name}` : `@[${name}]`;
+}
+function findMentions(text) {
+  const masked = text.replace(/```[\s\S]*?```|`[^`\n]*`/g, (m) => " ".repeat(m.length));
+  const out = [];
+  for (const m of masked.matchAll(MENTION)) {
+    const name = (m[2] ?? m[3] ?? "").trim().replace(/[.\-_]+$/, "");
+    if (!name) continue;
+    const index = (m.index ?? 0) + m[1].length;
+    const length = m[2] !== void 0 ? m[2].length + 3 : name.length + 1;
+    out.push({ index, length, name });
+  }
+  return out;
+}
+function parseMentions(text) {
+  const seen = /* @__PURE__ */ new Map();
+  for (const m of findMentions(text)) if (!seen.has(m.name.toLowerCase())) seen.set(m.name.toLowerCase(), m.name);
+  return [...seen.values()];
+}
+var mentionsName = (mentions, name) => !!name.trim() && !!mentions?.some((m) => m.toLowerCase() === name.trim().toLowerCase());
+function knownAuthors(threads, me = "") {
+  const byKey = /* @__PURE__ */ new Map();
+  const add = (n) => {
+    const name = n?.trim();
+    if (name && !byKey.has(name.toLowerCase())) byKey.set(name.toLowerCase(), name);
+  };
+  add(me);
+  for (const t of threads) for (const c of t.comments ?? []) add(c.author);
+  return [...byKey.values()].sort((a, b) => a.localeCompare(b));
+}
+function activeMention(text, caret) {
+  const before = text.slice(0, caret);
+  const m = /(^|[\s(])@(\[[^\]\n]*|[\p{L}\p{N}._-]*)$/u.exec(before);
+  if (!m) return null;
+  const raw = m[2];
+  return { start: caret - raw.length - 1, query: raw.startsWith("[") ? raw.slice(1) : raw };
+}
+function insertMention(text, caret, active, name) {
+  const token = `${mentionToken(name)} `;
+  const next = text.slice(0, active.start) + token + text.slice(caret);
+  return { text: next, caret: active.start + token.length };
+}
+function mentionCandidates(authors, query, limit = 6) {
+  const q = query.toLowerCase();
+  const hits = authors.filter((a) => a.toLowerCase().includes(q));
+  hits.sort((a, b) => Number(!a.toLowerCase().startsWith(q)) - Number(!b.toLowerCase().startsWith(q)));
+  return hits.slice(0, limit);
+}
+
 // src/shared/context.ts
 var INTERNAL_GLOBALS = /* @__PURE__ */ new Set(["measureEnabled", "outline", "backgrounds", "grid", "locale", "vision", "a11y"]);
 function isEmptyViewport(v) {
@@ -383,6 +436,7 @@ function safeHref(raw) {
   if (/^[/?#]/.test(href) && !href.startsWith("//") && !/\s/.test(href)) return href;
   return null;
 }
+var MENTION2 = /@(?:\[([^\]\n]{1,80})\]|([\p{L}\p{N}._-]{1,80}))/uy;
 var BARE_URL = /https?:\/\/[^\s<>()]+[^\s<>().,;:!?'"\]]/y;
 function parseInline(src) {
   const out = [];
@@ -441,6 +495,17 @@ function parseInline(src) {
         if (href) out.push({ type: "link", href, children: parseInline(m[1]) });
         else out.push({ type: "text", text: m[0] });
         i += m[0].length;
+        continue;
+      }
+    }
+    if (ch === "@" && !/[\p{L}\p{N}._@-]/u.test(src[i - 1] ?? "")) {
+      MENTION2.lastIndex = i;
+      const m = MENTION2.exec(src);
+      const name = (m?.[1] ?? m?.[2])?.trim().replace(/[.\-_]+$/, "");
+      if (m && name) {
+        flush();
+        out.push({ type: "mention", name });
+        i += m[1] !== void 0 ? m[0].length : name.length + 1;
         continue;
       }
     }
@@ -506,7 +571,7 @@ function parseMarkdown(input) {
   return blocks;
 }
 function markdownToText(text) {
-  const flat = (nodes) => nodes.map((n) => "children" in n ? flat(n.children) : n.type === "br" ? " " : n.text).join("");
+  const flat = (nodes) => nodes.map((n) => "children" in n ? flat(n.children) : n.type === "br" ? " " : n.type === "mention" ? `@${n.name}` : n.text).join("");
   return parseMarkdown(text).map((b) => b.type === "paragraph" ? flat(b.children) : b.type === "code" ? b.text : b.items.map(flat).join(" ")).join(" ").replace(/\s+/g, " ").trim();
 }
 
@@ -560,6 +625,12 @@ export {
   queueOp,
   isNetworkError,
   flushOutbox,
+  parseMentions,
+  mentionsName,
+  knownAuthors,
+  activeMention,
+  insertMention,
+  mentionCandidates,
   MAX_BODY_CHARS,
   ATTACHMENT_MIMES,
   MAX_ATTACHMENT_BYTES,
