@@ -25,6 +25,7 @@ import {
 import { altMatches, DEFAULT_HOTKEYS, hotkeyLabel, hotkeyMatches, isTypingTarget, parseHotkey, type Hotkeys } from '../shared/hotkeys';
 import type { ComponentRef, DomSnapshot, ThreadInput } from '../shared/types';
 import { resolveAnchor } from './anchor';
+import { fetchAuthors } from '../shared/api';
 import { knownAuthors } from '../shared/mentions';
 import { AuthorsContext } from './content';
 import { ComposerCard, FirstRunHint, HelpCard, ThreadCard } from './cards';
@@ -77,7 +78,16 @@ export function CommunicadoLayer({ storyId, title, name, hotkeys, frozenView = t
   const data = useThreads(storyId);
   const { apiOk, threads: allThreads } = data;
   const threads = useMemo(() => allThreads.filter(hasPin), [allThreads]);
-  const authors = useMemo(() => knownAuthors(allThreads, storedAuthor()), [allThreads]);
+  const [people, setPeople] = useState<string[]>([]);
+  // allThreads changes on load, on THREADS_CHANGED and after our own writes: exactly when the roster can grow
+  useEffect(() => {
+    let live = true;
+    fetchAuthors().then((names) => live && setPeople(names), () => undefined);
+    return () => {
+      live = false;
+    };
+  }, [allThreads]);
+  const authors = useMemo(() => knownAuthors(people, storedAuthor()), [people]);
 
   const [visible, setVisible] = useState(true);
   const [composer, setComposer] = useState<Picked | null>(null);
