@@ -91,6 +91,7 @@ export function CommunicadoLayer({ storyId, title, name, hotkeys, frozenView = t
   }, []);
   useEffect(() => emit(PINS_STATE, { mode: pinsMode } satisfies PinsState), [pinsMode]);
   const repinning = useRef<string | null>(null);
+  const [repinNumber, setRepinNumber] = useState<number | null>(null);
   const [showFirstRun, setShowFirstRun] = useState(() => !firstRunHintSeen());
   const [anchors, setAnchors] = useState<Map<string, ResolvedPin>>(new Map());
   const [, setTick] = useState(0);
@@ -331,9 +332,10 @@ export function CommunicadoLayer({ storyId, title, name, hotkeys, frozenView = t
       if (composer) return showHint(FINISH_COMPOSER);
       setActiveThread(null);
       repinning.current = repinId ?? null;
+      if (!repinId) setRepinNumber(null);
       if (repinId) {
         const n = allThreads.find((t) => t.id === repinId)?.number;
-        showHint(`Click the element note #${n ?? '?'} belongs to · Esc cancels`);
+        setRepinNumber(n ?? null);
         pick.enter('pin');
       } else if (pick.mode === m) pick.exit();
       else pick.enter(m);
@@ -533,6 +535,21 @@ export function CommunicadoLayer({ storyId, title, name, hotkeys, frozenView = t
     <div data-communicado-overlay="1" className={`communicado-root${theme === 'dark' ? ' is-dark' : ''}`}>
       {visible && <PinMarkers views={views} activeId={activeThread} onOpen={openThread} />}
       {hintEl}
+      {pick.mode !== 'idle' && (
+        <div className="communicado-pick-bar" role="status">
+          <span>
+            {repinning.current
+              ? `Click the element to re-attach #${repinNumber ?? '?'}`
+              : pick.mode === 'region'
+                ? 'Drag a box around the area for your note'
+                : 'Click an element to pin your note'}{' '}
+            · Esc to cancel
+          </span>
+          <button className="communicado-btn is-small" onClick={escape}>
+            Cancel
+          </button>
+        </div>
+      )}
       {hoverBox && <div className="communicado-hover-box" style={{ left: hoverBox.x, top: hoverBox.y, width: hoverBox.w, height: hoverBox.h }} />}
       {dragRect && <div className="communicado-drag-rect" style={{ left: dragRect.x, top: dragRect.y, width: dragRect.w, height: dragRect.h }} />}
       {data.error && !composer && (

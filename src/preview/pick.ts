@@ -45,7 +45,7 @@ export function usePickMode(opts: {
 
   const enter = useCallback((m: PickMode) => {
     setMode(m);
-    document.body.classList.toggle(CURSOR_CLASS, m === 'pin');
+    document.documentElement.classList.toggle(CURSOR_CLASS, m !== 'idle');
   }, []);
 
   const exit = useCallback(() => {
@@ -53,11 +53,11 @@ export function usePickMode(opts: {
     setHoverBox(null);
     setDragRect(null);
     dragStart.current = null;
-    document.body.classList.remove(CURSOR_CLASS);
+    document.documentElement.classList.remove(CURSOR_CLASS);
   }, []);
 
   // The layer remounts per story while body persists; never leave the cursor behind.
-  useEffect(() => () => document.body.classList.remove(CURSOR_CLASS), []);
+  useEffect(() => () => document.documentElement.classList.remove(CURSOR_CLASS), []);
 
   useEffect(() => {
     if (mode === 'idle') return undefined;
@@ -108,7 +108,8 @@ export function usePickMode(opts: {
     };
 
     const onClick = (e: MouseEvent): void => {
-      if (mode !== 'pin') return;
+      // our own chrome (the pick bar's Cancel) must stay clickable
+      if (mode !== 'pin' || (e.target instanceof Element && inOverlay(e.target))) return;
       e.preventDefault();
       e.stopPropagation();
       const la = lastAct.current;

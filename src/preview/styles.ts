@@ -211,7 +211,29 @@ const OVERLAY_CSS = `
   border-radius: 4px;
   pointer-events: none;
 }
-body.communicado-cursor * { cursor: crosshair !important; }
+html.communicado-cursor, html.communicado-cursor * { cursor: crosshair !important; }
+.communicado-pick-bar {
+  position: fixed;
+  z-index: 30;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 4px 4px 4px 16px;
+  border-radius: 20px;
+  background: var(--c-bg);
+  color: var(--c-fg);
+  border: 1px solid var(--c-border);
+  box-shadow: var(--c-shadow), 0 0 0 2px var(--c-accent);
+  font-size: 13px;
+  font-weight: 700;
+  pointer-events: auto;
+  white-space: nowrap;
+}
+.communicado-pick-bar, .communicado-pick-bar * { cursor: default !important; }
+.communicado-pick-bar button { cursor: pointer !important; }
 
 /* ---------- card parts ---------- */
 .communicado-card-header {
